@@ -27,7 +27,7 @@ setting or verdict.
 
 | Mode | What runs | Calls a model | Where |
 |---|---|---|---|
-| Mock | Committed hand-written outputs: the self-test fixtures and the scenario datasets | Never | `npm test` (so also CI), `npm run eval`, `npm run eval:scenarios`, `npm run eval:scenarios:v2` |
+| Mock | Committed hand-written outputs: the self-test fixtures and the scenario datasets | Never | `npm test` (so also CI), `npm run eval`, `npm run eval:scenarios`, `npm run eval:scenarios:v2`, `npm run eval:scenarios:v3`, `npm run eval:scenarios:v4` |
 | Replay | Model outputs recorded earlier, read from a file | Never | `npm run eval:replay` |
 | Check references | Validates a human-review reference set. Evaluates nothing | Never | `npm run eval:references` |
 | Live | Real calls on the production code path, which also write a recording | Yes | `npm run benchmark` only, with its opt-in phrase and spend cap |
@@ -425,6 +425,10 @@ Section `quality.uncertainty`, section 9e of the Markdown: photo limits tied to 
 
 `evaluation/baselines/scenarios-v1.json` is a complete report committed on purpose. `npm run eval:scenarios` and the test suite (`tests/evaluation/scenarioEvaluation.test.ts`, so also CI) compare the current result with it and fail on a regression. `evaluation/baselines/scenarios-v2.json` does the same for `scenarios-v2` (`npm run eval:scenarios:v2`, `tests/evaluation/balancedDatasets.test.ts`); it is replaced only with `npm run eval:baseline:v2`, under the same rules.
 
+`scenarios-v3` and `scenarios-v4` each have a committed baseline too (`evaluation/baselines/scenarios-v3.json`, `scenarios-v4.json`), compared by `npm run eval:scenarios:v3` and `npm run eval:scenarios:v4` and replaced only with `npm run eval:baseline:v3` and `npm run eval:baseline:v4`. The test suite compares the `scenarios-v3` baseline byte for byte (`tests/milestone1/visualEvaluation.test.ts`). **No test compares the `scenarios-v4` baseline**: the tests evaluate the `scenarios-v4` dataset, but only `npm run eval:scenarios:v4` compares the result with its baseline, so CI does not catch a regression against it. Run that command after a change to the evaluation code.
+
+The four scenario commands are `node scripts/evaluation/run-eval.cjs --dataset scenarios-v1` to `scenarios-v4`. Each reads the committed hand-written outputs of its dataset (`provenance: synthetic_fixture`), runs with network access disabled, and writes only to `evaluation/reports/` (git-ignored). None of them writes a baseline; only the `eval:baseline` commands do.
+
 ### Case level
 
 | Classification | Meaning |
@@ -607,7 +611,7 @@ Filters of different kinds combine with AND. A filter that names nothing in the 
 
 | Action | Cost | Approval |
 |---|---|---|
-| `npm test`, `npm run eval`, `npm run eval:scenarios`, `npm run eval:scenarios:v2`, `npm run eval:replay`, `npm run eval:references`, `npm run eval:second-review`, `npm run eval:build-golden-plan` | None. No network access | None |
+| `npm test`, `npm run eval`, `npm run eval:scenarios`, `npm run eval:scenarios:v2`, `npm run eval:scenarios:v3`, `npm run eval:scenarios:v4`, `npm run eval:replay`, `npm run eval:references`, `npm run eval:second-review`, `npm run eval:build-golden-plan` | None. No network access | None |
 | `npm run benchmark` without the opt-in phrase (dry run) | None. Prints the amounts a live run would reserve | None |
 | `npm run benchmark` with `BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES` and `BENCHMARK_MAX_USD` | Billable | Explicit approval for that run. Hard cap $10 |
 
@@ -655,7 +659,7 @@ Latency and cost are reported only when measured: the recording must contain rea
 | `quality.ts` | Agreement, grounding, calibration, image modes, agreement between reviewers, Shopping Advisor figures, the metric index, thresholds |
 | `readiness.ts` | How ready a reviewed dataset is: image-reviewed cases per mode, second reviews, reviewer differences |
 | `performance.ts` | Latency and cost, when measured |
-| `evaluate.ts` | Builds the report (format `verdict-evaluation-report/4`) and the next steps |
+| `evaluate.ts` | Builds the report (format `verdict-evaluation-report/6`) and the next steps |
 | `markdown.ts` | The Markdown summary |
 | `regression.ts` | Case-level and metric-level classification, baseline protection |
 | `runRecord.ts` | The run record |
