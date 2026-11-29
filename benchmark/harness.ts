@@ -286,7 +286,9 @@ export const MIN_CASES_PER_MODE = 10
  * sourcing, never for sample size.
  *
  * The image counts are SLOTS: the files a case names. Whether a file exists is
- * not known here. A synthetic case names files that do not exist at all.
+ * not known here. `synthetic` says how the images of a case were made, not
+ * whether they exist: a case of a synthetic scenario dataset names files that
+ * were never made, while a benchmark case with generated images names real ones.
  */
 export interface DatasetComposition {
   cases: number
@@ -353,13 +355,66 @@ export function describeComposition(cases: BenchmarkCase[]): DatasetComposition 
   }
 }
 
+/** The garment modes a set of cases uses, in the fixed order of GARMENT_MODES. A case without a mode is `single`. */
+export function garmentModesOf(cases: BenchmarkCase[]): GarmentMode[] {
+  const used = new Set(cases.map((benchmarkCase) => benchmarkCase.garment_mode ?? 'single'))
+  return GARMENT_MODES.filter((mode) => used.has(mode))
+}
+
+/** The prompt version of each garment mode. A mode that a run does not use has no entry. */
+export type PromptVersionsByMode = Partial<Record<GarmentMode, string>>
+
+/**
+ * The prompt version of every garment mode a set of cases uses, and of no other mode.
+ *
+ * `resolve` gives the version of one mode. The benchmark command passes the function the
+ * service itself uses to version a request, so the version recorded for a call is the one
+ * that call was sent with. It is a parameter so that this stays free of file and network access.
+ */
+export async function promptVersionsFor(cases: BenchmarkCase[], resolve: (mode: GarmentMode) => Promise<string>): Promise<PromptVersionsByMode> {
+  const versions: PromptVersionsByMode = {}
+  for (const mode of garmentModesOf(cases)) versions[mode] = await resolve(mode)
+  return versions
+}
+
+/** The same versions as one line for the console, in the fixed order of the modes. */
+export function promptVersionsLine(versions: PromptVersionsByMode): string {
+  return `Prompt versions by garment mode: ${GARMENT_MODES.filter((mode) => versions[mode] !== undefined).map((mode) => `${mode} ${versions[mode]}`).join(', ')}`
+}
+
+/**
+ * The content of the results file of a live run (`benchmark/results/<stamp>.json`).
+ *
+ * `prompt_version` is the version for a single garment image and names the run as a whole,
+ * as it always did. `prompt_versions` is additive: the version of each garment mode the run
+ * used, which is the version every call of that mode was sent with.
+ */
+export function resultsFileContent(input: {
+  options: RunOptions
+  promptVersion: string
+  promptVersionsByMode: PromptVersionsByMode
+  schemaVersion: string
+  summary: Summary
+  outcome: RunOutcome
+}) {
+  return {
+    options: input.options,
+    prompt_version: input.promptVersion,
+    prompt_versions: input.promptVersionsByMode,
+    schema_version: input.schemaVersion,
+    summary: input.summary,
+    stoppedEarly: input.outcome.stoppedEarly,
+    records: input.outcome.records,
+  }
+}
+
 /** The composition in plain lines, for the dry run and the validator. Cases and images are always stated apart. */
 export function compositionLines(composition: DatasetComposition): string[] {
   const { cases_by_mode: byMode, images, style_dna: styleDna, mode_balance: balance } = composition
   const short = GARMENT_MODES.filter((mode) => balance.short_by[mode] > 0).map((mode) => `${mode} needs ${balance.short_by[mode]} more`)
   return [
     `Cases: ${composition.cases} (single ${byMode.single}, same_garment_views ${byMode.same_garment_views}, outfit_items ${byMode.outfit_items})`,
-    `Image slots: ${images.total} (${images.personal_photos} personal photos + ${images.garment_images} garment images; ${images.distinct_files} different files).${composition.cases > 0 && composition.cases_by_source.synthetic === composition.cases ? ' Every case is synthetic: none of these files exists.' : ''} Images are not cases: sample sizes count cases only.`,
+    `Image slots: ${images.total} (${images.personal_photos} personal photos + ${images.garment_images} garment images; ${images.distinct_files} different files).${composition.cases > 0 && composition.cases_by_source.synthetic === composition.cases ? ' Every case is marked synthetic. These are the files the cases name; whether a file exists is not checked here.' : ''} Images are not cases: sample sizes count cases only.`,
     `Garment image slots by mode: single ${images.garment_images_by_mode.single}, same_garment_views ${images.garment_images_by_mode.same_garment_views}, outfit_items ${images.garment_images_by_mode.outfit_items}`,
     `Style DNA (synthetic profiles only): ${styleDna.cases} case(s)${styleDna.cases > 0 ? ` (single ${styleDna.cases_by_mode.single}, same_garment_views ${styleDna.cases_by_mode.same_garment_views}, outfit_items ${styleDna.cases_by_mode.outfit_items}); personas: ${styleDna.personas.join(', ')}` : ''}`,
     balance.balanced

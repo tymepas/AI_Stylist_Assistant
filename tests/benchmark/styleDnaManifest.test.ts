@@ -198,7 +198,9 @@ describe('dataset composition', () => {
     // Slots, not files: whether a file exists is not known here.
     expect(lines[1]).toContain('Image slots: 13 (5 personal photos + 8 garment images; 11 different files). Images are not cases')
     const synthetic = compositionLines(describeComposition(parse([rawCase('a'), rawCase('b')])))
-    expect(synthetic[1]).toBe('Image slots: 4 (2 personal photos + 2 garment images; 4 different files). Every case is synthetic: none of these files exists. Images are not cases: sample sizes count cases only.')
+    // `synthetic` says how the images were made. It never claims that a file is missing: generated images exist.
+    expect(synthetic[1]).toBe('Image slots: 4 (2 personal photos + 2 garment images; 4 different files). Every case is marked synthetic. These are the files the cases name; whether a file exists is not checked here. Images are not cases: sample sizes count cases only.')
+    expect(synthetic.join('\n')).not.toMatch(/none of these files exists/)
     expect(lines[4]).toBe('Mode balance: NOT met (target 10 cases per mode): single needs 7 more, same_garment_views needs 9 more, outfit_items needs 9 more.')
   })
 

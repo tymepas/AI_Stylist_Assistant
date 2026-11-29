@@ -313,6 +313,7 @@ The runner and the replay write these; nothing is typed by hand.
 | Abstention on insufficient input, text-in-image cases | Report, sections 4 and 10 |
 | Latency, tokens, cost | Report, section 3, and the run record |
 | Model, prompt version, schema version, dataset and reference fingerprints | Run record |
+| The prompt version sent for each call, by garment mode | Each recording entry (`prompt_version`) and `prompt_versions` in the results file. The top-level value is the single-garment version. Replay compares only that top-level value, so the per-call versions are checked by hand |
 
 ## How to read the result
 

@@ -29,6 +29,9 @@ import {
   manifestSchema,
   maxCostPerCallMicroUsd,
   plannedWorstCaseMicroUsd,
+  promptVersionsFor,
+  promptVersionsLine,
+  resultsFileContent,
   runCases,
   summarize,
   type BenchmarkCase,
@@ -132,7 +135,11 @@ describe('Verdict model benchmark', () => {
     // Capture the outputs so this run can be replayed for free (`npm run eval`).
     // Outputs for photos of real people are withheld by the recorder.
     const promptVersion = await getAnalysisPromptVersion()
-    const recorder = createRecorder({ options, promptVersion, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases: manifest.cases, recordedAt: new Date().toISOString() })
+    // Each garment mode has its own prompt version. Every recorded call carries the version of its mode,
+    // computed by the same function the service uses when it builds the request.
+    const promptVersionsByMode = await promptVersionsFor(manifest.cases, getAnalysisPromptVersion)
+    out(promptVersionsLine(promptVersionsByMode))
+    const recorder = createRecorder({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases: manifest.cases, recordedAt: new Date().toISOString() })
 
     const outcome = await runCases(prepared, options, recorder.wrap((input) => analyzeWithOpenAI({
       photo: input.photo,
@@ -153,7 +160,7 @@ describe('Verdict model benchmark', () => {
     mkdirSync(resultsDir, { recursive: true })
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const base = path.join(resultsDir, `${stamp}-${options.model}-${options.reasoningEffort ?? 'default'}`)
-    writeFileSync(`${base}.json`, JSON.stringify({ options, prompt_version: promptVersion, schema_version: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, stoppedEarly: outcome.stoppedEarly, records: outcome.records }, null, 2))
+    writeFileSync(`${base}.json`, JSON.stringify(resultsFileContent({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, outcome }), null, 2))
     writeFileSync(`${base}.review.csv`, reviewSheet(outcome.records))
     writeFileSync(`${base}.recording.json`, stableStringify(recorder.recording()))
 

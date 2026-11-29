@@ -16,6 +16,11 @@ explicitly and set a spend cap.
 
 `benchmark/data/` and `benchmark/results/` are git-ignored. Do not commit them.
 
+`source` describes how the images of a case were made, and it applies to every
+image of the case: there is no source per image. `synthetic` means generated or
+rendered images; it does not mean that the files are missing. The dry run lists
+each missing file by name, whatever the source.
+
 The example manifest covers every required category: clear photos, lighting,
 camera angle, resolution, EXIF rotation, single and multiple garments, blur,
 occlusion, difficult colours, ambiguous details, instructions printed on a
@@ -88,7 +93,7 @@ BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_REASONING_EFFORT=low BENCHMARK_LIVE=I_AC
 **Safety rules built into the runner:**
 - It refuses live mode in CI, on Vercel or with `NODE_ENV=production`.
 - Calls run one at a time, never in parallel.
-- It stops before any call whose worst-case cost could exceed `BENCHMARK_MAX_USD`; unknown outcomes are counted at the worst case.
+- It stops before any call whose worst-case cost could exceed `BENCHMARK_MAX_USD`; unknown outcomes are counted at the worst case. This is a check made before each call against the spend this one command has counted, from configured token bounds. It is not a limit at the provider, it is not shared between commands, and it does not fix the number of calls: always set `BENCHMARK_RUNS` explicitly.
 - It reads `OPENAI_API_KEY` from the environment or `.env.local` and never prints it.
 - It ignores `OPENAI_MODEL` in `.env.local`, so local development stays on GPT-4.1.
 
@@ -98,6 +103,10 @@ Each live run writes three files to `benchmark/results/`:
 - `<timestamp>-<model>-<effort>.json`: settings, prompt and schema versions, summary metrics and every run record.
 - `<timestamp>-<model>-<effort>.review.csv`: a sheet for human review.
 - `<timestamp>-<model>-<effort>.recording.json`: the model outputs, for free replay with `npm run eval` (see `evaluation/README.md`). Outputs for `owned` and `approved_volunteer` photos are withheld.
+
+**Prompt versions.** Each garment mode has its own prompt version. Every entry of the recording carries the `prompt_version` that was sent for that call, and the results file lists the versions of the modes the run used under `prompt_versions`. The top-level `prompt_version` of both files is the single-garment version and names the run as a whole. The entry field is additive metadata: recordings made before it have none and remain valid.
+
+**Replay does not check the entry versions.** It compares only the top-level `prompt_version` with the current single-garment version, and it ignores `prompt_version` on entries: a missing or wrong entry version does not change a replay report. After a run, read the entry version in the recording and `prompt_versions` in the results file by hand, and compare them with the versions pinned in `tests/core/garmentModes.test.ts`.
 
 In the review sheet, a reviewer marks hallucinations against each case's
 `key_facts` and confirms or dismisses screening hits.
