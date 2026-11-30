@@ -1,0 +1,12 @@
+{
+  "description": "The analysis could not be done from the photos. This is a successful response (HTTP 200) whose status is unable_to_analyze; the text is the mock service's own (lib/services/analysisService.ts).",
+  "format": "analysis-output/4",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 200,
+  "body": {
+    "status": "unable_to_analyze",
+    "reason": "We could not clearly detect a person in the uploaded photo, so we are unable to evaluate fit and formality.",
+    "confidence": "Low",
+    "next_step": "Please retake both photos in good lighting with the person and garment clearly visible, then try again."
+  }
+}

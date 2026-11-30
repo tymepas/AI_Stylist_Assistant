@@ -1,0 +1,100 @@
+{
+  "description": "Two items of one outfit with Style DNA, where every optional block failed validation on the server: observations, evidence, the per-item notes and the Shopping Advisor are all unavailable. The six ratings and the verdict are complete.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Casual Outing",
+    "garmentMode": "outfit_items",
+    "garmentCount": 2,
+    "styleDna": true,
+    "stylePreferences": {
+      "preferredStyles": [],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "garment_mode": "outfit_items",
+    "outfit_components": {
+      "availability": "unavailable",
+      "items": []
+    },
+    "observations": {
+      "availability": "unavailable",
+      "images": []
+    },
+    "evidence": {
+      "availability": "unavailable",
+      "dimensions": {}
+    },
+    "occasion_context": {
+      "occasion": "Casual Outing",
+      "profile_version": "occasion-profiles/1",
+      "formality": "casual",
+      "setting": "everyday, relaxed",
+      "suits": "easy, relaxed pieces"
+    },
+    "consistency": {
+      "flags": []
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "Relaxed pieces like these suit an unplanned day out."
+      },
+      "color": {
+        "rating": "Fair",
+        "confidence": "Medium",
+        "reason": "The two items are close in tone and blur into each other."
+      },
+      "formality": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "Both items sit in the casual range."
+      },
+      "seasonality": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The outfit works in mild weather."
+      },
+      "style": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The two items share a relaxed look."
+      },
+      "style_preference_match": {
+        "rating": "Unable to Evaluate",
+        "confidence": "Low",
+        "reason": "No style preferences were given, so there is nothing to compare with."
+      }
+    },
+    "things_to_consider": [
+      "Color harmony: The two items are close in tone and blur into each other.",
+      "Style preference match: No style preferences were given, so there is nothing to compare with."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "shopping_advisor": {
+      "availability": "unavailable",
+      "recommendations": []
+    },
+    "overall_recommendation": "Recommended",
+    "verdict_score": 3.8
+  }
+}

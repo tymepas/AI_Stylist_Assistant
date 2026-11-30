@@ -1,0 +1,7 @@
+{
+  "description": "HTTP 429 from the spend guard when a client has used its analysis allowance (lib/spend/spendGuard.ts).",
+  "format": "error",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 429,
+  "body": { "error": "rate_limit", "message": "You have reached the analysis limit for now. Please try again later." }
+}

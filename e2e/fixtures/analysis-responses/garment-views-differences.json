@@ -1,0 +1,209 @@
+{
+  "description": "Two views of one garment that do not fully agree: a detail shows in one view only, the colour differs with the lighting, and it is unclear whether both show the same garment.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Dinner Date",
+    "garmentMode": "same_garment_views",
+    "garmentCount": 2,
+    "styleDna": false,
+    "stylePreferences": {
+      "preferredStyles": [],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "garment_mode": "same_garment_views",
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "dress",
+          "category": "dress",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "red"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "v neckline",
+            "short sleeves"
+          ],
+          "limits": []
+        },
+        {
+          "image": 2,
+          "garment": "dress",
+          "category": "dress",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "red"
+            ],
+            "secondary": []
+          },
+          "colour_status": "uncertain",
+          "pattern": "solid",
+          "details": [
+            "back zip"
+          ],
+          "limits": [
+            "lighting",
+            "angle"
+          ]
+        }
+      ],
+      "views": {
+        "same_garment": "unclear",
+        "differences": [
+          "detail_hidden",
+          "colour_lighting"
+        ],
+        "conflicts": "The back view looks darker than the front"
+      }
+    },
+    "evidence": {
+      "availability": "available",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d1"
+          ],
+          "support": "sufficient"
+        },
+        "color": {
+          "sources": [
+            "person_photo",
+            "garment_images"
+          ],
+          "cites": [
+            "g1.colour",
+            "g2.colour",
+            "g2.lighting"
+          ],
+          "support": "partial",
+          "missing": "The two views differ in colour"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g2.d1"
+          ],
+          "support": "sufficient"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.d2"
+          ],
+          "support": "sufficient"
+        },
+        "style": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.pattern",
+            "g2.pattern"
+          ],
+          "support": "sufficient"
+        },
+        "style_preference_match": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [],
+          "support": "insufficient",
+          "missing": "No style preferences were given"
+        }
+      }
+    },
+    "occasion_context": {
+      "occasion": "Dinner Date",
+      "profile_version": "occasion-profiles/1",
+      "formality": "smart casual",
+      "setting": "restaurant, evening",
+      "suits": "elevated casual pieces",
+      "varies": "restaurants range widely"
+    },
+    "consistency": {
+      "flags": []
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "A dress like this suits an evening at a restaurant."
+      },
+      "color": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The red reads warm in one view and darker in the other."
+      },
+      "formality": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "The neckline and length sit comfortably in smart casual."
+      },
+      "seasonality": {
+        "rating": "Fair",
+        "confidence": "Medium",
+        "reason": "Short sleeves are less suited to a cold evening."
+      },
+      "style": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "Both views show a simple, consistent shape."
+      },
+      "style_preference_match": {
+        "rating": "Unable to Evaluate",
+        "confidence": "Low",
+        "reason": "No style preferences were given, so there is nothing to compare with."
+      }
+    },
+    "things_to_consider": [
+      "Seasonality: Short sleeves are less suited to a cold evening.",
+      "Style preference match: No style preferences were given, so there is nothing to compare with."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "shopping_advisor": {
+      "availability": "requires_style_dna",
+      "recommendations": []
+    },
+    "overall_recommendation": "Recommended",
+    "verdict_score": 3.9
+  }
+}

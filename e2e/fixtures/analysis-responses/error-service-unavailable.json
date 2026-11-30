@@ -1,0 +1,7 @@
+{
+  "description": "HTTP 503 from the spend guard when the daily analysis budget is used up (lib/spend/spendGuard.ts).",
+  "format": "error",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 503,
+  "body": { "error": "service_unavailable", "message": "Verdict has reached its analysis limit for today. Please try again tomorrow." }
+}
