@@ -34,7 +34,9 @@ const firstLine = (text: string): string => lines(text)[0]
 // views 26de11106f0a, outfit ff754a0c0e59. A recording made with one of those can never carry these.
 const SINGLE_PROMPT_VERSION = '5a46417ea17e'
 const VIEWS_PROMPT_VERSION = '6a8b1dc5424f'
-const OUTFIT_PROMPT_VERSION = 'a16c1bb5794a'
+// Outfit only, changed after the Phase 4 live smoke test: the rule names the category list for `garment_type`
+// (`"garment_type":"<category>"`, was `""`). Before: a16c1bb5794a. See tests/milestone3/outfitGarmentType.test.ts.
+const OUTFIT_PROMPT_VERSION = '0e83c8874060'
 
 describe('garment mode rules', () => {
   it('has exactly three modes and at most three garment images', () => {

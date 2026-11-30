@@ -136,7 +136,7 @@ describe('recorder', () => {
 
 describe('prompt version of each recorded call', () => {
   // The versions pinned in tests/core/garmentModes.test.ts. A recording must name the one that was sent.
-  const PINNED = { single: '5a46417ea17e', same_garment_views: '6a8b1dc5424f', outfit_items: 'a16c1bb5794a' } as const
+  const PINNED = { single: '5a46417ea17e', same_garment_views: '6a8b1dc5424f', outfit_items: '0e83c8874060' } as const
 
   function modeCases(): BenchmarkCase[] {
     const base = { category: 'clear', description: 'Synthetic.', photo: 'p.jpg', garment: 'g1.jpg', occasion: 'Office Work', expected: {} }
@@ -226,7 +226,7 @@ describe('prompt version of each recorded call', () => {
   it.each([
     ['a-single', 'single', '5a46417ea17e'],
     ['b-views', 'same_garment_views', '6a8b1dc5424f'],
-    ['c-outfit', 'outfit_items', 'a16c1bb5794a'],
+    ['c-outfit', 'outfit_items', '0e83c8874060'],
   ] as const)('maps a manifest holding only %s to %s -> %s, using the service\'s own version function', async (id, mode, version) => {
     const resolve = jest.fn(getAnalysisPromptVersion)
     const versions = await promptVersionsFor(oneCase(id), resolve)
@@ -242,13 +242,13 @@ describe('prompt version of each recorded call', () => {
     const versions = await promptVersionsFor(modeCases(), resolve)
     expect(versions).toEqual(PINNED)
     expect(resolve.mock.calls).toEqual([['single'], ['same_garment_views'], ['outfit_items']])
-    expect(promptVersionsLine(versions)).toBe('Prompt versions by garment mode: single 5a46417ea17e, same_garment_views 6a8b1dc5424f, outfit_items a16c1bb5794a')
+    expect(promptVersionsLine(versions)).toBe('Prompt versions by garment mode: single 5a46417ea17e, same_garment_views 6a8b1dc5424f, outfit_items 0e83c8874060')
   })
 
   it.each([
     ['a-single', 'single', '5a46417ea17e'],
     ['b-views', 'same_garment_views', '6a8b1dc5424f'],
-    ['c-outfit', 'outfit_items', 'a16c1bb5794a'],
+    ['c-outfit', 'outfit_items', '0e83c8874060'],
   ] as const)('a one-case run of %s names the version sent in the recording entry and in the results file', async (id, mode, version) => {
     // The same steps, with the same helpers, as the live part of benchmark/run.bench.ts. Only "analyze" is a fake.
     const cases = oneCase(id)
@@ -278,7 +278,7 @@ describe('prompt version of each recorded call', () => {
     const content = resultsFileContent({ options: OPTIONS, promptVersion: PINNED.single, promptVersionsByMode: PINNED, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, outcome })
 
     expect(Object.keys(content)).toEqual(['options', 'prompt_version', 'prompt_versions', 'schema_version', 'summary', 'stoppedEarly', 'records'])
-    expect(content.prompt_versions).toEqual({ single: '5a46417ea17e', same_garment_views: '6a8b1dc5424f', outfit_items: 'a16c1bb5794a' })
+    expect(content.prompt_versions).toEqual({ single: '5a46417ea17e', same_garment_views: '6a8b1dc5424f', outfit_items: '0e83c8874060' })
     // Without the new field, the file is what the command wrote before the change.
     const { prompt_versions: _versions, ...before } = content
     expect(before).toEqual({ options: OPTIONS, prompt_version: PINNED.single, schema_version: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, stoppedEarly: true, records: [] })

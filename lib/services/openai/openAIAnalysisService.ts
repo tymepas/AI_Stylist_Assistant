@@ -72,7 +72,7 @@ export interface GarmentContext {
  */
 export const MODE_RULES: Record<'same_garment_views' | 'outfit_items', string> = {
   same_garment_views: 'Observe each view on its own; combine them as evidence about one item and claim no feature no view shows. Add observations.views {"same_garment":"yes|no|unclear","differences":[],"conflicts":""}: differences max 3 of detail_hidden (one view only, not a conflict)|colour_lighting|different_item. Unless yes, explain conflicts (max 100 chars) and lower affected confidence.',
-  outfit_items: 'Rate the outfit as a whole. Add top-level outfit_components, one per image in order: {"item":1,"garment_type":"","assessment":"Works well|Works|Needs attention|Unable to tell","note":"one sentence","supports":[],"tension":[],"unclear":[],"cites":[]}: dimension keys it helps, strains or cannot be judged on; cites: max 3 of its own visible g<item> observations, needed with supports or tension.',
+  outfit_items: 'Rate the outfit as a whole. Add top-level outfit_components, one per image in order: {"item":1,"garment_type":"<category>","assessment":"Works well|Works|Needs attention|Unable to tell","note":"one sentence","supports":[],"tension":[],"unclear":[],"cites":[]}: dimension keys it helps, strains or cannot be judged on; cites: max 3 of its own visible g<item> observations, needed with supports or tension.',
 }
 
 function garmentModeLines(garments: GarmentContext): string[] {
