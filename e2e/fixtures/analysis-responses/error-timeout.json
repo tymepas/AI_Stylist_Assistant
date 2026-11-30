@@ -1,0 +1,7 @@
+{
+  "description": "HTTP 504 from /api/analyze when the model call timed out (createOpenAIErrorResponse in app/api/[[...path]]/route.js).",
+  "format": "error",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 504,
+  "body": { "error": "server_error", "message": "The analysis took too long. Please try again." }
+}

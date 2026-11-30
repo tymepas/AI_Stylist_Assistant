@@ -19,6 +19,12 @@ node_modules/
 # Testing
 /coverage
 
+# Playwright end-to-end tests: results, traces and reports of a run
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
 # Next.js
 /.next/
 /out/

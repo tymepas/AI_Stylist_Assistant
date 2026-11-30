@@ -1,0 +1,161 @@
+{
+  "description": "A result in the analysis-output/3 shape: observations and evidence are present, but occasion context and consistency flags did not exist yet.",
+  "format": "analysis-output/3",
+  "request": {
+    "occasion": "Coffee Date",
+    "garmentMode": "single",
+    "garmentCount": 1,
+    "styleDna": false,
+    "stylePreferences": {
+      "preferredStyles": [],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "jumper",
+          "category": "top",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "cream"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "textured",
+          "details": [
+            "round neckline"
+          ],
+          "limits": []
+        }
+      ]
+    },
+    "evidence": {
+      "availability": "available",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type"
+          ],
+          "support": "sufficient"
+        },
+        "color": {
+          "sources": [
+            "person_photo",
+            "garment_images"
+          ],
+          "cites": [
+            "g1.colour"
+          ],
+          "support": "sufficient"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d1"
+          ],
+          "support": "sufficient"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.pattern"
+          ],
+          "support": "sufficient"
+        },
+        "style": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.pattern"
+          ],
+          "support": "sufficient"
+        },
+        "style_preference_match": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [],
+          "support": "insufficient",
+          "missing": "No style preferences were given"
+        }
+      }
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "A soft knit like this is right for a relaxed daytime meeting."
+      },
+      "color": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The cream tone is gentle and easy to wear."
+      },
+      "formality": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "It sits between casual and smart casual."
+      },
+      "seasonality": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "A knit works well in cooler months."
+      },
+      "style": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The shape is simple and consistent."
+      },
+      "style_preference_match": {
+        "rating": "Unable to Evaluate",
+        "confidence": "Low",
+        "reason": "No style preferences were given, so there is nothing to compare with."
+      }
+    },
+    "things_to_consider": [
+      "Style preference match: No style preferences were given, so there is nothing to compare with."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "shopping_advisor": {
+      "availability": "requires_style_dna",
+      "recommendations": []
+    },
+    "overall_recommendation": "Recommended",
+    "verdict_score": 4
+  }
+}

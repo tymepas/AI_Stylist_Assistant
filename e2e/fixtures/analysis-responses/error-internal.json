@@ -1,0 +1,7 @@
+{
+  "description": "HTTP 500 from the route's catch-all handler. It carries no message, so the page shows its own wording (app/api/[[...path]]/route.js, lib/services/uploadRequest.ts).",
+  "format": "error",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 500,
+  "body": { "error": "Internal server error" }
+}

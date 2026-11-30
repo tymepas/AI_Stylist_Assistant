@@ -1,0 +1,186 @@
+{
+  "description": "One garment photo, no Style DNA and no style preferences. Two ratings could not be evaluated and one has low confidence, the photo has several limits, evidence is partial (one rating has none), and three consistency flags are raised. The Shopping Advisor asks for Style DNA.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Wedding Guest",
+    "garmentMode": "single",
+    "garmentCount": 1,
+    "styleDna": false,
+    "stylePreferences": {
+      "preferredStyles": [],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "dress",
+          "category": "dress",
+          "identification": "uncertain",
+          "colours": {
+            "dominant": [
+              "blue"
+            ],
+            "secondary": []
+          },
+          "colour_status": "uncertain",
+          "pattern": "unclear",
+          "details": [],
+          "limits": [
+            "shadow",
+            "cropped",
+            "blur"
+          ]
+        }
+      ]
+    },
+    "evidence": {
+      "availability": "partial",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type"
+          ],
+          "support": "partial",
+          "missing": "Only part of the garment is in frame"
+        },
+        "color": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.colour",
+            "g1.shadow"
+          ],
+          "support": "partial",
+          "missing": "Shadows hide the true colour"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.cropped"
+          ],
+          "support": "partial",
+          "missing": "The lower half is out of frame"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [],
+          "support": "insufficient",
+          "missing": "Too little of the garment is visible"
+        },
+        "style": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.type"
+          ],
+          "support": "partial",
+          "missing": "Details are blurred"
+        }
+      }
+    },
+    "occasion_context": {
+      "occasion": "Wedding Guest",
+      "profile_version": "occasion-profiles/1",
+      "formality": "business formal to formal",
+      "setting": "wedding ceremony",
+      "suits": "celebratory, polished pieces",
+      "varies": "dress codes, timing, traditions differ"
+    },
+    "consistency": {
+      "flags": [
+        {
+          "dimension": "color",
+          "code": "colour_not_observed",
+          "detail": "gold, green"
+        },
+        {
+          "dimension": "occasion",
+          "code": "occasion_not_selected",
+          "detail": "interview"
+        },
+        {
+          "dimension": "formality",
+          "code": "confident_on_partial_evidence"
+        }
+      ]
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Fair",
+        "confidence": "Medium",
+        "reason": "A tailored piece like this would be right at a job interview."
+      },
+      "color": {
+        "rating": "Good",
+        "confidence": "Low",
+        "reason": "The green body with gold buttons looks festive."
+      },
+      "formality": {
+        "rating": "Excellent",
+        "confidence": "High",
+        "reason": "The cut is formal enough for a daytime ceremony."
+      },
+      "seasonality": {
+        "rating": "Unable to Evaluate",
+        "confidence": "Low",
+        "reason": "The photo does not show enough of the garment to judge the season."
+      },
+      "style": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The piece is coherent in what can be seen."
+      },
+      "style_preference_match": {
+        "rating": "Unable to Evaluate",
+        "confidence": "Low",
+        "reason": "No style preferences were given, so there is nothing to compare with."
+      }
+    },
+    "things_to_consider": [
+      "Occasion compatibility: A tailored piece like this would be right at a job interview.",
+      "Seasonality: The photo does not show enough of the garment to judge the season.",
+      "Style preference match: No style preferences were given, so there is nothing to compare with."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "shopping_advisor": {
+      "availability": "requires_style_dna",
+      "recommendations": []
+    },
+    "overall_recommendation": "Recommended",
+    "verdict_score": 3.9
+  }
+}

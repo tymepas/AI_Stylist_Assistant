@@ -1,0 +1,283 @@
+{
+  "description": "Three items of one outfit with Style DNA. Each item has a note; two items say how they affect the ratings and the third does not, so contributions are partial. One Shopping Advisor suggestion.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Office Work",
+    "garmentMode": "outfit_items",
+    "garmentCount": 3,
+    "styleDna": true,
+    "stylePreferences": {
+      "preferredStyles": [
+        "Classic"
+      ],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "garment_mode": "outfit_items",
+    "outfit_components": {
+      "availability": "available",
+      "items": [
+        {
+          "item": 1,
+          "garment_type": "outerwear",
+          "assessment": "Works well",
+          "note": "The jacket sets the tone and carries the formality of the outfit.",
+          "contribution": {
+            "supports": [
+              "occasion",
+              "formality"
+            ],
+            "tension": [],
+            "unclear": [],
+            "cites": [
+              "g1.type",
+              "g1.colour"
+            ]
+          }
+        },
+        {
+          "item": 2,
+          "garment_type": "top",
+          "assessment": "Needs attention",
+          "note": "The polo shirt is more relaxed than the pieces around it.",
+          "contribution": {
+            "supports": [
+              "seasonality"
+            ],
+            "tension": [
+              "style",
+              "formality"
+            ],
+            "unclear": [],
+            "cites": [
+              "g2.type",
+              "g2.d1"
+            ]
+          }
+        },
+        {
+          "item": 3,
+          "garment_type": "bottom",
+          "assessment": "Works",
+          "note": "The trousers are a neutral base for the other two items."
+        }
+      ],
+      "contributions": "partial"
+    },
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "jacket",
+          "category": "outerwear",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "navy"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "notched lapel"
+          ],
+          "limits": []
+        },
+        {
+          "image": 2,
+          "garment": "polo shirt",
+          "category": "top",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "white"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "short sleeves",
+            "ribbed collar"
+          ],
+          "limits": []
+        },
+        {
+          "image": 3,
+          "garment": "trousers",
+          "category": "bottom",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "grey"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [],
+          "limits": [
+            "cropped"
+          ]
+        }
+      ]
+    },
+    "evidence": {
+      "availability": "available",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g3.type"
+          ],
+          "support": "sufficient"
+        },
+        "color": {
+          "sources": [
+            "person_photo",
+            "garment_images"
+          ],
+          "cites": [
+            "g1.colour",
+            "g2.colour",
+            "g3.colour"
+          ],
+          "support": "sufficient"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g2.type"
+          ],
+          "support": "sufficient"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g2.d1"
+          ],
+          "support": "sufficient"
+        },
+        "style": {
+          "sources": [
+            "garment_images",
+            "style_preferences"
+          ],
+          "cites": [
+            "g1.type",
+            "g2.type"
+          ],
+          "support": "sufficient"
+        },
+        "style_preference_match": {
+          "sources": [
+            "garment_images",
+            "style_preferences",
+            "style_dna"
+          ],
+          "cites": [
+            "g1.type"
+          ],
+          "support": "sufficient"
+        }
+      }
+    },
+    "occasion_context": {
+      "occasion": "Office Work",
+      "profile_version": "occasion-profiles/1",
+      "formality": "business casual to business formal",
+      "setting": "office, working day",
+      "suits": "neat, practical pieces",
+      "varies": "workplace dress codes differ widely"
+    },
+    "consistency": {
+      "flags": []
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "The jacket and trousers are in line with a working day at the office."
+      },
+      "color": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "Navy, white and grey sit quietly together."
+      },
+      "formality": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "The tailored jacket lifts the outfit into business casual."
+      },
+      "seasonality": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "Layers like these work across most of the year."
+      },
+      "style": {
+        "rating": "Fair",
+        "confidence": "Medium",
+        "reason": "The sporty shirt is at odds with the tailored jacket and trousers."
+      },
+      "style_preference_match": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "Most of the outfit follows the classic style you said you like."
+      }
+    },
+    "things_to_consider": [
+      "Style consistency: The sporty shirt is at odds with the tailored jacket and trousers."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "shopping_advisor": {
+      "availability": "available",
+      "recommendations": [
+        {
+          "title": "Plain oxford shirt",
+          "garment_type": "top",
+          "color_direction": "Light blue or white",
+          "style_direction": "Button-down collar, long sleeves",
+          "rationale": "A collared long-sleeved shirt brings the top in line with the jacket and trousers.",
+          "addresses": [
+            "style",
+            "formality"
+          ],
+          "match_level": "Excellent Match"
+        }
+      ]
+    },
+    "overall_recommendation": "Recommended",
+    "verdict_score": 4
+  }
+}

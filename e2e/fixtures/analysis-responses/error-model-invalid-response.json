@@ -1,0 +1,7 @@
+{
+  "description": "HTTP 502 from /api/analyze when the model's answer did not pass validation or stopped early (createOpenAIErrorResponse in app/api/[[...path]]/route.js).",
+  "format": "error",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 502,
+  "body": { "error": "server_error", "message": "The analysis could not be completed reliably. Please try again." }
+}

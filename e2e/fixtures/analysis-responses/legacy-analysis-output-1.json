@@ -1,0 +1,96 @@
+{
+  "description": "A result in the shape the API returned before observations, evidence, occasion context and consistency flags existed (analysis-output/1): six ratings, the verdict and the Shopping Advisor only.",
+  "format": "analysis-output/1",
+  "request": {
+    "occasion": "Wedding Guest",
+    "garmentMode": "single",
+    "garmentCount": 1,
+    "styleDna": true,
+    "stylePreferences": {
+      "preferredStyles": [
+        "Classic"
+      ],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Poor",
+        "confidence": "High",
+        "reason": "A distressed denim jacket falls well short of what a wedding usually expects."
+      },
+      "color": {
+        "rating": "Poor",
+        "confidence": "Medium",
+        "reason": "The faded wash looks out of place at a formal event."
+      },
+      "formality": {
+        "rating": "Poor",
+        "confidence": "High",
+        "reason": "This reads as casual streetwear, well below what the occasion calls for."
+      },
+      "seasonality": {
+        "rating": "Fair",
+        "confidence": "Medium",
+        "reason": "The weight is reasonable for the season, which is the only part that fits."
+      },
+      "style": {
+        "rating": "Poor",
+        "confidence": "High",
+        "reason": "The distressed finish clashes with a polished setting."
+      },
+      "style_preference_match": {
+        "rating": "Poor",
+        "confidence": "High",
+        "reason": "You said you prefer a classic style, and this jacket goes against it."
+      }
+    },
+    "things_to_consider": [
+      "Occasion compatibility: A distressed denim jacket falls well short of what a wedding usually expects.",
+      "Color harmony: The faded wash looks out of place at a formal event.",
+      "Formality: This reads as casual streetwear, well below what the occasion calls for.",
+      "Seasonality: The weight is reasonable for the season, which is the only part that fits.",
+      "Style consistency: The distressed finish clashes with a polished setting.",
+      "Style preference match: You said you prefer a classic style, and this jacket goes against it."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "Consider choosing a different garment for this occasion.",
+    "shopping_advisor": {
+      "availability": "available",
+      "recommendations": [
+        {
+          "title": "Tailored evening blazer",
+          "garment_type": "suiting",
+          "color_direction": "Navy, charcoal, or black",
+          "style_direction": "Structured, polished, and free from distressing",
+          "rationale": "A tailored evening layer addresses the formality and occasion mismatch.",
+          "addresses": [
+            "occasion",
+            "formality"
+          ],
+          "match_level": "Excellent Match"
+        }
+      ]
+    },
+    "overall_recommendation": "Not Recommended",
+    "verdict_score": 2.1
+  }
+}

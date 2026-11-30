@@ -1,0 +1,7 @@
+{
+  "description": "HTTP 400 from /api/analyze when a photo, a garment image or the occasion is missing (app/api/[[...path]]/route.js). Checked against the running route by api-mock-mode.spec.ts.",
+  "format": "error",
+  "request": { "occasion": "Office Work", "garmentMode": "single", "garmentCount": 1, "styleDna": false, "stylePreferences": { "preferredStyles": [], "favoriteColors": [], "occasionPreferences": [] } },
+  "status": 400,
+  "body": { "error": "missing_image", "message": "Please upload a personal photo, a garment image, and select an occasion before analyzing." }
+}
