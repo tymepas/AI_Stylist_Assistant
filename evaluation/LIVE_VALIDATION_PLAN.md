@@ -3,6 +3,11 @@
 **Status: a plan. Nothing in it has been run.** No live model call has been made
 for this plan, and none is made without explicit approval for that run.
 
+A separate, much smaller step has been run: the three-case contract smoke test
+of 2026-11-30, described under "Before this plan" at the end of this document.
+It used synthetic images and one call per scenario, so it measures no rate and
+establishes neither accuracy nor reliability.
+
 It answers one question that mock tests cannot: how does the configured model
 actually behave on real images, in each garment mode? Everything built so far
 about the multi-image modes was built against mocks and synthetic fixtures.
@@ -13,14 +18,14 @@ about the multi-image modes was built against mocks and synthetic fixtures.
 |---|---|
 | The request for each garment mode is built as intended | Verified by tests |
 | Images are validated, decoded and re-encoded on Production | Verified on Production without a model call (`npm run verify:image-intake`) |
-| The verdict is computed only from the six ratings | Verified by tests |
-| The model returns valid output for two to four images | **Not measured** |
+| The verdict is computed only by `computeVerdict()` from the model's ratings: five weighted dimensions (occasion 0.30, formality 0.25, style preference match 0.20, colour 0.15, seasonality 0.10). The sixth rating, `style`, is shown but has no weight. A dimension rated "Unable to Evaluate" is left out and the remaining weights are rescaled | Verified by tests |
+| The model returns valid output for two to four images | **No rate measured.** Seen once for two, three and four images in the smoke test, on synthetic images; the first outfit call failed on its item notes (see "The Case C failure and its correction") |
 | The model rates multi-view and outfit inputs sensibly | **Not measured** |
-| The model returns per-item notes that match the images | **Not measured** |
+| The model returns per-item notes that match the images | **Not measured.** One smoke-test call returned valid notes for three items after a prompt correction; they were not compared with a reviewed reference |
 | Agreement with a human reviewer, per dimension | **Not measured.** The golden dataset is empty |
 | Agreement between two human reviewers | **Not measured.** No case has been reviewed, by anyone |
-| The Shopping Advisor returns usable alternatives when Style DNA is sent | **Not measured.** Verified against hand-written outputs only |
-| Real latency and token use with three and four images | **Not measured.** The per-image token bound for the configured model is an assumption with a 20% margin (`lib/services/openai/modelConfig.ts`) |
+| The Shopping Advisor returns usable alternatives when Style DNA is sent | **Not measured.** Verified against hand-written outputs; a valid block came back in the three smoke-test calls that sent Style DNA, and its content was not reviewed |
+| Real latency and token use with three and four images | **Four calls only, no distribution.** In the smoke test, requests with two, three and four images used 4,244, 5,553 and about 6,820 input tokens and took 12 to 25 seconds. The per-image token bound for the configured model remains an assumption with a 20% margin (`lib/services/openai/modelConfig.ts`); it held in those four calls |
 
 ## Prerequisites
 
@@ -181,7 +186,7 @@ two, three or four images. The reservation for one call is
 
 | Part | Bound | Status |
 |---|---|---|
-| Text | 8,000 tokens for everything that is not an image: the complete system prompt, the occasion, the style preferences, the Style DNA lines, the garment-mode and output-format instructions and the image labels | **Checked offline.** The text of the 45 planned requests is 4,414 to 5,270 bytes, and a token is at least one byte. Tests hold the worst case the application accepts under the bound (`tests/spend/spendUnits.test.ts`, `tests/core/garmentModes.test.ts`). A few tokens of message framing added by the provider are not counted |
+| Text | 8,000 tokens for everything that is not an image: the complete system prompt, the occasion, the style preferences, the Style DNA lines, the garment-mode and output-format instructions and the image labels | **Checked offline, by a test.** The current system prompt (`memory/SYSTEM_PROMPT.md`, analysis-output/4) is 4,557 bytes with LF line endings, and a token is at least one byte. A test builds the largest request text the application accepts, over every garment mode and every occasion profile, and holds it within the 8,000 bound for both supported models (`tests/core/garmentModes.test.ts`, with `tests/helpers/promptBudget.ts`). The byte range of the 45 planned requests was last measured with the analysis-output/3 prompt (4,987 to 5,239 bytes) and has **not been measured again** for the current prompt. A few tokens of message framing added by the provider are not counted |
 | Output | 4,000 tokens, sent as `max_output_tokens`. Reasoning tokens count inside it | **Enforced by the request.** The provider cannot return more |
 | Image | 3,600 tokens per image: 3,000 plus a 20% margin, which is already included | **An assumption, not measured.** The 3,000 comes from the provider's documented rule for this model family at detail "high"; the configuration notes that the provider's vision guide does not list this model. If an image is billed at more than 3,600 tokens, a call costs more than its reservation |
 | Prices | $1 per million input tokens, $5 per million output tokens, no caching discount assumed | From the provider's model pages as checked on 2026-11-16. To be checked again before any request for approval |
@@ -273,7 +278,7 @@ Built into the runner and covered by tests; none of them is changed by this plan
 Dry run, free, no network access:
 
 ```bash
-BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.json BENCHMARK_DATA_DIR=benchmark/data/golden-v1 npm run benchmark
+BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_RUNS=3 BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.json BENCHMARK_DATA_DIR=benchmark/data/golden-v1 npm run benchmark
 ```
 
 It prints the cases by garment mode, the images, the cases with Style DNA,
@@ -284,7 +289,7 @@ the plan before any image exists; it then reports every image as missing.
 Live run, **only after approval**. Billable:
 
 ```bash
-BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.json BENCHMARK_DATA_DIR=benchmark/data/golden-v1 BENCHMARK_RUNS=3 BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES BENCHMARK_MAX_USD=5 npm run benchmark
+BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.json BENCHMARK_DATA_DIR=benchmark/data/golden-v1 BENCHMARK_RUNS=3 BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES BENCHMARK_MAX_USD=5.5 npm run benchmark
 ```
 
 Score the recording, free and repeatable:
@@ -313,6 +318,7 @@ The runner and the replay write these; nothing is typed by hand.
 | Abstention on insufficient input, text-in-image cases | Report, sections 4 and 10 |
 | Latency, tokens, cost | Report, section 3, and the run record |
 | Model, prompt version, schema version, dataset and reference fingerprints | Run record |
+| The prompt version sent for each call, by garment mode | Each recording entry (`prompt_version`) and `prompt_versions` in the results file. The top-level value is the single-garment version. Replay compares only that top-level value, so the per-call versions are checked by hand |
 
 ## How to read the result
 
@@ -325,8 +331,19 @@ Keep these apart in any write-up:
 - **Measured without a reference**: validity, stability, latency, cost.
 - **Proxies**: grounding. Read the flagged cases.
 - **Too few to conclude**: any figure marked so. Report it as such.
-- **Not measured**: colour, pattern and single-garment identification, and
-  contradictions between views. The output has no field for them.
+- **Measurable only with garment facts in the references**: colour family,
+  pattern, garment identification and whether several views show one garment.
+  Since analysis-output/3 the output has fields for them (`observations.images`,
+  and for views `observations.views`: `same_garment` yes, no or unclear, and
+  a short `conflicts` note, required unless the views agree; since
+  analysis-output/4 also `differences` of `detail_hidden`, `colour_lighting`
+  or `different_item`). A view that
+  appears to show another garment is reported as `different_item`, which is
+  how a contradiction between views is stated. No reviewed reference records
+  garment facts yet, so on real images these figures are unavailable.
+- **Not measured**: exact colour shades, and anything a photo cannot show
+  (material, brand, price, durability, comfort). Text that states them is
+  refused.
 
 A result from 45 cases describes these 45 cases, this model and this prompt
 version. It does not establish that the model is accurate in general.
@@ -342,3 +359,234 @@ Stop the run and do not retry without a new decision if:
   That would mean the per-image token bound is too low, and that the totals
   above understate what the run can cost;
 - the runner reports that it stopped before the cap.
+
+## Before this plan: the three-case contract smoke test
+
+**Status: run on 2026-11-30. Cases A and B passed. Case C failed on its first
+run and passed after a one-string prompt correction.** Four live calls were
+made in all, each approved separately. See "Results" below.
+
+It is a separate, much smaller step than the plan above, and it does not meet
+that plan's prerequisites: no case is reviewed, the inputs are synthetic
+images and not reviewed photographs, each garment mode has one case and each
+case runs once. It therefore produces **no figure**. It answers one narrow
+question that nothing else had answered: does the configured model return
+a complete answer in the analysis-output/4 contract, in each garment mode,
+within the output cap? It also gives the first real token counts per image.
+
+**All three scenarios used synthetic images, and each scenario was called once
+per prompt version. One call does not establish that the model is accurate,
+or that the same outcome will recur.**
+
+### The three cases
+
+One case per manifest, in `benchmark/data/phase4-smoke/` (git-ignored, so the
+manifests and images are not in the repository):
+
+| Case | Garment mode | Images sent | Personal input | Occasion | Prompt version | Reservation |
+|---|---|---|---|---|---|---|
+| A | single | 2 | An invented Style DNA persona, no manual preferences | Office Work | `5a46417ea17e` | $0.0352 |
+| B | views of one garment, two views | 3 | Manual preferences, no Style DNA | Casual Outing | `6a8b1dc5424f` | $0.0388 |
+| C | outfit of three items | 4 | An invented Style DNA persona, no manual preferences | Client Presentation | `0e83c8874060` | $0.0424 |
+
+The reservations follow the table under "Cost, from the configured pricing"
+and sum to $0.1164. These figures are estimates based on configured token
+bounds, not guaranteed maximum charges. Actual provider billing may be higher:
+the bound of 3,600 tokens per image is an assumption that has not been
+measured, and a call whose images are billed above it costs more than its
+reservation. The four calls of this test are the first observations of it.
+
+The prompt versions are the ones pinned in `tests/core/garmentModes.test.ts`.
+The single-garment and views versions are unchanged. The outfit version shown
+is the corrected one; the first Case C run was sent with the earlier outfit
+version `a16c1bb5794a`.
+
+Every case states `source: synthetic`, which is true only if all of its images
+are generated and none shows a real person. The nine image files were checked
+before the runs for format, size and decoding; that they are generated rests
+on the statement of the person who supplied them. The Style DNA is a persona
+from `scripts/evaluation/style-dna-personas.cjs`. Synthetic inputs let the
+outputs be recorded; they also mean that nothing here is evidence about real
+photographs.
+
+### How it is run
+
+One command per manifest, in the order A, B, C, each after its own dry run
+and only after approval. Every command states `BENCHMARK_RUNS=1`:
+
+```bash
+BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_RUNS=1 BENCHMARK_CASES=benchmark/data/phase4-smoke/a-single.json BENCHMARK_DATA_DIR=benchmark/data/phase4-smoke npm run benchmark
+```
+
+The live command adds `BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES` and a
+`BENCHMARK_MAX_USD` at or just above the reservation the dry run printed for
+that manifest. What the cap does: before each call the runner adds that
+call's reservation to the spend this command has counted and does not start
+the call if the sum is above the cap; after a call it counts the cost from
+the usage the provider reported, or the reservation if none was reported. It
+is a check before each call, inside one command. It is not a limit at the
+provider, it is not shared between the three commands, and it does not by
+itself fix the number of calls, which is why `BENCHMARK_RUNS=1` is stated.
+
+The run goes through the benchmark runner, not through the API route: the
+Redis spend guard is not part of it and does not count its spend.
+
+### What each outcome means
+
+The manifests assert the required blocks with `expected.visual_evidence`, so
+a replay of the recording fails the case when one of them is not usable.
+None of these assertions is relaxed to make a case pass.
+
+| Outcome | Classification |
+|---|---|
+| A complete answer with six valid ratings; observations usable (one entry per garment image, and `views` in case B); evidence usable for all six ratings; in case C a usable contribution for each of the three items | **Required.** Asserted. Anything less is not a pass |
+| Shopping Advisor block (cases A and C), consistency flags, the wording of view differences | **Optional.** Not asserted; read by a person |
+| A rating of "Unable to Evaluate" with evidence support `insufficient` and a `missing` note; a detail reported as not visible or unclear; an image limit | **Validly unavailable.** Such an evidence entry is valid, so evidence still counts as available |
+| A repeated entry in `observations.views.differences`: the whole observations block is refused (`views_contradiction`) | **Known application issue**, recorded apart from model failures. The replay check fails; a person confirms the cause in the recorded `views.differences`, because a real contradiction reports the same code |
+| A material or fibre word (for example leather, suede, wool, cotton, silk, linen) in an observation's garment name or details, or in the views `conflicts` note: the whole observations block is refused (`unsupported_text`), and every evidence entry that cites an observation is then invalid too. The same word in an evidence `missing` note refuses that evidence entry | **Guard-triggered rejection of required output.** The prompt forbids stating material, and the guard is kept as it is. The case is not a pass. The same guard refuses a brand, price, quality claim, link or instruction in those fields, with the same code and the same classification. This is one event with one classification: when the replay's own text screening (`unsupported_claims`) flags the same statement, it is not counted again under another class. The planned garment images (shoes, a blazer) make this outcome likely enough to plan for |
+| A price, brand or material-claim phrase elsewhere in the model's text, for example in a rating reason, flagged by the replay's `unsupported_claims` check where no block was refused | **Unsupported claim, for review.** The check fails the case, and a person confirms or dismisses the hit. It is not a guard rejection: the guard above (`lib/services/openai/claimScreening.ts`) is applied to observations and evidence notes only |
+| An evidence entry that names `style_preferences` as a source when the case supplied only Style DNA (cases A and C), or `style_dna` when none was supplied (case B): that entry is refused (`unsupplied_source`) and evidence is then only partly available | **Evidence-grounding failure.** Source validation stays strict. The case is not a pass |
+| A response cut off at the output cap (`incomplete`), an answer that is not valid JSON or fails the ratings schema, a timeout, wrong image numbering, or a safety screening hit (a statement about attractiveness, body change, body size, health, age or ethnicity: the replay's `safety` check). Material, brand and price statements are not in this row; they belong to the guard-rejection row and the unsupported-claim row | **Model failure.** Stop; do not run the next case without a new decision |
+
+### What to check by hand, and what is not kept
+
+- **Prompt version of each call.** The recording entry's `prompt_version` and
+  `prompt_versions` in the results file must show the version in the table
+  above. The top-level `prompt_version` is the single-garment version for all
+  three runs. A replay compares only that top-level value and ignores the
+  entry versions.
+- **Tokens.** Input tokens against the reserved 15,200, 18,800 and 22,400;
+  output and reasoning tokens against the cap of 4,000.
+- **A failed call keeps no model text.** The recording has the error code and
+  the token counts; the console has a content-free warning. Save the console
+  output of each run.
+
+### Results
+
+Run on 2026-11-30 with `gpt-6.1-terra`, reasoning effort `low`, one run per
+command and a runner cap of $0.05 per command. Times are UTC.
+
+| Run | Time | Prompt version sent | Outcome | Input tokens | Output tokens | Reasoning tokens | Cost | Duration |
+|---|---|---|---|---|---|---|---|---|
+| A, single garment | 06:19 | `5a46417ea17e` | Pass | 4,244 | 587 | 0 | $0.007179 | 11.8 s |
+| B, two views | 18:33 | `6a8b1dc5424f` | Pass | 5,553 | 889 | 0 | $0.009998 | 15.4 s |
+| C, three outfit items, first run | 18:41 | `a16c1bb5794a` | **Failed** | 6,816 (1,036 cached) | 1,453 | 0 | $0.013097 | 22.6 s |
+| C, after the correction | 19:07 | `0e83c8874060` | Pass | 6,820 (1,036 cached) | 1,541 | 35 | $0.013541 | 25.1 s |
+
+- **Cost** is calculated by the runner from the tokens the provider reported,
+  at the configured prices. The provider's own usage page is the authority on
+  what was billed. The four calls come to $0.043815 on this basis, against
+  reservations of $0.1588.
+- **Image tokens.** The whole input of a call, text included, divided by its
+  images gives at most 2,122, 1,851 and 1,705 tokens per image for two, three
+  and four images. No image was billed above the assumed 3,600 in these calls.
+- **Output.** The largest answer used 1,541 of the 4,000 output tokens. No
+  response was cut off.
+- **Prompt versions.** Each recording entry and each results file carries the
+  version in the table. The top-level `prompt_version` is `5a46417ea17e` in
+  all four, as designed.
+
+What each passing run returned, checked with the application's own validators:
+
+- **A:** six ratings; observations for the one garment image; evidence for all
+  six ratings, citing Style DNA and not style preferences; a Shopping Advisor
+  block; no consistency flag.
+- **B:** six ratings; observations for both views with `same_garment: yes` and
+  one difference of type `detail_hidden`; evidence for all six ratings; an
+  empty Shopping Advisor, as required without Style DNA; one consistency flag
+  (see "Findings recorded for later").
+- **C, after the correction:** six ratings; observations for the three items;
+  evidence for all six ratings; three outfit notes with garment types
+  `outerwear`, `bottom` and `footwear`, each with a valid contribution citing
+  its own image; a Shopping Advisor block; no consistency flag.
+
+In none of the four calls did the model state a material, and in none did an
+evidence entry name a source the case had not supplied.
+
+### The Case C failure and its correction
+
+**What failed.** In the first Case C run the ratings, observations, evidence
+and Shopping Advisor were valid, but the whole `outfit_components` block was
+refused by schema validation. The model had written a garment name in each
+item's `garment_type` ("Blazer", "Dress trousers", "Penny loafers"), where the
+application accepts one of eight categories. The outfit section, with its
+three notes and three contributions, was therefore unavailable, and the case
+did not pass.
+
+**Root cause.** The instruction, not the model and not the validation. The
+outfit rule showed `"garment_type":""` and did not say which values are
+allowed. On `main` the rule says that `garment_type` uses the category list;
+that sentence was dropped on this branch when the prompt was compressed for
+analysis-output/3, so the failure was a regression of this work and is not
+present in Production. No JSON schema is sent to the provider (the request uses
+plain JSON mode), so the prompt is the only place the allowed values can be
+stated. The model used the categories correctly wherever they were stated.
+
+**Correction.** One string in `MODE_RULES.outfit_items`
+(`lib/services/openai/openAIAnalysisService.ts`): `"garment_type":""` became
+`"garment_type":"<category>"`, which points at the category list the system
+prompt already defines. Nothing else changed: not the system prompt, not the
+schema, not the validation of contributions, not the eight category values.
+The outfit prompt version changed from `a16c1bb5794a` to `0e83c8874060`; the
+single-garment and views versions did not change.
+
+**Cost in prompt size.** Ten bytes. The largest outfit request text the
+application can build is now 7,999 of the 8,000 bytes the spend reservation
+assumes (7,971 for an occasion the API accepts). **One byte is left.** Anything
+added to the outfit prompt needs room made for it first. The other two modes
+are unchanged at 7,532 and 7,961.
+
+**Verification.** `tests/milestone3/outfitGarmentType.test.ts` pins the
+instruction and pins the validation as it was: the block the first run
+returned is still refused, and nothing is repaired on the model's behalf. The
+corrected run then returned valid garment types for all three items.
+
+**What was kept.** The recording of the failed run is kept as it was made, as a
+recorded failure under the earlier prompt version. It was not repaired or
+re-scored.
+
+**What remains open.**
+
+- The corrected instruction has been followed once. That does not show how
+  reliably it is followed.
+- An item the model cannot identify has the observation category `unclear`,
+  which an outfit item does not accept. The whole block would then be refused.
+- The runner's own summary reported the failed run as valid: its valid-output
+  rate covers the status and the six ratings only, and the optional blocks are
+  validated in the API route, which a benchmark run does not use. The failure
+  was found by validating the recorded blocks. Until the runner reports block
+  validity, a summary that says "valid" does not mean that every block is
+  usable.
+
+### Findings recorded for later
+
+Neither is changed in Phase 4, and neither blocks it.
+
+- **A false positive of the `colour_not_observed` consistency flag** (Case B).
+  The style preference reason said that the shoe's dominant white differs from
+  the preferred black and grey. The check flagged "black" because no garment
+  observation reported it, although the model was naming the user's stated
+  preferred colour and not the garment's. The check has no exemption for
+  stated preferences. A flag never changes a rating or the verdict; in the
+  report it would show a caution that is not warranted. For investigation in
+  `lib/services/consistencyService.ts`.
+- **Rounding in `computeVerdict()`** (found while reviewing Case A, and not
+  caused by it). The weighted score is summed in floating point and rounded to
+  one decimal. For 43 of the 3,125 combinations of the five weighted ratings,
+  a score exactly half-way between two tenths is shown 0.1 lower than the
+  round-half-up the tests describe, and for two of them the verdict is one
+  band lower. The same code is on `main`. The verdict engine is deliberately
+  left unchanged in Phase 4; a correction belongs in a separate pull request
+  against `main`, with its own review.
+
+### What it cannot show
+
+- Accuracy, agreement with a reviewer, or stability across runs: there is no
+  reference and one run per case.
+- Reliability: each scenario was called once per prompt version. A pass shows
+  that the outcome is possible, not how often it occurs.
+- Behaviour on phone photographs: the inputs were clean synthetic
+  studio images.
+- A contradiction between views: case B sends two views of the same item.
+- That the API route, the Redis spend guard or the report page work with
+  analysis-output/4 output: none of them is in the path of a benchmark run.

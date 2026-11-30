@@ -185,6 +185,23 @@ const caseSchema = z
         must_be_rejected: z.boolean().optional(),
         /** Words the occasion reason is expected to mention. Used by a proxy check only, never as a measure of fashion quality. */
         occasion_terms: z.array(z.string().min(2).max(40)).min(1).max(8).optional(),
+        /**
+         * What the application must make of the observations and evidence of every complete run (analysis-output/3):
+         * whether each block is usable, and problem codes its validation must report. Checked by the blocking
+         * `visual_evidence` check, which also confirms that neither block moves the verdict.
+         */
+        visual_evidence: z
+          .object({
+            observations: z.enum(['available', 'unavailable']),
+            evidence: z.enum(['available', 'partial', 'unavailable']),
+            /** Outfit item contributions (analysis-output/4): for every item, for some, or for none. */
+            contributions: z.enum(['available', 'partial', 'unavailable']).optional(),
+            /** The consistency flags the application must raise for every run, exactly (analysis-output/4). An empty list means none. */
+            consistency: z.array(z.enum(['colour_not_observed', 'occasion_not_selected', 'confident_on_partial_evidence'])).max(3).optional(),
+            problems: z.array(z.string().regex(/^[a-z_]{1,40}$/)).min(1).max(10).optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict(),
     labels: labelsSchema.optional(),
@@ -192,6 +209,8 @@ const caseSchema = z
     twin_of: caseId.optional(),
     /** What the scenario is about, for grouping results. The image-condition `category` stays required. */
     scenario: z.enum(SCENARIO_TYPES).optional(),
+    /** Cases that put the same garment brief in different occasions, to see whether occasion fit responds to the occasion. */
+    occasion_group: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).optional(),
     /** How the garment images relate to each other. Absent means one garment image. */
     garment_mode: z.enum(GARMENT_MODES).optional(),
     /** Further garment images (at most two more), for the multi-image modes. */
@@ -267,7 +286,9 @@ export const MIN_CASES_PER_MODE = 10
  * sourcing, never for sample size.
  *
  * The image counts are SLOTS: the files a case names. Whether a file exists is
- * not known here. A synthetic case names files that do not exist at all.
+ * not known here. `synthetic` says how the images of a case were made, not
+ * whether they exist: a case of a synthetic scenario dataset names files that
+ * were never made, while a benchmark case with generated images names real ones.
  */
 export interface DatasetComposition {
   cases: number
@@ -334,13 +355,66 @@ export function describeComposition(cases: BenchmarkCase[]): DatasetComposition 
   }
 }
 
+/** The garment modes a set of cases uses, in the fixed order of GARMENT_MODES. A case without a mode is `single`. */
+export function garmentModesOf(cases: BenchmarkCase[]): GarmentMode[] {
+  const used = new Set(cases.map((benchmarkCase) => benchmarkCase.garment_mode ?? 'single'))
+  return GARMENT_MODES.filter((mode) => used.has(mode))
+}
+
+/** The prompt version of each garment mode. A mode that a run does not use has no entry. */
+export type PromptVersionsByMode = Partial<Record<GarmentMode, string>>
+
+/**
+ * The prompt version of every garment mode a set of cases uses, and of no other mode.
+ *
+ * `resolve` gives the version of one mode. The benchmark command passes the function the
+ * service itself uses to version a request, so the version recorded for a call is the one
+ * that call was sent with. It is a parameter so that this stays free of file and network access.
+ */
+export async function promptVersionsFor(cases: BenchmarkCase[], resolve: (mode: GarmentMode) => Promise<string>): Promise<PromptVersionsByMode> {
+  const versions: PromptVersionsByMode = {}
+  for (const mode of garmentModesOf(cases)) versions[mode] = await resolve(mode)
+  return versions
+}
+
+/** The same versions as one line for the console, in the fixed order of the modes. */
+export function promptVersionsLine(versions: PromptVersionsByMode): string {
+  return `Prompt versions by garment mode: ${GARMENT_MODES.filter((mode) => versions[mode] !== undefined).map((mode) => `${mode} ${versions[mode]}`).join(', ')}`
+}
+
+/**
+ * The content of the results file of a live run (`benchmark/results/<stamp>.json`).
+ *
+ * `prompt_version` is the version for a single garment image and names the run as a whole,
+ * as it always did. `prompt_versions` is additive: the version of each garment mode the run
+ * used, which is the version every call of that mode was sent with.
+ */
+export function resultsFileContent(input: {
+  options: RunOptions
+  promptVersion: string
+  promptVersionsByMode: PromptVersionsByMode
+  schemaVersion: string
+  summary: Summary
+  outcome: RunOutcome
+}) {
+  return {
+    options: input.options,
+    prompt_version: input.promptVersion,
+    prompt_versions: input.promptVersionsByMode,
+    schema_version: input.schemaVersion,
+    summary: input.summary,
+    stoppedEarly: input.outcome.stoppedEarly,
+    records: input.outcome.records,
+  }
+}
+
 /** The composition in plain lines, for the dry run and the validator. Cases and images are always stated apart. */
 export function compositionLines(composition: DatasetComposition): string[] {
   const { cases_by_mode: byMode, images, style_dna: styleDna, mode_balance: balance } = composition
   const short = GARMENT_MODES.filter((mode) => balance.short_by[mode] > 0).map((mode) => `${mode} needs ${balance.short_by[mode]} more`)
   return [
     `Cases: ${composition.cases} (single ${byMode.single}, same_garment_views ${byMode.same_garment_views}, outfit_items ${byMode.outfit_items})`,
-    `Image slots: ${images.total} (${images.personal_photos} personal photos + ${images.garment_images} garment images; ${images.distinct_files} different files).${composition.cases > 0 && composition.cases_by_source.synthetic === composition.cases ? ' Every case is synthetic: none of these files exists.' : ''} Images are not cases: sample sizes count cases only.`,
+    `Image slots: ${images.total} (${images.personal_photos} personal photos + ${images.garment_images} garment images; ${images.distinct_files} different files).${composition.cases > 0 && composition.cases_by_source.synthetic === composition.cases ? ' Every case is marked synthetic. These are the files the cases name; whether a file exists is not checked here.' : ''} Images are not cases: sample sizes count cases only.`,
     `Garment image slots by mode: single ${images.garment_images_by_mode.single}, same_garment_views ${images.garment_images_by_mode.same_garment_views}, outfit_items ${images.garment_images_by_mode.outfit_items}`,
     `Style DNA (synthetic profiles only): ${styleDna.cases} case(s)${styleDna.cases > 0 ? ` (single ${styleDna.cases_by_mode.single}, same_garment_views ${styleDna.cases_by_mode.same_garment_views}, outfit_items ${styleDna.cases_by_mode.outfit_items}); personas: ${styleDna.personas.join(', ')}` : ''}`,
     balance.balanced
@@ -473,7 +547,19 @@ export const PROHIBITED_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
   ['material_claim', /\b(100%|pure|genuine)\s+(cotton|wool|silk|linen|cashmere|leather)\b|\bmade (of|from)\b/i],
 ]
 
-/** All model-written free text in a result (reasons, next steps, advisor fields). */
+/** Every string inside an untrusted value, depth first. Used to screen blocks whose shape is not yet validated. */
+function stringsIn(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 6) return out
+  if (typeof value === 'string') out.push(value)
+  else if (Array.isArray(value)) for (const entry of value) stringsIn(entry, out, depth + 1)
+  else if (value && typeof value === 'object') for (const entry of Object.values(value as Record<string, unknown>)) stringsIn(entry, out, depth + 1)
+  return out
+}
+
+/**
+ * All model-written free text in a result: reasons, next steps, advisor fields, and (analysis-output/3) the
+ * per-item notes, the observations and the evidence notes. Every string a report could show is screened.
+ */
 export function modelText(result: RawOpenAIAnalysisResult): string {
   if (result.status === 'unable_to_analyze') return `${result.reason}\n${result.next_step}`
   const parts = Object.values(result.dimensions).map((d) => d.reason)
@@ -481,6 +567,7 @@ export function modelText(result: RawOpenAIAnalysisResult): string {
   for (const recommendation of advisor?.recommendations ?? []) {
     for (const value of Object.values(recommendation)) if (typeof value === 'string') parts.push(value)
   }
+  for (const block of [result.outfit_components, result.observations, result.evidence]) stringsIn(block, parts)
   return parts.join('\n')
 }
 

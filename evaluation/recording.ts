@@ -17,7 +17,7 @@ import { z } from 'zod'
 import type { RawOpenAIAnalysisResult } from '@/types/openai'
 import { REASONING_EFFORTS, SUPPORTED_MODEL_IDS, type NormalizedUsage } from '@/lib/services/openai/modelConfig'
 import { fingerprint } from '@/lib/services/openai/promptVersion'
-import type { AnalyzeFn, BenchmarkCase, RunOptions } from '@/benchmark/harness'
+import type { AnalyzeFn, BenchmarkCase, PromptVersionsByMode, RunOptions } from '@/benchmark/harness'
 
 export const RECORDING_FORMAT = 'verdict-recording/1'
 
@@ -45,6 +45,13 @@ const entrySchema = z
     error_code: z.string().regex(/^[a-z_]{1,40}$/).optional(),
     latency_ms: z.number().min(0),
     usage: usageSchema.optional(),
+    /**
+     * Version of the prompt that was sent for THIS call: the one of the case's garment mode. Additive
+     * metadata, optional so that every earlier recording stays valid; absent when the recorder was not
+     * told the versions. Each garment mode has its own prompt version, so a recording of several modes
+     * cannot be described by the single `prompt_version` of the recording alone.
+     */
+    prompt_version: z.string().regex(/^[0-9a-f]{12}$/).optional(),
   })
   .strict()
 
@@ -56,6 +63,10 @@ export const recordingSchema = z
     model: z.enum(SUPPORTED_MODEL_IDS),
     reasoning_effort: z.enum(REASONING_EFFORTS as [string, ...string[]]).nullable(),
     max_output_tokens: z.number().int().min(1),
+    /**
+     * Version of the prompt for a single garment image. It names the recording as a whole. The version
+     * sent for a call in another garment mode is that entry's own `prompt_version`.
+     */
     prompt_version: z.string().regex(/^[0-9a-f]{12}$/),
     schema_version: z.string().regex(/^[a-z-]+\/[0-9.]+$/),
     dataset_fingerprint: z.string().regex(/^[0-9a-f]{12}$/),
@@ -101,6 +112,11 @@ export function datasetFingerprint(cases: BenchmarkCase[]): string {
 export interface RecordingMeta {
   options: RunOptions
   promptVersion: string
+  /**
+   * The prompt version of each garment mode the run can send. When given, every entry records the
+   * version of its own mode. Optional: without it, entries carry no version, as before.
+   */
+  promptVersionsByMode?: PromptVersionsByMode
   schemaVersion: string
   cases: BenchmarkCase[]
   recordedAt?: string
@@ -125,11 +141,14 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
     let usage: NormalizedUsage | undefined
     const observed = { ...input, onUsage: (reported: NormalizedUsage) => { usage = reported; input.onUsage(reported) } }
     const recordable = RECORDABLE_SOURCES.includes(sources.get(input.caseId) as BenchmarkCase['source'])
+    // The version of the prompt this call is sent with: the one of its garment mode, exactly as the service selects it.
+    const sentVersion = meta.promptVersionsByMode?.[input.garmentMode ?? 'single']
+    const sent = sentVersion ? { prompt_version: sentVersion } : {}
     try {
       const output: RawOpenAIAnalysisResult = await analyze(observed)
       entries.push(recordable
-        ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage }
-        : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage })
+        ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage, ...sent }
+        : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage, ...sent })
       return output
     } catch (error) {
       const code = (error as { code?: unknown })?.code
@@ -140,6 +159,7 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
         error_code: typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : 'unexpected',
         latency_ms: now() - started,
         usage,
+        ...sent,
       })
       throw error
     }

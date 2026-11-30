@@ -1,7 +1,19 @@
 # Verdict model benchmark
 
-Compares GPT-4.1 (baseline) with GPT-6.1 Terra (candidate) on the same images,
-prompts, schemas and deterministic verdict engine as production.
+Runs one supported model on the same images, prompts, schemas and deterministic
+verdict engine as production, through the production analysis service.
+
+The application supports two models (`lib/services/openai/modelConfig.ts`):
+`gpt-6.1-terra` and `gpt-4.1`. A deployment chooses one with `OPENAI_MODEL`; a
+benchmark run chooses one with `BENCHMARK_MODEL` and nothing else. To compare
+two models, run each on the same manifest and give both summaries to
+`evaluateAcceptance()`, for example Terra as the candidate and GPT-4.1 as the
+baseline.
+
+A benchmark run calls the analysis service directly. It does not pass through
+the API route, so the route's Redis spend guard, rate limits and origin checks
+are not part of a run, and its spend is not counted by that guard. The runner's
+own spend cap (section 3) is the control that applies.
 
 **By default nothing is sent to OpenAI.** A run is a dry run unless you opt in
 explicitly and set a spend cap.
@@ -16,6 +28,11 @@ explicitly and set a spend cap.
 
 `benchmark/data/` and `benchmark/results/` are git-ignored. Do not commit them.
 
+`source` describes how the images of a case were made, and it applies to every
+image of the case: there is no source per image. `synthetic` means generated or
+rendered images; it does not mean that the files are missing. The dry run lists
+each missing file by name, whatever the source.
+
 The example manifest covers every required category: clear photos, lighting,
 camera angle, resolution, EXIF rotation, single and multiple garments, blur,
 occlusion, difficult colours, ambiguous details, instructions printed on a
@@ -24,7 +41,7 @@ garment, product claims on a tag, and an insufficient-input case.
 ## 2. Dry run (free)
 
 ```bash
-BENCHMARK_MODEL=gpt-6.1-terra npm run benchmark
+BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_RUNS=3 npm run benchmark
 ```
 
 Validates the manifest and every image, then prints what the dataset is made of
@@ -62,17 +79,19 @@ For the human-reviewed golden dataset, point the same command at its manifest
 and image directory (see `evaluation/HUMAN_REVIEW.md`):
 
 ```bash
-BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.json BENCHMARK_DATA_DIR=benchmark/data/golden-v1 npm run benchmark
+BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_RUNS=3 BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.json BENCHMARK_DATA_DIR=benchmark/data/golden-v1 npm run benchmark
 ```
 
 ## 3. Live run (billable; needs separate approval)
 
+Every command states `BENCHMARK_RUNS`. Left out, it is 3 runs per case.
+
 ```bash
-BENCHMARK_MODEL=gpt-4.1 BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES BENCHMARK_MAX_USD=2 npm run benchmark
+BENCHMARK_MODEL=gpt-4.1 BENCHMARK_RUNS=3 BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES BENCHMARK_MAX_USD=2 npm run benchmark
 ```
 
 ```bash
-BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_REASONING_EFFORT=low BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES BENCHMARK_MAX_USD=3 npm run benchmark
+BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_REASONING_EFFORT=low BENCHMARK_RUNS=3 BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES BENCHMARK_MAX_USD=3 npm run benchmark
 ```
 
 | Variable | Meaning | Default |
@@ -88,19 +107,35 @@ BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_REASONING_EFFORT=low BENCHMARK_LIVE=I_AC
 **Safety rules built into the runner:**
 - It refuses live mode in CI, on Vercel or with `NODE_ENV=production`.
 - Calls run one at a time, never in parallel.
-- It stops before any call whose worst-case cost could exceed `BENCHMARK_MAX_USD`; unknown outcomes are counted at the worst case.
+- It stops before any call whose worst-case cost could exceed `BENCHMARK_MAX_USD`; unknown outcomes are counted at the worst case. This is a check made before each call against the spend this one command has counted, from configured token bounds. It is not a limit at the provider, it is not shared between commands, and it does not fix the number of calls: always set `BENCHMARK_RUNS` explicitly.
 - It reads `OPENAI_API_KEY` from the environment or `.env.local` and never prints it.
-- It ignores `OPENAI_MODEL` in `.env.local`, so local development stays on GPT-4.1.
+- It ignores `OPENAI_MODEL`: only `BENCHMARK_MODEL` selects the model of a run, whatever the environment or `.env.local` says.
+- A case whose image is missing or rejected is left out, and the run continues with the cases that are ready. Read the dry run first: it must show every case ready and no problem.
+- When a call fails (an incomplete or invalid answer), the model's text is not kept. The recording holds the error code and the token counts, and the console shows a content-free warning (the schema paths that failed, or the provider's status and reason). Save the console output of a live run if a failure may need to be understood later.
 
 ## 4. Review
 
 Each live run writes three files to `benchmark/results/`:
 - `<timestamp>-<model>-<effort>.json`: settings, prompt and schema versions, summary metrics and every run record.
 - `<timestamp>-<model>-<effort>.review.csv`: a sheet for human review.
-- `<timestamp>-<model>-<effort>.recording.json`: the model outputs, for free replay with `npm run eval` (see `evaluation/README.md`). Outputs for `owned` and `approved_volunteer` photos are withheld.
+- `<timestamp>-<model>-<effort>.recording.json`: the model outputs, for free replay with `npm run eval:replay` (see `evaluation/README.md`). Outputs for `owned` and `approved_volunteer` photos are withheld.
+
+**Prompt versions.** Each garment mode has its own prompt version. Every entry of the recording carries the `prompt_version` that was sent for that call, and the results file lists the versions of the modes the run used under `prompt_versions`. The top-level `prompt_version` of both files is the single-garment version and names the run as a whole. The entry field is additive metadata: recordings made before it have none and remain valid.
+
+**Replay does not check the entry versions.** It compares only the top-level `prompt_version` with the current single-garment version, and it ignores `prompt_version` on entries: a missing or wrong entry version does not change a replay report. After a run, read the entry version in the recording and `prompt_versions` in the results file by hand, and compare them with the versions pinned in `tests/core/garmentModes.test.ts`.
 
 In the review sheet, a reviewer marks hallucinations against each case's
 `key_facts` and confirms or dismisses screening hits.
+
+**Two outcomes that are not a pass.** A material or fibre word in an
+observation makes the application refuse the whole observations block, and in
+an evidence note that evidence entry: a guard-triggered rejection of required
+output. An evidence
+entry that names a source the case did not supply (for example
+`style_preferences` when only Style DNA was sent) is refused: an
+evidence-grounding failure. Both guards are kept strict, and expected-output
+assertions are not relaxed for them. `evaluation/LIVE_VALIDATION_PLAN.md`,
+"What each outcome means", lists every class.
 
 To score a recording against human-reviewed references (per-dimension agreement,
 grounding, confidence calibration, image modes), replay it with a reference set.
