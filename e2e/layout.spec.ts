@@ -30,6 +30,25 @@ async function box(locator: Locator) {
 }
 
 /** Sets the width and switches entrance animations off, so positions are measured at rest. */
+/**
+ * Fails when a grid's columns are wider than the grid itself. That happens when an implicit `auto`
+ * column grows to a child's min-content width (for example a `truncate` row) instead of letting the
+ * child shrink. The overflow may still fit inside the page padding, so the page-width check alone can
+ * miss it on one platform and catch it on another where text renders a few pixels wider.
+ */
+async function expectNoOversizedGrids(page: Page) {
+  const oversized = await page.evaluate(() => [...document.querySelectorAll('*')].flatMap((element) => {
+    const style = getComputedStyle(element)
+    if (style.display !== 'grid') return []
+    const grid = element as HTMLElement
+    const inner = grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    const tracks = style.gridTemplateColumns.split(' ').filter((value) => value.endsWith('px')).map(parseFloat)
+    const used = tracks.reduce((sum, value) => sum + value, 0) + Math.max(0, tracks.length - 1) * (parseFloat(style.columnGap) || 0)
+    return used > inner + 0.5 ? [`${grid.className.toString().slice(0, 80)}: columns ${Math.round(used)}px in ${Math.round(inner)}px`] : []
+  }))
+  expect(oversized, 'grids whose columns are wider than the grid').toEqual([])
+}
+
 async function atWidth(page: Page, width: number) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width, height: 1000 })
@@ -75,6 +94,7 @@ test.describe('no page scrolls sideways', () => {
         await page.goto(path)
         await expect(page.getByRole('heading').first()).toBeVisible()
         await expectNoHorizontalOverflow(page)
+        await expectNoOversizedGrids(page)
       }
     })
   }
