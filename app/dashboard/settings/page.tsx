@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Check, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { clearProfile } from '@/lib/services/styleProfileService'
 
@@ -10,7 +10,8 @@ const PRIVACY = [
   'Your style preferences and Style DNA are saved in this browser, and sent along as context when you run an analysis.',
   'Photos stay on your device until you press Analyze or generate Style DNA.',
   'They are then sent to Verdict and to the AI provider for that one analysis.',
-  'Verdict does not keep your photos afterwards, and reports are not saved.',
+  'Verdict does not keep your photos afterwards, and full reports are not saved.',
+  'Nothing is saved unless you save a summary yourself or turn on automatic saving. A summary keeps only the verdict, score, occasion and six rating labels, in this browser.',
 ]
 
 export default function SettingsPage() {
@@ -54,6 +55,16 @@ export default function SettingsPage() {
         </p>
         <Button variant="outline" className="focus-ring mt-5" onClick={handleClear}>
           <Trash2 className="h-4 w-4" aria-hidden="true" /> Clear Style Preferences
+        </Button>
+      </section>
+
+      <section aria-labelledby="summaries-heading" className="surface-quiet p-6 sm:p-8">
+        <h3 id="summaries-heading" className="font-display text-3xl text-foreground">Saved summaries</h3>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
+          Optional. Automatic saving is off by default, and nothing is saved unless you choose to. A summary keeps the verdict, score, occasion, garment mode and six rating labels of one decision in this browser. Photos and report text are never kept. Turn automatic saving on or off, and delete summaries, in History.
+        </p>
+        <Button asChild variant="outline" className="focus-ring mt-5">
+          <Link href="/dashboard/history">Manage saved summaries <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
         </Button>
       </section>
 

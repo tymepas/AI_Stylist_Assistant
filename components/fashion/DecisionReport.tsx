@@ -8,6 +8,7 @@ import VisualObservations from '@/components/fashion/VisualObservations'
 import OccasionContext from '@/components/fashion/OccasionContext'
 import LimitationsSummary, { limitationSentences } from '@/components/fashion/LimitationsSummary'
 import ReportSectionBoundary from '@/components/fashion/ReportSectionBoundary'
+import SaveSummaryPanel from '@/components/fashion/SaveSummaryPanel'
 import { SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites } from '@/lib/services/visualEvidenceDisplay'
 import { labelOf } from '@/lib/services/evidenceSummary'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
@@ -22,6 +23,10 @@ interface DecisionReportProps {
   onReset: () => void
   onCompare: () => void
   occasion: string
+  /** A local id for this result. When given, the report offers to keep a short summary of it on this device. */
+  analysisId?: string
+  /** The garment mode the user chose, for the saved summary of results that do not state it. */
+  garmentMode?: GarmentMode | null
 }
 
 const DELAYS = ['', 'delay-1', 'delay-2', 'delay-3', 'delay-4', 'delay-5']
@@ -177,7 +182,7 @@ function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidenc
  * Optional sections are wrapped in ReportSectionBoundary so a fault in one of
  * them cannot take the verdict down with it. The verdict and ratings are not.
  */
-export default function DecisionReport({ result, onReset, onCompare, occasion }: DecisionReportProps) {
+export default function DecisionReport({ result, onReset, onCompare, occasion, analysisId, garmentMode: chosenMode = null }: DecisionReportProps) {
   const tone = BAND_TONE[result.overall_recommendation]
   const evidence = summarizeEvidence(result.dimensions)
   const evidenceNotes = describeEvidence(evidence)
@@ -379,7 +384,12 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
       </div>
 
       {/* 9: follow-up. */}
-      <div className="border-t border-border pt-8">
+      <div className="space-y-6 border-t border-border pt-8">
+        {analysisId ? (
+          <ReportSectionBoundary name="Saving a summary">
+            <SaveSummaryPanel result={result} analysisId={analysisId} occasion={reportOccasion} garmentMode={chosenMode} />
+          </ReportSectionBoundary>
+        ) : null}
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <Button onClick={onCompare} size="lg" className="focus-ring w-full sm:w-auto">
             <RefreshCw className="h-4 w-4" aria-hidden="true" /> Compare Another Outfit

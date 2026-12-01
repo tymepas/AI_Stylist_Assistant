@@ -82,6 +82,7 @@ e2e/
 | `shopping-advisor.spec.ts` | Suggestions, retailer links, and the states where there are none. |
 | `failure-states.spec.ts` | Missing input, API errors, a dropped connection, being offline, malformed responses, and occasion search and keyboard selection. |
 | `layout.spec.ts` | Navigation order, no sideways scrolling from 375 to 2560 px, and report and Shopping Advisor layout. |
+| `saved-summaries.spec.ts` | Opt-in saved summaries: saving from a report, automatic saving, History, deleting one or all. |
 | `mobile.spec.ts` | The same journey and report at 375 x 812 with touch input. |
 | `network-policy.spec.ts` | The safety net itself: unmocked API calls, other hosts and WebSockets are blocked, and a test that causes one fails. |
 | `fixture-contract.spec.ts` | No browser: every response fixture is what the real server code would build. |

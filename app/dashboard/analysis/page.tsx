@@ -18,6 +18,7 @@ import OccasionPicker from '@/components/fashion/OccasionPicker'
 import AnalysisSelections from '@/components/fashion/AnalysisSelections'
 import { GARMENT_MODE_LABELS, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
 import { checkAnalysisResponse } from '@/lib/services/analysisResponseValidation'
+import { createSummaryId } from '@/lib/services/savedSummaryService'
 import { validateImageMeta } from '@/lib/services/analysisService'
 import { utf8ByteLength } from '@/lib/services/requestLimits'
 import { postFormData, type UploadFailureKind } from '@/lib/services/uploadRequest'
@@ -127,6 +128,8 @@ export default function AnalysisPage() {
   const [preferences, setPreferences] = useState<StyleProfile>(emptyProfile)
   const [stage, setStage] = useState<Stage>('form')
   const [result, setResult] = useState<CompleteAnalysisResult | null>(null)
+  // A random local id for the shown result, so a saved summary of it is never stored twice.
+  const [analysisId, setAnalysisId] = useState<string | null>(null)
   const [errorInfo, setErrorInfo] = useState<ErrorInfo | null>(null)
   const [aiStyleProfile, setAIStyleProfile] = useState<AIStyleProfile | null>(null)
   const [profilePromptDismissed, setProfilePromptDismissed] = useState(true)
@@ -272,6 +275,7 @@ export default function AnalysisPage() {
       }
 
       setResult(data)
+      setAnalysisId(createSummaryId())
       setStage('result')
     } catch {
       setErrorInfo({
@@ -295,6 +299,7 @@ export default function AnalysisPage() {
     setFormStep(STEP.photo)
     setStage('form')
     setResult(null)
+    setAnalysisId(null)
     setErrorInfo(null)
   }
 
@@ -305,6 +310,7 @@ export default function AnalysisPage() {
     setFormStep(garmentMode ? STEP.garments : STEP.mode)
     setStage('form')
     setResult(null)
+    setAnalysisId(null)
     setErrorInfo(null)
   }
 
@@ -321,7 +327,7 @@ export default function AnalysisPage() {
 
   if (stage === 'loading') return <LoadingAnalysis />
   if (stage === 'result' && result) {
-    return <DecisionReport result={result} onReset={handleReset} onCompare={handleCompare} occasion={occasion} />
+    return <DecisionReport result={result} onReset={handleReset} onCompare={handleCompare} occasion={occasion} analysisId={analysisId ?? undefined} garmentMode={garmentMode} />
   }
   if (stage === 'error' && errorInfo) {
     return <ErrorState title={errorInfo.title} message={errorInfo.message} icon={errorInfo.icon} onRetry={handleRetryFromError} />
