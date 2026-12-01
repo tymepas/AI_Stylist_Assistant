@@ -207,43 +207,66 @@ test.describe('a response that is not what it should be', () => {
   }
 
   /**
-   * KNOWN ISSUE, recorded here as it behaves today. It is not the behaviour the app should keep.
+   * Regression: a body that says "complete" (or "unable_to_analyze") but is not a valid result.
    *
-   * The page checks only the `status` of a response. A body that says "complete" but is not a
-   * complete result is handed to the report, which throws while rendering. The dashboard's
-   * error page catches that, so nothing false is shown and the page is not blank. But the
-   * message is the generic one, and "Try Again" starts the form again without the photos and
-   * choices, unlike every other failure in this file.
+   * The page used to check only the `status`, so `{"status": "complete"}` reached the report, which
+   * threw while rendering; the dashboard error page caught it and "Try Again" restarted the form
+   * without the photos. The page now validates the whole result before showing it
+   * (lib/services/analysisResponseValidation.ts). Such a body is an unexpected response like any
+   * other: nothing false is shown, the inputs are kept, and nothing is sent again on its own.
    *
-   * The API cannot send such a body itself: it validates and assembles every complete result
-   * (see fixture-contract.spec.ts). It would take a proxy, a version mismatch during a
-   * deployment, or a future bug.
-   *
-   * When the page validates the result before showing it, this test must change to expect the
-   * "unexpected response" message with the form kept, and the console error allowance below
-   * must be removed. It is the only place in the suite that accepts an application error.
+   * The API cannot send such a body itself (see fixture-contract.spec.ts); it would take a proxy, a
+   * version mismatch during a deployment, or a future bug.
    */
-  test('a "complete" result without its ratings reaches the error page and the form starts over (known issue)', async ({ page, api, consoleErrors }) => {
-    test.info().annotations.push({
-      type: 'known issue',
-      description: 'A malformed "complete" response is not validated by the page: the report throws, the dashboard error page catches it, and the form is reset.',
+  const complete = completeScenario('single-garment-limited-flagged').body as unknown as Record<string, unknown>
+  const withoutRatings = { ...complete, dimensions: { ...(complete.dimensions as Record<string, unknown>), formality: undefined } }
+  const MALFORMED_RESULTS: Array<{ title: string; json: unknown }> = [
+    { title: 'a "complete" result with nothing else', json: { status: 'complete' } },
+    { title: 'a "complete" result missing one of its six ratings', json: withoutRatings },
+    { title: 'a "complete" result whose score is not a number', json: { ...complete, verdict_score: 'high' } },
+    { title: 'an "unable to analyze" answer without its reason', json: { status: 'unable_to_analyze', confidence: 'Low', next_step: 'Try a clearer photo.' } },
+  ]
+
+  for (const { title, json } of MALFORMED_RESULTS) {
+    test(`${title} is reported as unexpected, keeps every input and is not retried`, async ({ page, api }) => {
+      const analyze = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json })
+      await fillAnalysisForm(page, REQUEST)
+      await analyzeButton(page).click()
+
+      const error = errorState(page, 'Something Went Wrong')
+      await expect(error).toContainText(UNEXPECTED)
+      await expect(error).toContainText('Your photos and choices are still here.')
+      await expect(decisionReport(page)).toBeHidden()
+      // The dashboard error page is not involved: the page handled the response itself.
+      await expect(errorState(page, 'Something went wrong')).toBeHidden()
+
+      // "Try Again" returns to the review step with the photos, the garment and the occasion in place.
+      await error.getByRole('button', { name: 'Try Again' }).click()
+      await expect(page.getByRole('heading', { name: STEP_HEADING.review })).toBeVisible()
+      await expect(page.getByRole('img', { name: 'Your photo, as it will be sent' })).toBeVisible()
+      await expect(page.getByRole('img', { name: 'Garment, as it will be sent' })).toBeVisible()
+      await expect(page.getByText(REQUEST.occasion, { exact: true })).toBeVisible()
+      await expect(analyzeButton(page)).toBeEnabled()
+
+      // No second request was made on the user's behalf. A short wait gives one the chance to appear: there is no event to wait for when nothing happens.
+      await page.waitForTimeout(300)
+      expect(analyze.callCount).toBe(1)
     })
-    // The one application error this suite accepts: React reporting that the error page caught the report's failure.
-    consoleErrors.expect(/The above error occurred in the <DecisionReport> component\. It was handled by the <ErrorBoundaryHandler> error boundary/)
-    api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: { status: 'complete' } })
-    await fillAnalysisForm(page, REQUEST)
+  }
+
+  test('a "complete" result with a malformed optional block is shown, with that block stated as unavailable', async ({ page, api }) => {
+    const scenario = completeScenario('single-garment-full')
+    const body = { ...scenario.body, observations: { availability: 'available', images: [{ image: 1, garment: 'blazer' }] }, shopping_advisor: { availability: 'available', recommendations: 'three' } }
+    const analyze = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: body })
+    await fillAnalysisForm(page, scenario.request)
     await analyzeButton(page).click()
 
-    // Safe: no verdict is shown, the page is not blank, and the navigation still works.
-    const error = errorState(page, 'Something went wrong')
-    await expect(error).toContainText('This page could not be shown. Try again. If it keeps happening, reload the page.')
-    await expect(decisionReport(page)).toBeHidden()
-    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible()
-
-    // Recoverable, but at a cost: the form starts again from the first step and the photo is gone.
-    await error.getByRole('button', { name: 'Try Again' }).click()
-    await expect(page.getByRole('heading', { name: STEP_HEADING.photo })).toBeVisible()
-    await expect(page.getByRole('img', { name: 'Current Photo preview' })).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    const report = decisionReport(page)
+    await expect(report.getByRole('heading', { level: 2, name: 'Highly Recommended' })).toBeVisible()
+    await expect(report.getByRole('img', { name: 'Calculated score 4.9 out of 5, in the Highly Recommended band' })).toBeVisible()
+    await expect(report.getByTestId('observations-unavailable')).toBeVisible()
+    await expect(report.getByTestId('shopping-advisor-unavailable')).toBeVisible()
+    await expect(report.getByTestId('report-section-failed')).toHaveCount(0)
+    expect(analyze.callCount).toBe(1)
   })
 })

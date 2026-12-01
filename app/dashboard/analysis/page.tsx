@@ -17,6 +17,7 @@ import StepIndicator from '@/components/fashion/StepIndicator'
 import StepTips from '@/components/fashion/StepTips'
 import { GARMENT_MODE_LABELS, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
 import { OCCASION_GROUPS } from '@/lib/constants/options'
+import { checkAnalysisResponse } from '@/lib/services/analysisResponseValidation'
 import { validateImageMeta } from '@/lib/services/analysisService'
 import { utf8ByteLength } from '@/lib/services/requestLimits'
 import { postFormData, type UploadFailureKind } from '@/lib/services/uploadRequest'
@@ -25,7 +26,7 @@ import { readStorage, writeStorage } from '@/lib/services/browserStorage'
 import { emptyProfile, getProfile, saveProfile } from '@/lib/services/styleProfileService'
 import { getProfile as getAIStyleProfile } from '@/lib/services/aiStyleProfileService'
 import type { AIStyleProfile, StyleProfile } from '@/types/schema'
-import { AnalysisResult, CompleteAnalysisResult, ImageMeta } from '@/types/schema'
+import { CompleteAnalysisResult, ImageMeta } from '@/types/schema'
 
 type Stage = 'form' | 'loading' | 'result' | 'error'
 
@@ -69,10 +70,8 @@ function iconForFailure(kind: UploadFailureKind): LucideIcon | undefined {
   return undefined
 }
 
-function isAnalysisResult(value: unknown): value is AnalysisResult {
-  const status = (value as { status?: unknown } | null)?.status
-  return status === 'complete' || status === 'unable_to_analyze'
-}
+/** Shown for any response that is not a valid result. The inputs stay; nothing is sent again until the user asks. */
+const UNEXPECTED_RESPONSE: ErrorInfo = { title: 'Something Went Wrong', message: 'We received an unexpected response. Please try again.' }
 
 function useObjectURL(file: File | null): string | null {
   const [url, setUrl] = useState<string | null>(null)
@@ -251,13 +250,16 @@ export default function AnalysisPage() {
         return
       }
 
-      if (!isAnalysisResult(outcome.data)) {
-        setErrorInfo({ title: 'Something Went Wrong', message: 'We received an unexpected response. Please try again.' })
+      // The whole result is checked before anything is shown. A malformed one is never rendered as a verdict,
+      // never repaired with made-up values, and never retried automatically.
+      const checked = checkAnalysisResponse(outcome.data)
+      if (!checked.ok) {
+        setErrorInfo(UNEXPECTED_RESPONSE)
         setStage('error')
         return
       }
 
-      const data = outcome.data
+      const data = checked.result
 
       if (data.status === 'unable_to_analyze') {
         setErrorInfo({

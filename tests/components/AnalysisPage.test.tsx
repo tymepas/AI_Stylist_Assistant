@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event'
 import AnalysisPage from '@/app/dashboard/analysis/page'
 import { OCCASION_GROUPS } from '@/lib/constants/options'
 import { prepareImageForUpload } from '@/lib/images/prepareImageForUpload'
-import { deferred, fakeResponse, installObjectUrlMocks, setNavigatorOnline, syntheticFile, type ObjectUrlMocks } from '../helpers/uploadTestUtils'
+import { deferred, fakeResponse, installObjectUrlMocks, setNavigatorOnline, syntheticFile, type ObjectUrlMocks, completeResultBody } from '../helpers/uploadTestUtils'
 
 jest.mock('@/lib/images/prepareImageForUpload', () => ({
   ...jest.requireActual('@/lib/images/prepareImageForUpload'),
@@ -76,15 +76,7 @@ const OCCASION = OCCASION_GROUPS[0].options[0]
 const PHOTO_BYTES = 1_111
 const GARMENT_BYTES = 2_222
 
-const COMPLETE_RESULT = {
-  status: 'complete',
-  overall_recommendation: 'Recommended',
-  verdict_score: 4.1,
-  dimensions: {},
-  things_to_consider: [],
-  analysis_based_on: { considered: [], not_considered: [] },
-  next_step: '',
-}
+const COMPLETE_RESULT = completeResultBody()
 
 let fetchMock: jest.Mock
 let setItemSpy: jest.SpyInstance
@@ -336,6 +328,43 @@ describe('AnalysisPage error states', () => {
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/unexpected response/)
     expect(screen.queryByTestId('decision-report')).toBeNull()
+  })
+
+  // A body that claims to be a result but is not one. Before the browser validated responses, the first of
+  // these reached the report and crashed it (see e2e/failure-states.spec.ts).
+  const MALFORMED: Array<[string, unknown]> = [
+    ['"complete" with nothing else', { status: 'complete' }],
+    ['"complete" without one of the six ratings', (() => { const body = completeResultBody(); delete (body.dimensions as Record<string, unknown>).seasonality; return body })()],
+    ['"complete" with a rating outside the scale', completeResultBody({ dimensions: { ...completeResultBody().dimensions, occasion: { rating: 'Great', reason: 'x', confidence: 'High' } } })],
+    ['"complete" with a score that is not a number', completeResultBody({ verdict_score: '4.1' })],
+    ['"complete" with an unknown verdict band', completeResultBody({ overall_recommendation: 'Buy it' })],
+    ['"unable_to_analyze" without its reason', { status: 'unable_to_analyze', confidence: 'Low', next_step: 'Try a clearer photo.' }],
+  ]
+
+  it.each(MALFORMED)('treats %s as an unexpected response, keeps every input, and sends nothing again', async (_label, body) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, body))
+    const analyze = await fillForm(user)
+
+    await user.click(analyze)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Something Went Wrong')
+    expect(alert.textContent).toContain('We received an unexpected response. Please try again.')
+    expect(alert.textContent).toContain('Your photos and choices are still here.')
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+
+    // Back to the review step with the photo, the garment and the occasion still chosen.
+    await user.click(screen.getByRole('button', { name: /try again/i }))
+    expect(screen.getByRole('heading', { name: 'Review and analyze' })).toBeTruthy()
+    expect(screen.getByAltText('Your photo, as it will be sent')).toBeTruthy()
+    expect(screen.getByAltText('Garment, as it will be sent')).toBeTruthy()
+    expect(screen.getByText(OCCASION)).toBeTruthy()
+    expect((screen.getByRole('button', { name: /analyze/i }) as HTMLButtonElement).disabled).toBe(false)
+
+    // Nothing was sent again on its own: a second request needs a second press.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('returns to the form with both photos kept after an error, and allows a new attempt', async () => {

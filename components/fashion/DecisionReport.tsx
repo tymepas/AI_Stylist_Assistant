@@ -7,6 +7,7 @@ import ShoppingAdvisor from '@/components/fashion/ShoppingAdvisor'
 import VisualObservations from '@/components/fashion/VisualObservations'
 import OccasionContext from '@/components/fashion/OccasionContext'
 import LimitationsSummary from '@/components/fashion/LimitationsSummary'
+import ReportSectionBoundary from '@/components/fashion/ReportSectionBoundary'
 import { SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites } from '@/lib/services/visualEvidenceDisplay'
 import { labelOf } from '@/lib/services/evidenceSummary'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
@@ -149,7 +150,11 @@ function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidenc
           <span className="font-medium">Check this explanation.</span> {flags.map(flagSentence).join(' ')} The rating itself is shown as given.
         </div>
       ) : null}
-      {evidence !== undefined ? <RatingEvidencePanel label={label} evidence={evidence} observations={observations} mode={mode} /> : null}
+      {evidence !== undefined ? (
+        <ReportSectionBoundary name={`The evidence behind ${label.toLowerCase()}`}>
+          <RatingEvidencePanel label={label} evidence={evidence} observations={observations} mode={mode} />
+        </ReportSectionBoundary>
+      ) : null}
     </li>
   )
 }
@@ -215,11 +220,18 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
         </div>
       </header>
 
-      <OccasionContext context={result.occasion_context} occasionRating={result.dimensions.occasion} />
+      {/* Optional sections are contained one by one: a fault in one cannot take the verdict down with it. The verdict and ratings are not wrapped. */}
+      <ReportSectionBoundary name="The occasion context">
+        <OccasionContext context={result.occasion_context} occasionRating={result.dimensions.occasion} />
+      </ReportSectionBoundary>
 
-      <VisualObservations observations={result.observations} evidence={result.evidence} garmentMode={garmentMode} />
+      <ReportSectionBoundary name="What Verdict AI observed">
+        <VisualObservations observations={result.observations} evidence={result.evidence} garmentMode={garmentMode} />
+      </ReportSectionBoundary>
 
-      <LimitationsSummary observations={result.observations} garmentMode={garmentMode} />
+      <ReportSectionBoundary name="What limited this assessment">
+        <LimitationsSummary observations={result.observations} garmentMode={garmentMode} />
+      </ReportSectionBoundary>
 
       <section aria-labelledby="ratings-heading">
         <p className="eyebrow">How it was calculated</p>
@@ -243,6 +255,7 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
       </section>
 
       {outfitItems.length > 0 ? (
+        <ReportSectionBoundary name="The notes on each outfit item">
         <section aria-labelledby="outfit-items-heading" data-testid="outfit-components">
           <p className="eyebrow">Item by item</p>
           <h3 id="outfit-items-heading" className="mt-2 font-display text-4xl text-foreground">The pieces of the outfit</h3>
@@ -262,6 +275,7 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
             ))}
           </ol>
         </section>
+        </ReportSectionBoundary>
       ) : outfitNotesMissing ? (
         <section aria-labelledby="outfit-items-heading" data-testid="outfit-components-unavailable" className="surface-quiet p-6 sm:p-8">
           <p className="eyebrow">Item by item</p>
@@ -320,7 +334,9 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
         </section>
       </div>
 
-      <ShoppingAdvisor advisor={result.shopping_advisor} occasion={occasion} />
+      <ReportSectionBoundary name="The Shopping Advisor">
+        <ShoppingAdvisor advisor={result.shopping_advisor} occasion={occasion} />
+      </ReportSectionBoundary>
 
       <div className="flex flex-col items-center gap-3 border-t border-border pt-8 sm:flex-row sm:justify-center">
         <Button onClick={onCompare} size="lg" className="focus-ring w-full sm:w-auto">
