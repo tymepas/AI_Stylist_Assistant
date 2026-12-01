@@ -24,14 +24,14 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-12">
+    <div className="page-shell max-w-[1320px] space-y-8">
       <div>
-        <p className="eyebrow">Settings</p>
-        <h2 className="mt-2 font-display text-5xl text-foreground">Your data</h2>
+        <h2 className="font-display text-4xl text-foreground sm:text-5xl">Your data</h2>
         <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">What Verdict keeps, where it keeps it, and how to remove it.</p>
       </div>
 
-      <section aria-labelledby="privacy-heading" className="border-t border-border pt-10">
+      <div className="grid gap-6 lg:grid-cols-2">
+      <section aria-labelledby="privacy-heading" className="surface-quiet p-6 sm:p-8 lg:row-span-2">
         <h3 id="privacy-heading" className="font-display text-3xl text-foreground">Privacy</h3>
         <ul className="mt-5 space-y-3">
           {PRIVACY.map((item) => (
@@ -43,7 +43,7 @@ export default function SettingsPage() {
         </ul>
       </section>
 
-      <section aria-labelledby="data-heading" className="border-t border-border pt-10">
+      <section aria-labelledby="data-heading" className="surface-quiet p-6 sm:p-8">
         <h3 id="data-heading" className="font-display text-3xl text-foreground">Style profile</h3>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
           Your style preferences (preferred styles, favorite colors and occasions) are stored only in this browser. The button below removes them from this device.
@@ -57,12 +57,13 @@ export default function SettingsPage() {
         </Button>
       </section>
 
-      <section aria-labelledby="about-heading" className="border-t border-border pt-10">
+      <section aria-labelledby="about-heading" className="surface-quiet p-6 sm:p-8 lg:col-span-2">
         <h3 id="about-heading" className="font-display text-3xl text-foreground">About Verdict</h3>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
           Verdict helps you decide whether a garment suits you, the occasion and your style before you buy it. The AI rates six dimensions; the app calculates the verdict from them with one fixed formula.
         </p>
       </section>
+      </div>
     </div>
   )
 }

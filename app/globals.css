@@ -1,69 +1,79 @@
 /*
  * Verdict design system.
  *
- * One dark, warm palette: ink surfaces, ivory type and a single champagne accent.
- * Headings use the display serif, everything else the sans. Fonts are loaded by
- * next/font in app/layout.tsx (self-hosted, no request to a font CDN at runtime)
- * and exposed as --font-sans and --font-display.
+ * Editorial and restrained: deep charcoal surfaces, soft ivory type, one muted
+ * sage accent for actions and highlights, and a little gold kept for the brand
+ * mark only. Headings use an editorial didone (Bodoni Moda), everything else
+ * Inter for readability. Fonts are loaded by next/font in app/layout.tsx
+ * (self-hosted, no request to a font CDN at runtime) and exposed as
+ * --font-sans and --font-display.
  *
  * Colours are HSL triplets so Tailwind can apply opacity (bg-primary/10).
- * The four verdict tones are deliberately muted: a verdict is information,
- * not an alarm.
+ * The four verdict tones are distinct in hue (green, teal, amber, terracotta)
+ * and never rely on colour alone: every tone sits next to its label.
+ * Text tokens keep at least 4.5:1 contrast on every surface token.
+ *
+ * Widths: `.page-shell` is the one content container for app pages
+ * (see the comment there). Long text is held to a readable measure with
+ * `max-w-prose` / `max-w-2xl`, never by narrowing a whole page.
  */
 
 @layer base {
   :root,
   .dark {
-    /* Surfaces */
-    --background: 30 9% 6%;
-    --foreground: 38 24% 92%;
-    --card: 30 8% 9%;
-    --card-foreground: 38 24% 92%;
-    --popover: 30 8% 10%;
-    --popover-foreground: 38 24% 92%;
-    --secondary: 30 7% 13%;
-    --secondary-foreground: 38 18% 88%;
-    --muted: 30 7% 13%;
-    --muted-foreground: 34 9% 63%;
-    --accent: 30 8% 16%;
-    --accent-foreground: 38 24% 92%;
-    --border: 32 9% 17%;
-    --input: 32 9% 21%;
+    /* Surfaces: deep charcoal, a touch cool, lifting in small steps */
+    --background: 222 8% 6.5%;
+    --foreground: 40 20% 93%;
+    --card: 222 7% 9.5%;
+    --card-foreground: 40 20% 93%;
+    --popover: 222 7% 11%;
+    --popover-foreground: 40 20% 93%;
+    --secondary: 222 6% 14%;
+    --secondary-foreground: 40 12% 88%;
+    --muted: 222 6% 14%;
+    --muted-foreground: 220 7% 68%;
+    --accent: 222 6% 16%;
+    --accent-foreground: 40 20% 93%;
+    --border: 222 6% 18%;
+    --input: 222 6% 24%;
 
-    /* The one accent */
-    --primary: 38 46% 70%;
-    --primary-foreground: 30 20% 9%;
-    --ring: 38 46% 70%;
+    /* The one accent: a muted sage */
+    --primary: 112 15% 70%;
+    --primary-foreground: 150 20% 8%;
+    --ring: 112 20% 66%;
 
-    --destructive: 8 58% 58%;
-    --destructive-foreground: 38 24% 96%;
+    /* Gold, for the brand mark only */
+    --gold: 38 44% 68%;
+
+    --destructive: 6 60% 62%;
+    --destructive-foreground: 40 20% 96%;
 
     /* Verdict tones, from most to least favourable */
-    --verdict-high: 152 28% 62%;
-    --verdict-good: 78 22% 64%;
-    --verdict-caution: 34 62% 64%;
-    --verdict-low: 10 52% 62%;
+    --verdict-high: 148 38% 60%;
+    --verdict-good: 174 28% 60%;
+    --verdict-caution: 36 74% 64%;
+    --verdict-low: 6 62% 66%;
 
-    --chart-1: 38 46% 70%;
-    --chart-2: 152 28% 62%;
-    --chart-3: 34 62% 64%;
-    --chart-4: 10 52% 62%;
-    --chart-5: 78 22% 64%;
+    --chart-1: 112 15% 70%;
+    --chart-2: 148 38% 60%;
+    --chart-3: 36 74% 64%;
+    --chart-4: 6 62% 66%;
+    --chart-5: 174 28% 60%;
 
     --radius: 0.875rem;
 
-    --sidebar-background: 30 9% 7%;
-    --sidebar-foreground: 38 16% 84%;
-    --sidebar-primary: 38 46% 70%;
-    --sidebar-primary-foreground: 30 20% 9%;
-    --sidebar-accent: 30 7% 13%;
-    --sidebar-accent-foreground: 38 24% 92%;
-    --sidebar-border: 32 9% 15%;
-    --sidebar-ring: 38 46% 70%;
+    --sidebar-background: 222 8% 7.5%;
+    --sidebar-foreground: 40 12% 86%;
+    --sidebar-primary: 112 15% 70%;
+    --sidebar-primary-foreground: 150 20% 8%;
+    --sidebar-accent: 222 6% 13%;
+    --sidebar-accent-foreground: 40 20% 93%;
+    --sidebar-border: 222 6% 15%;
+    --sidebar-ring: 112 20% 66%;
 
-    /* Elevation: soft, warm, never a hard drop shadow */
-    --shadow-soft: 0 1px 0 hsl(38 30% 96% / 0.03) inset, 0 18px 40px -24px hsl(30 40% 2% / 0.9);
-    --shadow-lift: 0 1px 0 hsl(38 30% 96% / 0.05) inset, 0 28px 60px -28px hsl(30 40% 2% / 0.95);
+    /* Elevation: soft and low, never a hard drop shadow */
+    --shadow-soft: 0 1px 0 hsl(40 30% 96% / 0.035) inset, 0 18px 40px -24px hsl(222 30% 2% / 0.9);
+    --shadow-lift: 0 1px 0 hsl(40 30% 96% / 0.05) inset, 0 28px 60px -28px hsl(222 30% 2% / 0.95);
 
     /* Motion */
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -96,15 +106,32 @@
 @layer components {
   /* Display type: editorial serif for headings and for the verdict itself. */
   .font-display {
-    font-family: var(--font-display), 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+    font-family: var(--font-display), 'Bodoni 72', 'Didot', 'Iowan Old Style', Georgia, serif;
     font-weight: 400;
-    letter-spacing: -0.01em;
+    font-optical-sizing: auto;
+    letter-spacing: -0.015em;
     line-height: 1.08;
+    text-wrap: balance;
   }
-  /* Small uppercase label above a heading or a group. */
+  /* Small uppercase label above a heading or a group, at 12px. Only short badges (an "Example" or "Optional" tag) go smaller, at 11px. */
   .eyebrow {
-    @apply text-[0.6875rem] font-medium uppercase text-muted-foreground;
-    letter-spacing: 0.18em;
+    @apply text-xs font-medium uppercase text-muted-foreground;
+    letter-spacing: 0.16em;
+  }
+  /*
+   * The content container of every app page. One width for the whole app,
+   * centred beside the sidebar: wide enough that a 1440 to 1920 px screen is
+   * used by grids of cards and side-by-side panels, capped so an ultrawide
+   * screen does not stretch rows of text across it. Pages that are a single
+   * form or column narrow it with an explicit max-w on the same element.
+   */
+  .page-shell {
+    @apply mx-auto w-full max-w-[1480px];
+  }
+  @media (min-width: 2200px) {
+    .page-shell {
+      max-width: 1640px;
+    }
   }
   /* The standard raised surface. */
   .surface {
@@ -127,15 +154,11 @@
 }
 
 @layer utilities {
-  .bg-grid-fade {
-    background-image: radial-gradient(circle at 1px 1px, hsl(var(--border) / 0.6) 1px, transparent 0);
-    background-size: 32px 32px;
-  }
   /* A slow, barely visible warm glow behind hero areas. Static when motion is reduced. */
   .bg-ambient {
     background-image:
-      radial-gradient(60% 50% at 20% 0%, hsl(var(--primary) / 0.1), transparent 70%),
-      radial-gradient(50% 45% at 90% 10%, hsl(var(--verdict-high) / 0.06), transparent 70%);
+      radial-gradient(60% 50% at 20% 0%, hsl(var(--primary) / 0.08), transparent 70%),
+      radial-gradient(50% 45% at 90% 10%, hsl(var(--gold) / 0.05), transparent 70%);
     background-size: 140% 140%;
     animation: ambient-drift 28s ease-in-out infinite alternate;
   }
@@ -179,9 +202,6 @@
     background-size: 200% 100%;
     animation: shimmer 1.8s ease-in-out infinite;
   }
-  .animate-float-slow {
-    animation: float-slow 6s ease-in-out infinite;
-  }
   /* Entrances. `animation-fill-mode: both` keeps the element hidden until its delay has passed. */
   .animate-page-in {
     animation: fade-up var(--duration-base) var(--ease-out) both;
@@ -215,10 +235,6 @@
   @keyframes shimmer {
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
-  }
-  @keyframes float-slow {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-8px); }
   }
   @keyframes fade-in {
     from { opacity: 0; }
@@ -266,7 +282,6 @@
     scroll-behavior: auto !important;
   }
   .bg-ambient,
-  .animate-float-slow,
   .animate-shimmer,
   .animate-progress,
   .skeleton {

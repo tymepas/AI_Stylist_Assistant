@@ -148,7 +148,7 @@ export default function VisualObservations({ observations, evidence, garmentMode
       ) : null}
 
       {/* Columns only from `lg`: at tablet width the sidebar leaves this area about 420px wide, too narrow to split. */}
-      <ul className={cn('mt-5 grid gap-4', single ? 'max-w-md' : 'lg:grid-cols-2 xl:grid-cols-3')}>
+      <ul className={cn('mt-5 grid gap-4', single ? 'max-w-xl' : 'lg:grid-cols-2 2xl:grid-cols-3')}>
         {observations.images.map((observation) => (
           <ObservationCard key={observation.image} observation={observation} mode={garmentMode} />
         ))}

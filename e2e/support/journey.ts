@@ -103,8 +103,9 @@ export async function chooseGarmentMode(page: Page, mode: GarmentMode): Promise<
   await expect(garmentModeOption(page, mode)).toBeChecked()
 }
 
+/** The occasion field: a button whose name is "Choose the occasion" followed by the current choice. */
 export function occasionSelect(page: Page): Locator {
-  return page.getByRole('combobox', { name: 'Choose the occasion' })
+  return page.getByRole('button', { name: /^Choose the occasion/ })
 }
 
 export async function chooseOccasion(page: Page, occasion: string): Promise<void> {

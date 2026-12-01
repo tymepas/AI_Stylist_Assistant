@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CheckCircle2, HelpCircle, ImageOff, LucideIcon, Pencil, Sparkles, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import UploadCard from '@/components/fashion/UploadCard'
 import GarmentModeSelector from '@/components/fashion/GarmentModeSelector'
 import GarmentUploader from '@/components/fashion/GarmentUploader'
@@ -15,8 +14,9 @@ import ErrorState from '@/components/fashion/ErrorState'
 import DecisionReport from '@/components/fashion/DecisionReport'
 import StepIndicator from '@/components/fashion/StepIndicator'
 import StepTips from '@/components/fashion/StepTips'
+import OccasionPicker from '@/components/fashion/OccasionPicker'
+import AnalysisSelections from '@/components/fashion/AnalysisSelections'
 import { GARMENT_MODE_LABELS, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
-import { OCCASION_GROUPS } from '@/lib/constants/options'
 import { checkAnalysisResponse } from '@/lib/services/analysisResponseValidation'
 import { validateImageMeta } from '@/lib/services/analysisService'
 import { utf8ByteLength } from '@/lib/services/requestLimits'
@@ -320,7 +320,9 @@ export default function AnalysisPage() {
   }
 
   if (stage === 'loading') return <LoadingAnalysis />
-  if (stage === 'result' && result) return <DecisionReport result={result} onReset={handleReset} onCompare={handleCompare} occasion={occasion} />
+  if (stage === 'result' && result) {
+    return <DecisionReport result={result} onReset={handleReset} onCompare={handleCompare} occasion={occasion} />
+  }
   if (stage === 'error' && errorInfo) {
     return <ErrorState title={errorInfo.title} message={errorInfo.message} icon={errorInfo.icon} onRetry={handleRetryFromError} />
   }
@@ -338,12 +340,14 @@ export default function AnalysisPage() {
   const stepMotion = { variants: slideVariants, initial: 'enter', animate: 'center', exit: 'exit', transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } } as const
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="page-shell max-w-[1320px] space-y-8">
       <div>
-        <p className="eyebrow">New analysis</p>
-        <h2 className="mt-2 font-display text-4xl text-foreground sm:text-5xl">Should you buy it?</h2>
+        <h2 className="font-display text-4xl text-foreground sm:text-5xl">Should you buy it?</h2>
         <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">Add your photo, the garment and the occasion. Verdict rates six dimensions and calculates one clear recommendation from them.</p>
       </div>
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_17.5rem] 2xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="min-w-0 space-y-8">
 
       {aiStyleProfile ? (
         <section aria-label="Style DNA personalization is active" className="surface-quiet px-4 py-4 sm:px-5">
@@ -442,25 +446,8 @@ export default function AnalysisPage() {
             <motion.div key="occasion" {...stepMotion}>
               <h3 className="font-display text-3xl text-foreground">Where will you wear it?</h3>
               <p className="mt-2 text-sm text-muted-foreground">The occasion carries the most weight in the verdict.</p>
-              <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_240px]">
-                <div>
-                  <label htmlFor="occasion-select" className="text-sm font-medium text-foreground">Choose the occasion</label>
-                  <Select value={occasion} onValueChange={setOccasion}>
-                    <SelectTrigger id="occasion-select" className="focus-ring mt-3 h-12 rounded-xl">
-                      <SelectValue placeholder="Select an occasion" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {OCCASION_GROUPS.map((group) => (
-                        <SelectGroup key={group.label}>
-                          <SelectLabel>{group.label}</SelectLabel>
-                          {group.options.map((o) => (
-                            <SelectItem key={o} value={o}>{o}</SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+                <OccasionPicker value={occasion} onChange={setOccasion} />
                 <StepTips
                   title="How the verdict is weighted"
                   tips={[
@@ -545,6 +532,21 @@ export default function AnalysisPage() {
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
+      </div>
+
+      <AnalysisSelections
+        photoAdded={photo !== null}
+        garmentMode={garmentMode}
+        garmentCount={garments.length}
+        garmentReady={garmentMode !== null && garmentProblem === null}
+        occasion={occasion}
+        preferences={preferences}
+        styleDnaActive={aiStyleProfile !== null}
+        currentStep={formStep}
+        onEdit={setFormStep}
+        steps={STEP}
+      />
       </div>
     </div>
   )

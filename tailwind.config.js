@@ -13,7 +13,7 @@ module.exports = {
         center: true,
         padding: '2rem',
         screens: {
-          '2xl': '1400px'
+          '2xl': '1440px'
         }
       },
       extend: {
@@ -26,6 +26,7 @@ module.exports = {
           lift: 'var(--shadow-lift)',
         },
         colors: {
+          gold: 'hsl(var(--gold))',
           verdict: {
             high: 'hsl(var(--verdict-high))',
             good: 'hsl(var(--verdict-good))',

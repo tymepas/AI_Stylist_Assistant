@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Sparkles } from 'lucide-react'
 import ShoppingRecommendationCard from '@/components/fashion/ShoppingRecommendationCard'
+import { cn } from '@/lib/utils'
 import type { ShoppingAdvisor as ShoppingAdvisorData } from '@/types/schema'
 
 interface ShoppingAdvisorProps {
@@ -50,14 +51,26 @@ export default function ShoppingAdvisor({ advisor, occasion }: ShoppingAdvisorPr
     )
   }
 
+  const count = advisor.recommendations.length
   return (
     <section aria-labelledby="shopping-advisor-heading" data-testid="shopping-advisor">
-      <p className="eyebrow">Advice, separate from your verdict</p>
-      <h3 id="shopping-advisor-heading" className="mt-2 font-display text-4xl text-foreground">Shopping Advisor</h3>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Personalized alternatives to consider. These are advisory suggestions, not predicted verdicts: they do not change the verdict above, and no score is given for them.</p>
-      <div className="mt-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        {advisor.recommendations.map((recommendation) => (
-          <ShoppingRecommendationCard key={`${recommendation.garment_type}-${recommendation.title}`} recommendation={recommendation} occasion={occasion} />
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <div>
+          <p className="eyebrow">Advice, separate from your verdict</p>
+          <h3 id="shopping-advisor-heading" className="mt-2 font-display text-4xl text-foreground">Shopping Advisor</h3>
+        </div>
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">Personalized alternatives to consider. These are advisory suggestions, not predicted verdicts: they do not change the verdict above, and no score is given for them.</p>
+      </div>
+      {/* Laid out by how many suggestions there are: one is a single wide card, never a narrow column beside empty space. */}
+      <div className={cn('mt-6 grid gap-5', count === 2 && 'lg:grid-cols-2', count >= 3 && 'lg:grid-cols-2 xl:grid-cols-3')} data-count={count}>
+        {advisor.recommendations.map((recommendation, index) => (
+          <ShoppingRecommendationCard
+            key={`${recommendation.garment_type}-${recommendation.title}`}
+            recommendation={recommendation}
+            occasion={occasion}
+            layout={count === 1 ? 'wide' : 'stacked'}
+            className={count >= 3 && index === count - 1 ? 'lg:col-span-2 xl:col-span-1' : undefined}
+          />
         ))}
       </div>
       <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Retailer buttons open a search on that retailer&apos;s site. Verdict does not check price, stock or product details, and earns nothing from these links.</p>

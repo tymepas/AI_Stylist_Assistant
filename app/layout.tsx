@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Instrument_Serif, Inter } from 'next/font/google'
+import { Bodoni_Moda, Inter } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 
@@ -11,12 +11,14 @@ export const metadata: Metadata = {
 
 // Self-hosted by Next.js at build time: no request to a font CDN from the browser.
 const sans = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-sans' })
-const display = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], display: 'swap', variable: '--font-display' })
+// Bodoni Moda: an editorial didone for headings. Its optical-size axis thickens the hairlines at smaller
+// sizes, so card headings stay legible on dark surfaces while large headlines keep their contrast.
+const display = Bodoni_Moda({ subsets: ['latin'], style: ['normal', 'italic'], axes: ['opsz'], display: 'swap', variable: '--font-display' })
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#100f0e',
+  themeColor: '#0f1012',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

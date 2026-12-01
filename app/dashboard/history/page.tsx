@@ -13,10 +13,9 @@ const PLANNED = ['Saved decision reports', 'Search and filter by occasion', 'Com
 
 export default function HistoryPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
+    <div className="page-shell max-w-[1320px] space-y-10">
       <div>
-        <p className="eyebrow">History</p>
-        <h2 className="mt-2 font-display text-5xl text-foreground">No saved analyses</h2>
+        <h2 className="font-display text-4xl text-foreground sm:text-5xl">No saved analyses</h2>
         <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">
           Verdict does not store your reports yet. Each analysis is shown once, on the page where you ran it.
         </p>
@@ -25,8 +24,8 @@ export default function HistoryPage() {
         </Button>
       </div>
 
-      <div className="grid gap-10 border-t border-border pt-10 sm:grid-cols-2">
-        <section aria-labelledby="today-heading">
+      <div className="grid gap-6 sm:grid-cols-2">
+        <section aria-labelledby="today-heading" className="surface-quiet p-6 sm:p-8">
           <h3 id="today-heading" className="eyebrow">How it works today</h3>
           <ul className="mt-4 space-y-3">
             {TODAY.map((item) => (
@@ -37,7 +36,7 @@ export default function HistoryPage() {
             ))}
           </ul>
         </section>
-        <section aria-labelledby="planned-heading">
+        <section aria-labelledby="planned-heading" className="surface-quiet p-6 sm:p-8">
           <h3 id="planned-heading" className="eyebrow">Planned, not available yet</h3>
           <ul className="mt-4 space-y-3">
             {PLANNED.map((item) => (

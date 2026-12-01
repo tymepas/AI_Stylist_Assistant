@@ -36,9 +36,11 @@ test.describe('dashboard', () => {
     await page.goto('/dashboard')
 
     const navigation = page.getByRole('navigation', { name: 'Primary' })
-    for (const name of ['Dashboard', 'New analysis', 'Style profile', 'History', 'Settings']) {
+    for (const name of ['Dashboard', 'Style profile', 'New analysis', 'History', 'Settings']) {
       await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible()
     }
+    // Style profile comes before New analysis; it is optional and says so.
+    await expect(navigation.getByRole('link')).toHaveText(['Dashboard', 'Style profileOptional', 'New analysis', 'History', 'Settings'])
     await expect(navigation.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('link', { name: 'Start an analysis' })).toBeVisible()
   })

@@ -80,7 +80,8 @@ e2e/
 | `analysis-flow.spec.ts` | The journey to a verdict: loading state, what the request contains, the review step, starting again. |
 | `report.spec.ts` | The verdict report for each kind of result, with sections available and unavailable, and older result formats. |
 | `shopping-advisor.spec.ts` | Suggestions, retailer links, and the states where there are none. |
-| `failure-states.spec.ts` | Missing input, API errors, a dropped connection, being offline, and malformed responses. |
+| `failure-states.spec.ts` | Missing input, API errors, a dropped connection, being offline, malformed responses, and occasion search and keyboard selection. |
+| `layout.spec.ts` | Navigation order, no sideways scrolling from 375 to 2560 px, and report and Shopping Advisor layout. |
 | `mobile.spec.ts` | The same journey and report at 375 x 812 with touch input. |
 | `network-policy.spec.ts` | The safety net itself: unmocked API calls, other hosts and WebSockets are blocked, and a test that causes one fails. |
 | `fixture-contract.spec.ts` | No browser: every response fixture is what the real server code would build. |
@@ -222,4 +223,4 @@ The job receives no secrets. It is a new check: it does not become required for 
 - **Resolved: a malformed "complete" response.** The analysis page used to check only the `status` of a response, so a body that said `complete` without its ratings made the report throw. The page now validates the whole result before showing it (`lib/services/analysisResponseValidation.ts`): a malformed core is reported as an unexpected response with every input kept and nothing retried, and a malformed optional block is shown as unavailable. `failure-states.spec.ts` covers both; no test accepts an application error in the console any more.
 - **No real model, no real retailers.** See the top of this file. Retailer links are checked as links and never followed.
 - **OpenAI-mode error bodies are copies.** See "Fixture conventions".
-- **Not covered yet:** drag and drop of a photo, the 70-second client timeout, cancelling a photo while it is being prepared, the Style DNA generation flow on the profile page (`/api/generate-profile`), keyboard-only operation and automated accessibility checks.
+- **Not covered yet:** drag and drop of a photo, the 70-second client timeout, cancelling a photo while it is being prepared, the Style DNA generation flow on the profile page (`/api/generate-profile`), keyboard-only operation beyond the navigation and the occasion picker, and automated accessibility checks.

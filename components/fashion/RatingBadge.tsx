@@ -44,7 +44,7 @@ export function ConfidenceMeter({ confidence }: { confidence: Confidence }) {
           <span key={dot} className={cn('h-1.5 w-1.5 rounded-full', dot <= active ? (low ? 'bg-verdict-caution' : 'bg-foreground/70') : 'bg-border')} />
         ))}
       </span>
-      <span className={cn('text-[0.6875rem] font-medium uppercase tracking-[0.14em]', low ? 'text-verdict-caution' : 'text-muted-foreground')}>{confidence} confidence</span>
+      <span className={cn('text-xs font-medium uppercase tracking-[0.12em]', low ? 'text-verdict-caution' : 'text-muted-foreground')}>{confidence} confidence</span>
     </span>
   )
 }
@@ -62,10 +62,10 @@ export function ScoreScale({ score, band }: { score: number; band: OverallRecomm
 
   return (
     <div role="img" aria-label={`Calculated score ${score.toFixed(1)} out of ${MAX_SCORE}, in the ${band} band`}>
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="eyebrow">Calculated score</span>
+      <div className="flex items-end justify-between gap-4">
+        <span className="eyebrow pb-1.5">Calculated score</span>
         <span className="text-sm text-muted-foreground">
-          <span className={cn('font-display text-3xl', tone.text)}>{score.toFixed(1)}</span> of {MAX_SCORE}
+          <span className={cn('font-display text-5xl leading-none', tone.text)}>{score.toFixed(1)}</span> of {MAX_SCORE}
         </span>
       </div>
       <div className="relative mt-3 h-2 rounded-full bg-secondary" aria-hidden="true">
@@ -76,7 +76,7 @@ export function ScoreScale({ score, band }: { score: number; band: OverallRecomm
           <span key={entry.band} className="absolute top-1/2 h-4 w-px -translate-y-1/2 bg-foreground/35" style={{ left: `${(entry.floor / MAX_SCORE) * 100}%` }} />
         ))}
       </div>
-      <div className="relative mt-2 h-4 text-[0.625rem] text-muted-foreground" aria-hidden="true">
+      <div className="relative mt-2 h-4 text-[0.6875rem] text-muted-foreground" aria-hidden="true">
         {boundaries.map((entry) => (
           <span key={entry.band} className="absolute -translate-x-1/2" style={{ left: `${(entry.floor / MAX_SCORE) * 100}%` }}>{entry.floor}</span>
         ))}
