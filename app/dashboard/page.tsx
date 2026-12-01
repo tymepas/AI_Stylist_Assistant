@@ -44,7 +44,8 @@ export default function DashboardHome() {
 
   return (
     <div className="page-shell space-y-8 lg:space-y-10">
-      <div className="grid gap-6 xl:grid-cols-3">
+      {/* grid-cols-1 (minmax(0, 1fr)), not the implicit auto column: a card may be narrower than its content's min-content, so truncated rows truncate instead of widening the page on a phone. */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* What Verdict does, and the one primary action. */}
         <section className="surface bg-ambient relative overflow-hidden p-6 sm:p-10 xl:col-span-2" aria-labelledby="dashboard-hero-heading">
           <p className="eyebrow animate-rise">Your decision assistant</p>
@@ -103,7 +104,8 @@ export default function DashboardHome() {
         </section>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      {/* grid-cols-1 for the same reason as the grid above. */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* Saved work: real summaries when there are any, clearly labelled examples otherwise. */}
         <section aria-labelledby="recent-heading" className="surface-quiet p-6 sm:p-8 xl:col-span-2">
           <div className="flex flex-wrap items-end justify-between gap-3">
