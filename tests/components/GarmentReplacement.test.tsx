@@ -22,7 +22,7 @@ import userEvent from '@testing-library/user-event'
 import AnalysisPage from '@/app/dashboard/analysis/page'
 import { OCCASION_GROUPS } from '@/lib/constants/options'
 import { ImagePreparationError, prepareImageForUpload } from '@/lib/images/prepareImageForUpload'
-import { deferred, fakeResponse, installObjectUrlMocks, setNavigatorOnline, syntheticFile } from '../helpers/uploadTestUtils'
+import { deferred, fakeResponse, installObjectUrlMocks, setNavigatorOnline, syntheticFile, completeResultBody } from '../helpers/uploadTestUtils'
 
 jest.mock('@/lib/images/prepareImageForUpload', () => ({
   ...jest.requireActual('@/lib/images/prepareImageForUpload'),
@@ -68,7 +68,7 @@ jest.mock('@/components/fashion/DecisionReport', () => {
 
 const prepareMock = prepareImageForUpload as jest.MockedFunction<typeof prepareImageForUpload>
 const OCCASION = OCCASION_GROUPS[0].options[0]
-const COMPLETE_RESULT = { status: 'complete', overall_recommendation: 'Recommended', verdict_score: 4.1, dimensions: {}, things_to_consider: [], analysis_based_on: { considered: [], not_considered: [] }, next_step: '' }
+const COMPLETE_RESULT = completeResultBody()
 
 let fetchMock: jest.Mock
 

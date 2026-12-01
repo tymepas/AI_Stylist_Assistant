@@ -56,3 +56,30 @@ export function installObjectUrlMocks(): ObjectUrlMocks {
 export function setNavigatorOnline(online: boolean): void {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => online })
 }
+
+/**
+ * A complete analysis response with every core field the browser validates
+ * (lib/services/analysisResponseValidation.ts). Page-flow tests that only care
+ * about what was sent use it as the reply; the values are arbitrary but valid.
+ */
+export function completeResultBody(overrides: Record<string, unknown> = {}) {
+  const dimension = (rating: string) => ({ rating, reason: `A ${rating.toLowerCase()} fit for the occasion.`, confidence: 'High' })
+  return {
+    status: 'complete',
+    overall_recommendation: 'Recommended',
+    verdict_score: 4.1,
+    dimensions: {
+      occasion: dimension('Good'),
+      color: dimension('Good'),
+      formality: dimension('Excellent'),
+      seasonality: dimension('Good'),
+      style: dimension('Good'),
+      style_preference_match: dimension('Good'),
+    },
+    things_to_consider: ['No major conflicts were identified across the evaluated dimensions.'],
+    analysis_based_on: { considered: ['photo', 'garment', 'occasion', 'style_preference'], not_considered: ['price'] },
+    next_step: 'This is a strong option; review the considerations before making your decision.',
+    shopping_advisor: { availability: 'unavailable', recommendations: [] },
+    ...overrides,
+  }
+}
