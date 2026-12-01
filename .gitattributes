@@ -1,0 +1,9 @@
+# The model prompts are read from disk and sent to the model byte for byte, and
+# their size is budgeted in bytes (tests/helpers/promptBudget.ts). A checkout
+# with CRLF adds one byte per line, which takes the analysis prompt over its
+# 8,000-byte bound on Windows. Check these two files out with LF on every
+# platform, whatever core.autocrlf is set to.
+#
+# Only these two files are listed: no other file's line endings are changed.
+memory/SYSTEM_PROMPT.md text eol=lf
+memory/STYLE_PROFILE_SYSTEM_PROMPT.md text eol=lf
