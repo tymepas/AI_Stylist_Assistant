@@ -90,10 +90,10 @@ export default function SaveSummaryPanel({ result, analysisId, occasion, garment
               : state === 'unreadable'
                 ? 'Summaries already stored on this device could not be read, so nothing was changed. You can clear them in History.'
               : state === 'auto_saved'
-                ? 'Saved automatically because you turned on saved summaries. It keeps the verdict, score, occasion, garment mode and the six rating labels in this browser only. No photos or descriptions.'
+                ? 'Saved automatically because you turned on saved summaries. It keeps the verdict, score, occasion, garment mode, the six rating labels and when it was saved, in this browser only. No photos or descriptions.'
                 : state === 'removed'
                   ? 'It is no longer stored on this device.'
-                  : 'A summary keeps the verdict, score, occasion, garment mode and the six rating labels in this browser only. Photos, descriptions and the full report are never kept.'}
+                  : 'A summary keeps the verdict, score, occasion, garment mode, the six rating labels and when it was saved, in this browser only. Photos, descriptions and the full report are never kept.'}
           </p>
         </div>
       </div>
