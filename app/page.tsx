@@ -25,7 +25,7 @@ const HERO_DETAIL = '/images/verdict-hero-detail.webp'
 
 const VALUE_PROPS = [
   { icon: Eye, title: 'Every rating explained', description: 'A plain reason for each rating and the confidence the model reported.' },
-  { icon: Lock, title: 'Private by design', description: 'Your photos are used for one analysis and are not kept. Reports are not stored.' },
+  { icon: Lock, title: 'Private by design', description: 'Your photos are used for one analysis and are not kept. Full reports are not stored; a short summary only if you choose.' },
   { icon: ShieldCheck, title: 'Honest about uncertainty', description: 'When a photo is unclear, the report says so instead of guessing.' },
   { icon: BadgeCheck, title: 'Calculated verdict', description: 'One fixed, weighted formula turns six ratings into a recommendation. The AI never sets it.' },
 ]

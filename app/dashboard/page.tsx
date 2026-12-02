@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, CalendarHeart, FileCheck2, Fingerprint, ImagePlus, Layers, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import SavedSummaryCard from '@/components/fashion/SavedSummaryCard'
 import { GARMENT_MODE_LABELS, type GarmentMode } from '@/lib/constants/garmentModes'
 import { RECENT_ANALYSES_PREVIEW } from '@/lib/constants/mockDashboard'
 import { BAND_TONE } from '@/lib/constants/verdictTones'
 import { DIMENSION_DISPLAY } from '@/lib/services/evidenceSummary'
 import { getProfile as getAIStyleProfile } from '@/lib/services/aiStyleProfileService'
 import { getProfile, getProfileCompletion, isProfileComplete } from '@/lib/services/styleProfileService'
+import { readSavedSummaries, type SavedSummary } from '@/lib/services/savedSummaryService'
 import { cn } from '@/lib/utils'
 import type { AIStyleProfile, StyleProfile } from '@/types/schema'
 
@@ -28,18 +30,21 @@ const MODES: Array<{ mode: GarmentMode; icon: typeof ImagePlus; frames: number }
 /**
  * The dashboard: a personal fashion studio. It answers three questions, in
  * this order: what Verdict does and the one next step, how an analysis can
- * be set up, and where the optional profile is. Reports are not saved, so the
- * recent panel shows three examples, each labelled as an example; no activity,
- * usage or saved decision is ever made up.
+ * be set up, and where the optional profile and saved summaries are. Saved
+ * summaries are the user's own, kept in this browser only when they chose to;
+ * when there are none, three examples are shown, each labelled as an example.
+ * No activity, usage or saved decision is ever made up.
  */
 export default function DashboardHome() {
   const [profile, setProfile] = useState<StyleProfile | null>(null)
   const [aiProfile, setAIProfile] = useState<AIStyleProfile | null>(null)
+  const [saved, setSaved] = useState<SavedSummary[]>([])
   const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
     setProfile(getProfile())
     setAIProfile(getAIStyleProfile())
+    setSaved(readSavedSummaries().summaries)
     setHydrated(true)
   }, [])
 
@@ -153,40 +158,53 @@ export default function DashboardHome() {
 
       {/* grid-cols-1 for the same reason as the grid above. */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        {/* Reports are not saved: three examples, clearly labelled, show what a verdict looks like. */}
+        {/* Saved work: real summaries when there are any, clearly labelled examples otherwise. */}
         <section aria-labelledby="recent-heading" className="surface p-6 sm:p-8 xl:col-span-2">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="eyebrow">Recent analyses</p>
-              <h3 id="recent-heading" className="mt-2 font-display text-3xl text-foreground">Nothing saved yet</h3>
+              <p className="eyebrow">Saved summaries</p>
+              <h3 id="recent-heading" className="mt-2 font-display text-3xl text-foreground">{saved.length > 0 ? 'Your recent decisions' : 'Nothing saved yet'}</h3>
             </div>
             <Link href="/dashboard/history" className="focus-ring inline-flex items-center gap-1 rounded-full text-sm font-medium text-primary hover:underline">
-              About history <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              {saved.length > 0 ? 'All saved summaries' : 'About saved summaries'} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Verdict does not keep your reports: each one is shown once and then gone. Saved history is planned. Until then, these three examples show what a report looks like.
-          </p>
-          <ul className="mt-6 divide-y divide-border border-y border-border" aria-label="Example reports, not your data">
-            {RECENT_ANALYSES_PREVIEW.map((item) => {
-              const tone = BAND_TONE[item.verdict]
-              return (
-                <li key={item.id} className="flex items-center justify-between gap-4 py-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className={cn('h-2 w-2 shrink-0 rounded-full', tone.fill)} aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">{item.garment}</p>
-                      <p className="text-xs text-muted-foreground">{item.occasion}</p>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className={cn('text-sm font-medium', tone.text)}>{item.verdict}</p>
-                    <p className="example-tag mt-1">Example</p>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          {saved.length > 0 ? (
+            <>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">Short summaries you chose to keep in this browser. Full reports and photos are not stored.</p>
+              <ul className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Your saved summaries">
+                {saved.slice(0, 4).map((summary) => (
+                  <li key={summary.id} className="min-w-0"><SavedSummaryCard summary={summary} compact /></li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                Full reports are shown once and are not kept. You can choose to keep a short summary of a decision in this browser, from the report or in History. Until then, these three examples show what a verdict looks like.
+              </p>
+              <ul className="mt-6 divide-y divide-border border-y border-border" aria-label="Example reports, not your data">
+                {RECENT_ANALYSES_PREVIEW.map((item) => {
+                  const tone = BAND_TONE[item.verdict]
+                  return (
+                    <li key={item.id} className="flex items-center justify-between gap-4 py-4">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className={cn('h-2 w-2 shrink-0 rounded-full', tone.fill)} aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">{item.garment}</p>
+                          <p className="text-xs text-muted-foreground">{item.occasion}</p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className={cn('text-sm font-medium', tone.text)}>{item.verdict}</p>
+                        <p className="example-tag mt-1">Example</p>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
         </section>
 
         <section aria-labelledby="formula-heading" className="surface p-6 sm:p-8">

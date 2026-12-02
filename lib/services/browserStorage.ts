@@ -29,6 +29,23 @@ export function writeStorage(key: string, value: string): boolean {
   }
 }
 
+/**
+ * Whether this site may read its storage at all. A missing value and blocked
+ * storage both read as null through readStorage, so features that must tell
+ * the two apart (saved summaries) ask here. Blocked storage throws on access;
+ * this only reads, so nothing is written to find out. A full quota still
+ * reads; a write then fails and the caller reports that.
+ */
+export function storageReadable(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    window.localStorage.getItem('verdict_saved_summaries')
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** False when the key could not be removed. */
 export function removeStorage(key: string): boolean {
   if (typeof window === 'undefined') return false
