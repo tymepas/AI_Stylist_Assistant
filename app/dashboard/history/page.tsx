@@ -97,7 +97,7 @@ export default function HistoryPage() {
         </Button>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
         <div className="min-w-0 space-y-6">
           {storageBlocked ? (
             <div role="status" className="surface-quiet flex items-start gap-3 p-5 text-sm leading-relaxed text-foreground/90" data-testid="history-storage-unavailable">
@@ -138,7 +138,7 @@ export default function HistoryPage() {
                   onConfirm={handleClearAll}
                 />
               </div>
-              <ul className="mt-4 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+              <ul className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
                 {summaries.map((summary) => (
                   <li key={summary.id} className="min-w-0">
                     <SavedSummaryCard

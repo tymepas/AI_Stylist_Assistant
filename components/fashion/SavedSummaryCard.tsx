@@ -44,9 +44,10 @@ export default function SavedSummaryCard({ summary, actions, compact = false }: 
             const rating = summary.ratings[entry.key]
             const ratingTone = RATING_TONE[rating]
             return (
-              <li key={entry.key} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-muted-foreground">{entry.label}</span>
-                <span className="flex items-center gap-2">
+              // flex-wrap: in a narrow card (two cards per row at 1024 px) the rating moves under its label instead of overflowing the card.
+              <li key={entry.key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                <span className="min-w-0 text-muted-foreground">{entry.label}</span>
+                <span className="ml-auto flex items-center gap-2">
                   <span className="flex gap-0.5" aria-hidden="true">
                     {[1, 2, 3, 4].map((step) => (
                       <span key={step} className={cn('h-1.5 w-3 rounded-full', step <= RATING_STEPS[rating] ? ratingTone.fill : 'bg-secondary')} />

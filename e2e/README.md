@@ -81,8 +81,10 @@ e2e/
 | `report.spec.ts` | The verdict report for each kind of result, with sections available and unavailable, and older result formats. |
 | `shopping-advisor.spec.ts` | Suggestions, retailer links, and the states where there are none. |
 | `failure-states.spec.ts` | Missing input, API errors, a dropped connection, being offline, malformed responses, and occasion search and keyboard selection. |
-| `layout.spec.ts` | Navigation order, no sideways scrolling from 375 to 2560 px, and report and Shopping Advisor layout. |
+| `layout.spec.ts` | Navigation order, no sideways scrolling and no grid wider than its container from 320 to 2560 px, and report and Shopping Advisor layout. |
 | `saved-summaries.spec.ts` | Opt-in saved summaries: saving from a report, automatic saving, History, deleting one or all. |
+| `report-layout.spec.ts` | Bounding-box checks: each of the four verdicts never runs into the calculated score (with and without occasion context, long next steps, the no-score state), the score's "of 5" stays on the score's line at 320 to 390 px, and rating-card parts stay apart and inside their card. Each band comes from `support/bandScenarios.ts`, whose band and score are what `computeVerdict` gives for its ratings; no test sets a band or score by hand. |
+| `homepage.spec.ts` | The bounded hero from 320 px to ultrawide, with the example verdict inside its card. The hero is painted with JavaScript disabled, using its real opacity, because Playwright counts opacity 0 as visible. The hero photograph is the local file, unfiltered, in a frame sized by its aspect ratio. The example walk-through is labelled as an example, has keyboard tabs and Pause, and does not advance on its own with reduced motion. |
 | `mobile.spec.ts` | The same journey and report at 375 x 812 with touch input. |
 | `network-policy.spec.ts` | The safety net itself: unmocked API calls, other hosts and WebSockets are blocked, and a test that causes one fails. |
 | `fixture-contract.spec.ts` | No browser: every response fixture is what the real server code would build. |

@@ -11,7 +11,7 @@ const PRIVACY = [
   'Photos stay on your device until you press Analyze or generate Style DNA.',
   'They are then sent to Verdict and to the AI provider for that one analysis.',
   'Verdict does not keep your photos afterwards, and full reports are not saved.',
-  'Nothing is saved unless you save a summary yourself or turn on automatic saving. A summary keeps only the verdict, score, occasion and six rating labels, in this browser.',
+  'Nothing is saved unless you save a summary yourself or turn on automatic saving. A summary keeps only the verdict, score, occasion, garment mode and six rating labels, in this browser.',
 ]
 
 export default function SettingsPage() {
@@ -31,7 +31,7 @@ export default function SettingsPage() {
         <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">What Verdict keeps, where it keeps it, and how to remove it.</p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section aria-labelledby="privacy-heading" className="surface-quiet p-6 sm:p-8 lg:row-span-2">
         <h3 id="privacy-heading" className="font-display text-3xl text-foreground">Privacy</h3>
         <ul className="mt-5 space-y-3">
@@ -63,7 +63,8 @@ export default function SettingsPage() {
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
           Optional. Automatic saving is off by default, and nothing is saved unless you choose to. A summary keeps the verdict, score, occasion, garment mode and six rating labels of one decision in this browser. Photos and report text are never kept. Turn automatic saving on or off, and delete summaries, in History.
         </p>
-        <Button asChild variant="outline" className="focus-ring mt-5">
+        {/* h-auto and whitespace-normal let the label wrap inside the card at 320 px instead of overflowing it. */}
+        <Button asChild variant="outline" className="focus-ring mt-5 h-auto min-h-10 max-w-full whitespace-normal py-2 text-left">
           <Link href="/dashboard/history">Manage saved summaries <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
         </Button>
       </section>

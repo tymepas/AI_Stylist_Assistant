@@ -5,6 +5,8 @@ module.exports = {
       './pages/**/*.{js,jsx,ts,tsx}',
       './components/**/*.{js,jsx,ts,tsx}',
       './app/**/*.{js,jsx,ts,tsx}',
+      // Class names are also composed in lib/ (for example the verdict tones in lib/constants/verdictTones.ts).
+      './lib/**/*.{js,jsx,ts,tsx}',
       './src/**/*.{js,jsx,ts,tsx}',
     ],
     prefix: "",
@@ -26,7 +28,12 @@ module.exports = {
           lift: 'var(--shadow-lift)',
         },
         colors: {
-          gold: 'hsl(var(--gold))',
+          gold: {
+            DEFAULT: 'hsl(var(--gold))',
+            soft: 'hsl(var(--gold-soft))',
+          },
+          mauve: 'hsl(var(--mauve))',
+          terracotta: 'hsl(var(--terracotta))',
           verdict: {
             high: 'hsl(var(--verdict-high))',
             good: 'hsl(var(--verdict-good))',

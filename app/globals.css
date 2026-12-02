@@ -1,79 +1,88 @@
 /*
- * Verdict design system.
+ * Verdict design system: modern luxury editorial, intelligent fashion studio.
  *
- * Editorial and restrained: deep charcoal surfaces, soft ivory type, one muted
- * sage accent for actions and highlights, and a little gold kept for the brand
- * mark only. Headings use an editorial didone (Bodoni Moda), everything else
- * Inter for readability. Fonts are loaded by next/font in app/layout.tsx
- * (self-hosted, no request to a font CDN at runtime) and exposed as
- * --font-sans and --font-display.
+ * Warm obsidian and plum-charcoal surfaces, warm ivory type, and champagne
+ * gold as the brand accent: primary actions, selected states and fine
+ * decorative details. Dusty mauve and terracotta are decorative only (feature
+ * tiles, illustrations, glows) and never carry meaning. Headings use an
+ * editorial didone (Bodoni Moda); everything else uses Inter for readability.
+ * Fonts are loaded by next/font in app/layout.tsx (self-hosted, no request to
+ * a font CDN at runtime) and exposed as --font-sans and --font-display.
  *
  * Colours are HSL triplets so Tailwind can apply opacity (bg-primary/10).
- * The four verdict tones are distinct in hue (green, teal, amber, terracotta)
- * and never rely on colour alone: every tone sits next to its label.
- * Text tokens keep at least 4.5:1 contrast on every surface token.
  *
- * Widths: `.page-shell` is the one content container for app pages
- * (see the comment there). Long text is held to a readable measure with
- * `max-w-prose` / `max-w-2xl`, never by narrowing a whole page.
+ * Verdict tones carry meaning and are kept apart from the decorative palette:
+ * emerald (highly recommended), teal (recommended), orange (consider
+ * alternatives), rose (not recommended). Each differs in hue from champagne
+ * gold and from terracotta, and every tone sits next to its written label, so
+ * nothing relies on colour alone. Text tokens keep at least 4.5:1 contrast on
+ * every surface token (checked in tests/design/contrast.test.ts).
+ *
+ * Widths: `.page-shell` is the one content container for app pages. Long text
+ * is held to a readable measure with `max-w-prose` / `max-w-2xl`. Components
+ * whose layout depends on their own width (the verdict header, rating cards)
+ * use container queries, not viewport breakpoints.
  */
 
 @layer base {
   :root,
   .dark {
-    /* Surfaces: deep charcoal, a touch cool, lifting in small steps */
-    --background: 222 8% 6.5%;
-    --foreground: 40 20% 93%;
-    --card: 222 7% 9.5%;
-    --card-foreground: 40 20% 93%;
-    --popover: 222 7% 11%;
-    --popover-foreground: 40 20% 93%;
-    --secondary: 222 6% 14%;
-    --secondary-foreground: 40 12% 88%;
-    --muted: 222 6% 14%;
-    --muted-foreground: 220 7% 68%;
-    --accent: 222 6% 16%;
-    --accent-foreground: 40 20% 93%;
-    --border: 222 6% 18%;
-    --input: 222 6% 24%;
+    /* Surfaces: warm obsidian, lifting through plum-charcoal */
+    --background: 280 11% 7%;
+    --foreground: 36 55% 90%;
+    --card: 300 8% 11.5%;
+    --card-foreground: 36 55% 90%;
+    --popover: 300 8% 13%;
+    --popover-foreground: 36 55% 90%;
+    --secondary: 300 7% 16%;
+    --secondary-foreground: 36 40% 86%;
+    --muted: 300 7% 16%;
+    --muted-foreground: 32 14% 72%;
+    --accent: 300 7% 18%;
+    --accent-foreground: 36 55% 90%;
+    --border: 300 7% 21%;
+    --input: 300 7% 27%;
 
-    /* The one accent: a muted sage */
-    --primary: 112 15% 70%;
-    --primary-foreground: 150 20% 8%;
-    --ring: 112 20% 66%;
+    /* Brand accent: champagne gold */
+    --primary: 37 54% 64%;
+    --primary-foreground: 285 18% 8%;
+    --ring: 37 70% 66%;
+    --gold: 37 54% 64%;
+    --gold-soft: 37 45% 78%;
 
-    /* Gold, for the brand mark only */
-    --gold: 38 44% 68%;
+    /* Decorative only: never used to say anything about a verdict or rating */
+    --mauve: 285 11% 55%;
+    --terracotta: 12 38% 58%;
 
-    --destructive: 6 60% 62%;
-    --destructive-foreground: 40 20% 96%;
+    --destructive: 350 70% 64%;
+    --destructive-foreground: 36 55% 96%;
 
     /* Verdict tones, from most to least favourable */
-    --verdict-high: 148 38% 60%;
-    --verdict-good: 174 28% 60%;
-    --verdict-caution: 36 74% 64%;
-    --verdict-low: 6 62% 66%;
+    --verdict-high: 152 50% 60%;
+    --verdict-good: 184 45% 60%;
+    --verdict-caution: 24 92% 66%;
+    --verdict-low: 350 78% 72%;
 
-    --chart-1: 112 15% 70%;
-    --chart-2: 148 38% 60%;
-    --chart-3: 36 74% 64%;
-    --chart-4: 6 62% 66%;
-    --chart-5: 174 28% 60%;
+    --chart-1: 37 54% 64%;
+    --chart-2: 152 50% 60%;
+    --chart-3: 24 92% 66%;
+    --chart-4: 350 78% 72%;
+    --chart-5: 184 45% 60%;
 
     --radius: 0.875rem;
 
-    --sidebar-background: 222 8% 7.5%;
-    --sidebar-foreground: 40 12% 86%;
-    --sidebar-primary: 112 15% 70%;
-    --sidebar-primary-foreground: 150 20% 8%;
-    --sidebar-accent: 222 6% 13%;
-    --sidebar-accent-foreground: 40 20% 93%;
-    --sidebar-border: 222 6% 15%;
-    --sidebar-ring: 112 20% 66%;
+    --sidebar-background: 285 12% 6%;
+    --sidebar-foreground: 36 30% 86%;
+    --sidebar-primary: 37 54% 64%;
+    --sidebar-primary-foreground: 285 18% 8%;
+    --sidebar-accent: 300 7% 14%;
+    --sidebar-accent-foreground: 36 55% 90%;
+    --sidebar-border: 300 7% 16%;
+    --sidebar-ring: 37 70% 66%;
 
-    /* Elevation: soft and low, never a hard drop shadow */
-    --shadow-soft: 0 1px 0 hsl(40 30% 96% / 0.035) inset, 0 18px 40px -24px hsl(222 30% 2% / 0.9);
-    --shadow-lift: 0 1px 0 hsl(40 30% 96% / 0.05) inset, 0 28px 60px -28px hsl(222 30% 2% / 0.95);
+    /* Elevation: warm and low, with a faint top light */
+    --shadow-soft: 0 1px 0 hsl(36 60% 92% / 0.05) inset, 0 18px 40px -24px hsl(285 30% 2% / 0.9);
+    --shadow-lift: 0 1px 0 hsl(36 60% 92% / 0.07) inset, 0 28px 60px -28px hsl(285 30% 2% / 0.95), 0 0 0 1px hsl(var(--gold) / 0.12);
 
     /* Motion */
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -96,9 +105,11 @@
     font-family: var(--font-sans), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-feature-settings: 'rlig' 1, 'calt' 1, 'ss01' 1;
     text-rendering: optimizeLegibility;
+    background-image: radial-gradient(70% 45% at 85% -10%, hsl(var(--mauve) / 0.07), transparent 70%);
+    background-attachment: fixed;
   }
   ::selection {
-    background: hsl(var(--primary) / 0.28);
+    background: hsl(var(--gold) / 0.3);
     color: hsl(var(--foreground));
   }
 }
@@ -118,12 +129,16 @@
     @apply text-xs font-medium uppercase text-muted-foreground;
     letter-spacing: 0.16em;
   }
+  /* The same label in the brand colour, for section openers. */
+  .eyebrow-gold {
+    @apply text-xs font-medium uppercase text-primary;
+    letter-spacing: 0.18em;
+  }
   /*
    * The content container of every app page. One width for the whole app,
    * centred beside the sidebar: wide enough that a 1440 to 1920 px screen is
    * used by grids of cards and side-by-side panels, capped so an ultrawide
-   * screen does not stretch rows of text across it. Pages that are a single
-   * form or column narrow it with an explicit max-w on the same element.
+   * screen does not stretch rows of text across it.
    */
   .page-shell {
     @apply mx-auto w-full max-w-[1480px];
@@ -133,16 +148,31 @@
       max-width: 1640px;
     }
   }
-  /* The standard raised surface. */
+  /* The standard raised surface: warm card with a faint top light. */
   .surface {
     @apply rounded-2xl border border-border bg-card;
+    background-image: linear-gradient(180deg, hsl(36 60% 92% / 0.025), transparent 40%);
     box-shadow: var(--shadow-soft);
   }
   .surface-quiet {
-    @apply rounded-2xl border border-border/70 bg-card/40;
+    @apply rounded-2xl border border-border/80 bg-card/60;
+  }
+  /* A card that carries the brand: a thin gold edge and a warm glow in one corner. */
+  .surface-feature {
+    @apply relative overflow-hidden rounded-2xl border bg-card;
+    border-color: hsl(var(--gold) / 0.28);
+    background-image:
+      radial-gradient(80% 60% at 100% 0%, hsl(var(--gold) / 0.14), transparent 60%),
+      radial-gradient(60% 60% at 0% 100%, hsl(var(--mauve) / 0.12), transparent 65%);
+    box-shadow: var(--shadow-soft);
   }
   .hairline {
     @apply h-px w-full bg-border;
+  }
+  /* A fine gold rule, for editorial section openers. */
+  .gold-rule {
+    @apply h-px w-12;
+    background: linear-gradient(90deg, hsl(var(--gold)), hsl(var(--gold) / 0));
   }
   /* Loading placeholder with a slow sheen. */
   .skeleton {
@@ -151,35 +181,113 @@
     background-size: 200% 100%;
     animation: shimmer 1.8s ease-in-out infinite;
   }
+  /* A small "Example" tag for illustrative content, never used on the user's own data. */
+  .example-tag {
+    @apply inline-flex items-center rounded-full border border-dashed px-2 py-0.5 text-[0.6875rem] font-medium uppercase tracking-[0.12em];
+    border-color: hsl(var(--gold) / 0.45);
+    color: hsl(var(--gold-soft));
+  }
+
+  /*
+   * The homepage's example verdict card. The verdict's size follows the card's
+   * own width (a container query), not the viewport, so a band name such as
+   * "Recommended" or "Alternatives" fits on one line at every width. Words are
+   * never broken inside; a two-word band wraps only between its words.
+   */
+  .hero-example {
+    container-type: inline-size;
+  }
+  .hero-example-verdict {
+    font-size: clamp(0.875rem, 13.5cqi, 1.5rem);
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+  }
+
+  /*
+   * The verdict header of a report. Its layout follows the width of the header
+   * itself (a container query), not the viewport: the header shares its row
+   * with the occasion card, so a wide screen can still give it a narrow box.
+   * The verdict and the score sit side by side only when the header is wide
+   * enough for the longest verdict at its largest size; otherwise they stack.
+   * The heading's size follows the same width, so it never runs under the score.
+   */
+  .verdict-header {
+    container-type: inline-size;
+    container-name: verdict;
+  }
+  .verdict-layout {
+    display: grid;
+    gap: 1.75rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .verdict-title {
+    font-size: clamp(2rem, 1rem + 5cqi, 4.5rem);
+    line-height: 1.02;
+    overflow-wrap: break-word;
+  }
+  .verdict-score {
+    max-width: 28rem;
+  }
+  @container verdict (min-width: 56rem) {
+    .verdict-layout {
+      grid-template-columns: minmax(0, 1fr) 19rem;
+      align-items: end;
+      gap: 2.5rem;
+    }
+    .verdict-score {
+      max-width: none;
+    }
+  }
+
+  /*
+   * A rating card. Rating and confidence are two separate signals; they sit
+   * side by side only when the card is wide enough for both, otherwise one
+   * above the other, so labels and meters never collide.
+   */
+  .rating-card {
+    container-type: inline-size;
+    container-name: rating;
+  }
+  .rating-signals {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container rating (min-width: 24rem) {
+    .rating-signals {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
 }
 
 @layer utilities {
   /* A slow, barely visible warm glow behind hero areas. Static when motion is reduced. */
   .bg-ambient {
     background-image:
-      radial-gradient(60% 50% at 20% 0%, hsl(var(--primary) / 0.08), transparent 70%),
-      radial-gradient(50% 45% at 90% 10%, hsl(var(--gold) / 0.05), transparent 70%);
+      radial-gradient(60% 50% at 15% 0%, hsl(var(--gold) / 0.12), transparent 70%),
+      radial-gradient(50% 45% at 90% 15%, hsl(var(--mauve) / 0.14), transparent 70%),
+      radial-gradient(45% 40% at 60% 100%, hsl(var(--terracotta) / 0.08), transparent 70%);
     background-size: 140% 140%;
     animation: ambient-drift 28s ease-in-out infinite alternate;
   }
-  .text-gradient {
-    background: linear-gradient(90deg, hsl(var(--foreground)), hsl(var(--primary)));
+  /* Champagne text, for a word or two of display type. Falls back to solid gold. */
+  .text-champagne {
+    color: hsl(var(--gold));
+    background: linear-gradient(100deg, hsl(var(--gold-soft)) 0%, hsl(var(--gold)) 45%, hsl(var(--terracotta)) 120%);
     -webkit-background-clip: text;
     background-clip: text;
-    color: transparent;
-  }
-  .scrollbar-none::-webkit-scrollbar {
-    display: none;
+    -webkit-text-fill-color: transparent;
   }
   .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
   .card-hover {
     transition: transform var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out);
   }
   .card-hover:hover {
-    transform: translateY(-2px);
-    border-color: hsl(var(--primary) / 0.35);
+    transform: translateY(-3px);
+    border-color: hsl(var(--gold) / 0.45);
     box-shadow: var(--shadow-lift);
   }
   /* Press feedback for buttons and other tappable surfaces. */
@@ -228,7 +336,6 @@
   .delay-3 { animation-delay: 240ms; }
   .delay-4 { animation-delay: 320ms; }
   .delay-5 { animation-delay: 400ms; }
-  .delay-6 { animation-delay: 480ms; }
 }
 
 @layer base {
@@ -266,7 +373,8 @@
  * Reduced motion: every animation and transition in the app is switched off in
  * one place. Content appears in its final state immediately; nothing depends on
  * an animation having run. Framer Motion components follow the same preference
- * through MotionConfig in app/providers.js.
+ * through MotionConfig in app/providers.js, and the homepage demonstration
+ * stops advancing on its own (components/fashion/HowVerdictWorksDemo.tsx).
  */
 @media (prefers-reduced-motion: reduce) {
   html {

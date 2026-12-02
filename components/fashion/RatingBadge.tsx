@@ -34,7 +34,7 @@ export function RatingMeter({ rating, delayClass = '' }: { rating: Rating; delay
 const CONFIDENCE_DOTS: Record<Confidence, number> = { High: 3, Medium: 2, Low: 1 }
 
 /** How sure the analysis says it is about one rating. Low confidence is called out, not hidden. */
-export function ConfidenceMeter({ confidence }: { confidence: Confidence }) {
+export function ConfidenceMeter({ confidence, wordOnly = false }: { confidence: Confidence; wordOnly?: boolean }) {
   const active = CONFIDENCE_DOTS[confidence]
   const low = confidence === 'Low'
   return (
@@ -44,7 +44,7 @@ export function ConfidenceMeter({ confidence }: { confidence: Confidence }) {
           <span key={dot} className={cn('h-1.5 w-1.5 rounded-full', dot <= active ? (low ? 'bg-verdict-caution' : 'bg-foreground/70') : 'bg-border')} />
         ))}
       </span>
-      <span className={cn('text-xs font-medium uppercase tracking-[0.12em]', low ? 'text-verdict-caution' : 'text-muted-foreground')}>{confidence} confidence</span>
+      <span className={cn('text-xs font-medium uppercase tracking-[0.12em]', low ? 'text-verdict-caution' : 'text-muted-foreground')}>{wordOnly ? confidence : `${confidence} confidence`}</span>
     </span>
   )
 }
@@ -62,9 +62,10 @@ export function ScoreScale({ score, band }: { score: number; band: OverallRecomm
 
   return (
     <div role="img" aria-label={`Calculated score ${score.toFixed(1)} out of ${MAX_SCORE}, in the ${band} band`}>
-      <div className="flex items-end justify-between gap-4">
-        <span className="eyebrow pb-1.5">Calculated score</span>
-        <span className="text-sm text-muted-foreground">
+      {/* The score and its "of 5" never separate: on a narrow card the label moves above the score instead. */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <span className="eyebrow min-w-0 pb-1.5">Calculated score</span>
+        <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground" data-testid="score-value">
           <span className={cn('font-display text-5xl leading-none', tone.text)}>{score.toFixed(1)}</span> of {MAX_SCORE}
         </span>
       </div>
