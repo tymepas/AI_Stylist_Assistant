@@ -15,7 +15,7 @@ import { completeScenario } from './support/scenarios'
  * anything else, so no test can reach a model.
  */
 
-const WIDTHS = [375, 390, 768, 1280, 1440, 1920, 2560]
+const WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1536, 1920, 2560]
 
 /**
  * The first client-side navigation to a route makes the dev server compile it, which can take

@@ -30,7 +30,7 @@ export default function SettingsPage() {
         <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">What Verdict keeps, where it keeps it, and how to remove it.</p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section aria-labelledby="privacy-heading" className="surface-quiet p-6 sm:p-8 lg:row-span-2">
         <h3 id="privacy-heading" className="font-display text-3xl text-foreground">Privacy</h3>
         <ul className="mt-5 space-y-3">

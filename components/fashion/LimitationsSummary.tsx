@@ -1,4 +1,4 @@
-import { CircleAlert } from 'lucide-react'
+import { Info } from 'lucide-react'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
 import { photoName } from '@/lib/services/visualEvidenceDisplay'
 import type { ImageLimitation, Observations } from '@/types/schema'
@@ -56,15 +56,25 @@ export default function LimitationsSummary({ observations, garmentMode }: Limita
   if (sentences.length === 0) return null
   const shown = sentences.slice(0, MAX_SENTENCES)
   return (
-    <section aria-labelledby="limitations-heading" data-testid="limitations-summary" className="rounded-xl border border-verdict-caution/30 bg-verdict-caution/[0.06] p-5 sm:p-6">
-      <h3 id="limitations-heading" className="inline-flex items-center gap-2 text-base font-medium text-foreground">
-        <CircleAlert className="h-4 w-4 text-verdict-caution" aria-hidden="true" /> What limited this assessment
-      </h3>
-      <ul className="mt-3 space-y-1.5 text-sm leading-relaxed text-foreground/90">
-        {shown.map((sentence) => <li key={sentence}>{sentence}</li>)}
+    <section aria-labelledby="limitations-heading" data-testid="limitations-summary" className="surface-quiet p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2">
+        <h3 id="limitations-heading" className="inline-flex items-center gap-2 text-base font-medium text-foreground">
+          <Info className="h-4 w-4 text-primary" aria-hidden="true" /> What limited this assessment
+        </h3>
+        <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">
+          Shown because of what could not be seen clearly in your photos. It makes the ratings that rely on those details less certain; it does not change how the verdict is calculated.
+        </p>
+      </div>
+      <ul className="mt-4 grid gap-x-8 gap-y-2 text-sm leading-relaxed text-foreground/90 md:grid-cols-2">
+        {shown.map((sentence) => (
+          <li key={sentence} className="flex gap-2.5">
+            <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+            <span className="min-w-0 break-words">{sentence}</span>
+          </li>
+        ))}
       </ul>
       {sentences.length > MAX_SENTENCES ? <p className="mt-2 text-xs text-muted-foreground">And {sentences.length - MAX_SENTENCES} more, shown with each photo above.</p> : null}
-      <p className="mt-3 text-xs text-muted-foreground">Clearer, well-lit photos that show the whole garment give a firmer answer.</p>
+      <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">Clearer, well-lit photos that show the whole garment give a firmer answer.</p>
     </section>
   )
 }
