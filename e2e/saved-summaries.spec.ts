@@ -1,5 +1,5 @@
 import { expect, test } from './support/test'
-import { ANALYZE_ENDPOINT, analyzeButton, decisionReport, fillAnalysisForm, runAnalysis } from './support/journey'
+import { ANALYZE_ENDPOINT, analyzeButton, decisionReport, expectNoHorizontalOverflow, fillAnalysisForm, runAnalysis } from './support/journey'
 import { completeScenario } from './support/scenarios'
 
 /**
@@ -87,4 +87,44 @@ test.describe('saved summaries', () => {
     expect(await page.evaluate(() => window.localStorage.getItem('verdict_saved_summaries'))).toBeNull()
     expect(analyze.callCount).toBe(1)
   })
+})
+
+test.describe('saved summary cards fit their space', () => {
+  /**
+   * Regression: at 1024 px History shows two cards per row in a narrow column, and each card split
+   * its six ratings into two columns. A row such as "Style preference match … Unable to Evaluate"
+   * could not shrink, so the rating stuck out of its card and the page scrolled sideways by 18 px.
+   * The stored summaries are synthetic and use the longest verdict and rating labels.
+   */
+  const RATINGS = { occasion: 'Excellent', color: 'Unable to Evaluate', formality: 'Good', seasonality: 'Fair', style: 'Excellent', style_preference_match: 'Unable to Evaluate' }
+  const SUMMARIES = ['Corporate Interview', 'Office Work', 'Wedding Guest'].map((occasion, index) => ({
+    id: `regression-card-${index}`,
+    savedAt: new Date(Date.UTC(2026, 10, 20, 9) - index * 3_600_000).toISOString(),
+    occasion,
+    garmentMode: 'same_garment_views',
+    verdict: 'Consider Alternatives',
+    score: 2.8,
+    ratings: RATINGS,
+  }))
+
+  for (const width of [320, 1024, 1280]) {
+    test(`at ${width}px, History cards and their rating rows stay inside the page and the card`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/dashboard/history')
+      await page.evaluate((summaries) => window.localStorage.setItem('verdict_saved_summaries', JSON.stringify({ version: 1, summaries })), SUMMARIES)
+      await page.reload()
+      await expect(page.getByRole('heading', { name: '3 saved summaries' })).toBeVisible()
+      await expectNoHorizontalOverflow(page)
+
+      const outside = await page.evaluate(() => [...document.querySelectorAll('article[aria-label^="Saved summary"]')].flatMap((card) => {
+        const box = card.getBoundingClientRect()
+        return [...card.querySelectorAll('li, li *')].filter((element) => {
+          const inner = element.getBoundingClientRect()
+          return inner.width > 0 && (inner.left < box.left - 0.5 || inner.right > box.right + 0.5)
+        }).map((element) => (element.textContent ?? '').trim().slice(0, 40))
+      }))
+      expect(outside, 'rating rows that stick out of their saved-summary card').toEqual([])
+    })
+  }
 })
