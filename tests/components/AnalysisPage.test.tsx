@@ -41,24 +41,20 @@ jest.mock('next/link', () => {
   }
 })
 
-// The Radix select needs layout APIs jsdom lacks; a native select exercises the same page logic.
-jest.mock('@/components/ui/select', () => {
+// The occasion picker (Radix Popover + cmdk) needs layout APIs jsdom lacks; it has its own tests
+// (tests/components/OccasionPicker.test.tsx). A native select exercises the same page logic here.
+jest.mock('@/components/fashion/OccasionPicker', () => {
   const React = jest.requireActual('react')
-  const Fragment = (props: { children?: unknown }) => React.createElement(React.Fragment, null, props.children)
+  const { OCCASION_OPTIONS } = jest.requireActual('@/lib/constants/options')
   return {
-    Select: (props: { value: string; onValueChange: (value: string) => void; children?: unknown }) =>
+    __esModule: true,
+    default: (props: { value: string; onChange: (value: string) => void }) =>
       React.createElement(
         'select',
-        { 'data-testid': 'occasion-select', value: props.value, onChange: (event: { target: { value: string } }) => props.onValueChange(event.target.value) },
+        { 'data-testid': 'occasion-select', value: props.value, onChange: (event: { target: { value: string } }) => props.onChange(event.target.value) },
         React.createElement('option', { value: '' }, 'Select an occasion'),
-        props.children
+        ...OCCASION_OPTIONS.map((option: string) => React.createElement('option', { key: option, value: option }, option))
       ),
-    SelectTrigger: () => null,
-    SelectValue: () => null,
-    SelectLabel: () => null,
-    SelectContent: Fragment,
-    SelectGroup: Fragment,
-    SelectItem: (props: { value: string; children?: unknown }) => React.createElement('option', { value: props.value }, props.children),
   }
 })
 

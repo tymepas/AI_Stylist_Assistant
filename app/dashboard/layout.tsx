@@ -25,7 +25,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen bg-background">
       <Sidebar mobileOpen={mobileOpen} onMobileOpenChange={setMobileOpen} />
       <div className="md:pl-64">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-xl sm:px-6 md:px-10">
+        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-xl sm:px-6 lg:px-10 2xl:px-14">
           <Button variant="ghost" size="icon" className="focus-ring md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
             <Menu className="h-5 w-5" aria-hidden="true" />
           </Button>
@@ -37,7 +37,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ) : null}
         </header>
         {/* Keyed by the route, so each page eases in when it is opened. Instant when motion is reduced. */}
-        <main key={pathname} className="animate-page-in px-4 py-8 sm:px-6 md:px-10 md:py-12">{children}</main>
+        <main key={pathname} className="animate-page-in px-4 py-8 sm:px-6 md:py-10 lg:px-10 2xl:px-14">{children}</main>
       </div>
     </div>
   )

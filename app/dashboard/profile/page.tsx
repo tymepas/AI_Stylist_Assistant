@@ -6,7 +6,7 @@ import { motion } from 'framer-motion'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import AIStyleProfileSection from '@/components/fashion/AIStyleProfileSection'
-import { STYLE_OPTIONS, COLOR_OPTIONS, OCCASION_OPTIONS } from '@/lib/constants/options'
+import { STYLE_OPTIONS, COLOR_OPTIONS, OCCASION_GROUPS } from '@/lib/constants/options'
 import { getProfile, saveProfile, getProfileCompletion } from '@/lib/services/styleProfileService'
 import { getProfile as getAIStyleProfile } from '@/lib/services/aiStyleProfileService'
 import { cn } from '@/lib/utils'
@@ -52,28 +52,30 @@ export default function ProfilePage() {
   }
 
   return (
-    <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="mx-auto max-w-3xl space-y-10">
+    <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="page-shell max-w-[1400px] space-y-10">
       <motion.div variants={fadeUp}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="eyebrow">Style profile</p>
-            <h2 className="mt-2 font-display text-5xl text-foreground">What you like to wear</h2>
+            <h2 className="font-display text-4xl text-foreground sm:text-5xl">What you like to wear</h2>
             <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">Optional. Your preferences and Style DNA make one dimension, style preference match, more personal. An analysis works without them.</p>
           </div>
-          <div className="flex min-w-[140px] flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Profile readiness</span><span>{completion.completedSections} of {completion.totalSections} ready</span></div>
-            <div className="h-1.5 w-36 overflow-hidden rounded-full bg-secondary"><motion.div initial={{ width: 0 }} animate={{ width: `${completion.percent}%` }} transition={{ duration: 0.5, ease: 'easeOut' }} className="h-full rounded-full bg-primary" /></div>
+          <div className="flex w-52 flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground"><span>Profile readiness</span><span>{completion.completedSections} of {completion.totalSections} ready</span></div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary"><motion.div initial={{ width: 0 }} animate={{ width: `${completion.percent}%` }} transition={{ duration: 0.5, ease: 'easeOut' }} className="h-full rounded-full bg-primary" /></div>
           </div>
         </div>
       </motion.div>
 
-      <motion.div variants={fadeUp}>
+      {/* Two columns on wide screens: Style DNA beside the preferences, each a readable width. */}
+      <div className="grid gap-10 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-8">
+      {/* Style DNA stays in view beside the longer list of preferences. */}
+      <motion.div variants={fadeUp} className="min-w-0 space-y-4 xl:sticky xl:top-24 xl:self-start">
         <AIStyleProfileSection onProfileChange={handleAIProfileChange} />
+        <p className="px-1 text-sm leading-relaxed text-muted-foreground">Both parts are optional and saved in this browser only. Style DNA keeps a text profile; the photo used to build it is not kept.</p>
       </motion.div>
 
-      <div className="border-t border-border" />
-
-      <motion.section variants={fadeUp} aria-labelledby="style-preferences-heading" className="space-y-6">
+      <div className="space-y-6">
+      <motion.section variants={fadeUp} aria-labelledby="style-preferences-heading" className="min-w-0 space-y-6 border-t border-border pt-10 xl:border-t-0 xl:pt-0">
         <h3 id="style-preferences-heading" className="font-display text-4xl text-foreground">Style Preferences</h3>
         <div className="surface-quiet p-6">
           <h4 className="font-display text-2xl text-foreground">Preferred Style</h4>
@@ -100,20 +102,31 @@ export default function ProfilePage() {
         <div className="surface-quiet p-6">
           <h4 className="font-display text-2xl text-foreground">Occasion Preferences</h4>
           <p className="mt-1 text-sm text-muted-foreground">What do you usually shop for?</p>
-          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Occasion preferences">
-            {OCCASION_OPTIONS.map((occasion) => {
-              const active = occasionPreferences.includes(occasion)
-              return <motion.button key={occasion} type="button" whileTap={{ scale: 0.95 }} onClick={() => toggle(occasionPreferences, setOccasionPreferences, occasion)} aria-pressed={active} className={cn('focus-ring rounded-full border px-4 py-2 text-sm font-medium transition-all duration-200', active ? 'border-primary bg-primary/10 text-primary shadow-sm shadow-primary/10' : 'border-border text-muted-foreground hover:border-primary/40 hover:text-foreground')}>{occasion}</motion.button>
-            })}
+          {/* Grouped as in the occasion picker, so the 32 occasions can be scanned by kind. */}
+          <div className="mt-4 space-y-4" role="group" aria-label="Occasion preferences">
+            {OCCASION_GROUPS.map((group) => (
+              <div key={group.label}>
+                <p className="eyebrow">{group.label}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {group.options.map((occasion) => {
+                    const active = occasionPreferences.includes(occasion)
+                    return <motion.button key={occasion} type="button" whileTap={{ scale: 0.95 }} onClick={() => toggle(occasionPreferences, setOccasionPreferences, occasion)} aria-pressed={active} className={cn('focus-ring rounded-full border px-4 py-2 text-sm font-medium transition-all duration-200', active ? 'border-primary bg-primary/10 text-primary shadow-sm shadow-primary/10' : 'border-border text-muted-foreground hover:border-primary/40 hover:text-foreground')}>{occasion}</motion.button>
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </motion.section>
 
-      <motion.div variants={fadeUp} className="flex justify-end">
+      <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">Saved in this browser only.</p>
         <Button onClick={handleSave} size="lg" className="focus-ring relative overflow-hidden">
           {justSaved ? <motion.span initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2"><Check className="h-4 w-4" aria-hidden="true" /> Saved</motion.span> : 'Save Style Profile'}
         </Button>
       </motion.div>
+      </div>
+      </div>
     </motion.div>
   )
 }

@@ -118,11 +118,18 @@ test('an outfit of three items can be entered and submitted on a phone', async (
   await expectFitsTheScreen(page, main)
   await continueTo(page, STEP_HEADING.occasion)
 
-  // The occasion list opens by touch and its options can be tapped.
+  // The occasion list opens by touch, stays within the screen, and its options can be tapped.
   await occasionSelect(page).tap()
+  const list = page.getByRole('listbox')
+  await expect(list).toBeVisible()
+  const listBox = await list.boundingBox()
+  expect(listBox && listBox.x >= 0 && listBox.x + listBox.width <= VIEWPORT_WIDTH).toBe(true)
   await page.getByRole('option', { name: 'Office Work', exact: true }).tap()
   await expect(occasionSelect(page)).toHaveText('Office Work')
   await expectFitsTheScreen(page, main)
+  // A common choice is a single tap too.
+  await page.getByRole('group', { name: 'Common choices' }).getByRole('button', { name: 'Office Work', exact: true }).tap()
+  await expect(occasionSelect(page)).toHaveText('Office Work')
   await continueTo(page, STEP_HEADING.preferences)
 
   await page.getByRole('group', { name: 'Styles you like' }).getByRole('button', { name: 'Classic', exact: true }).tap()
@@ -149,8 +156,8 @@ test('the report of an outfit is readable on a phone', async ({ page, api }) => 
 
   await expectFitsTheScreen(page, report)
 
-  // Each section can be scrolled to and is laid out within the screen.
-  for (const heading of ['Office Work', 'What Verdict AI observed', 'What limited this assessment', 'The six ratings', 'The pieces of the outfit', 'Things to consider', 'What this is based on', 'Shopping Advisor']) {
+  // Each section can be scrolled to and is laid out within the screen, in the report's reading order.
+  for (const heading of ['Office Work', 'The six ratings', 'The pieces of the outfit', 'What Verdict AI observed', 'What limited this assessment', 'Things to consider', 'What this is based on', 'Shopping Advisor']) {
     const section = report.getByRole('region', { name: heading, exact: true })
     await section.scrollIntoViewIfNeeded()
     await expect(section.getByRole('heading', { name: heading, exact: true })).toBeInViewport()
@@ -209,6 +216,8 @@ test('the navigation opens from the menu button and leads to other pages', async
   const menu = page.getByRole('dialog', { name: 'Navigation' })
   await page.getByRole('button', { name: 'Open navigation' }).tap()
   await expect(menu).toBeVisible()
+  // The same order as on a wide screen: Style profile before New analysis.
+  await expect(menu.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveText(['Dashboard', 'Style profileOptional', 'New analysis', 'History', 'Settings'])
 
   await menu.getByRole('link', { name: 'History', exact: true }).tap()
   await expect(page).toHaveURL('/dashboard/history')

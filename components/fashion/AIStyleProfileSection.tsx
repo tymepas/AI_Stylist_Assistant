@@ -167,7 +167,7 @@ export default function AIStyleProfileSection({ onProfileChange }: AIStyleProfil
   const hasPreviousProfile = profile !== null
 
   return (
-    <section aria-labelledby="ai-style-profile-heading" className="rounded-2xl border border-border bg-card p-6">
+    <section aria-labelledby="ai-style-profile-heading" className="relative overflow-hidden rounded-2xl border border-mauve/40 bg-card bg-[radial-gradient(90%_70%_at_100%_0%,hsl(var(--mauve)/0.2),transparent_65%)] p-6">
       <AnimatePresence mode="wait" initial={false}>
         {(view === 'empty' || view === 'upload' || view === 'confirm') && (
           <motion.div key="setup" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>

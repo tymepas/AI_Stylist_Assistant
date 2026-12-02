@@ -26,15 +26,15 @@ export default function OccasionContext({ context, occasionRating }: OccasionCon
   if (!context) return null
   const tone = RATING_TONE[occasionRating.rating]
   return (
-    <section aria-labelledby="occasion-context-heading" data-testid="occasion-context" className="surface-quiet p-6 sm:p-8">
+    <section aria-labelledby="occasion-context-heading" data-testid="occasion-context" className="surface-quiet h-full p-6 sm:p-8">
       <p className="eyebrow inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> Occasion context</p>
       <h3 id="occasion-context-heading" className="mt-1 font-display text-3xl text-foreground">{context.occasion}</h3>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+      <p className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-foreground/80">
         Usually <span className="text-foreground">{context.formality}</span>; {context.setting}. What tends to suit: {context.suits}.
         {context.season ? <> Season stated by the occasion: <span className="text-foreground">{context.season}</span>.</> : null}
       </p>
       {context.varies ? <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">Expectations vary: {sentence(context.varies)}</p> : null}
-      <p className="mt-3 text-sm">
+      <p className="mt-4 border-t border-border pt-4 text-sm">
         <span className="text-muted-foreground">Occasion fit: </span>
         <span className={cn('font-medium', tone.text)}>{occasionRating.rating}</span>
         <span className="text-muted-foreground"> · the reasoning is under the six ratings below.</span>

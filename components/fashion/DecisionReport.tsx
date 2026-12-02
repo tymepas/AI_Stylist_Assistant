@@ -6,7 +6,7 @@ import { ConfidenceMeter, RatingMeter, ScoreScale } from '@/components/fashion/R
 import ShoppingAdvisor from '@/components/fashion/ShoppingAdvisor'
 import VisualObservations from '@/components/fashion/VisualObservations'
 import OccasionContext from '@/components/fashion/OccasionContext'
-import LimitationsSummary from '@/components/fashion/LimitationsSummary'
+import LimitationsSummary, { limitationSentences } from '@/components/fashion/LimitationsSummary'
 import ReportSectionBoundary from '@/components/fashion/ReportSectionBoundary'
 import { SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites } from '@/lib/services/visualEvidenceDisplay'
 import { labelOf } from '@/lib/services/evidenceSummary'
@@ -89,18 +89,18 @@ const SUPPORT_TONES = { sufficient: 'text-verdict-high', partial: 'text-verdict-
  */
 function RatingEvidencePanel({ label, evidence, observations, mode }: { label: string; evidence: DimensionEvidence | null; observations?: Observations; mode?: GarmentMode }) {
   if (evidence === null) {
-    return <p className="mt-3 text-xs text-muted-foreground/90" data-testid="dimension-evidence-unavailable">The evidence behind this rating is not available.</p>
+    return <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground" data-testid="dimension-evidence-unavailable">The evidence behind this rating is not available.</p>
   }
   const cites = describeCites(evidence, observations, mode)
   const limits = describeLimitCites(evidence.cites, observations, mode)
   const Icon = SUPPORT_ICONS[evidence.support]
   return (
-    <details className="group mt-3" data-testid="dimension-evidence">
-      <summary className="focus-ring inline-flex cursor-pointer list-none items-center gap-1.5 rounded text-xs font-medium uppercase tracking-[0.14em] text-primary [&::-webkit-details-marker]:hidden">
+    <details className="group mt-4 border-t border-border pt-3" data-testid="dimension-evidence">
+      <summary className="focus-ring inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded text-xs font-medium uppercase tracking-[0.14em] text-primary [&::-webkit-details-marker]:hidden">
         Why this rating<span className="sr-only"> for {label}</span>
         <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="mt-3 space-y-2.5 border-l border-border pl-4 text-sm leading-relaxed">
+      <div className="mt-2 min-w-0 space-y-2.5 border-l-2 border-primary/30 pl-4 text-sm leading-relaxed">
         <p className={cn('inline-flex items-center gap-1.5 font-medium', SUPPORT_TONES[evidence.support])}>
           <Icon className="h-4 w-4" aria-hidden="true" /> {SUPPORT_LABELS[evidence.support]}
         </p>
@@ -121,29 +121,51 @@ function RatingEvidencePanel({ label, evidence, observations, mode }: { label: s
   )
 }
 
+/**
+ * One rating card. Its parts always come in the same order: the dimension and
+ * its weight (or display-only status); then two separate signals, the rating
+ * and the confidence the model reported for it; then the explanation, any
+ * conflict or consistency note, and the evidence behind it. Rating and
+ * confidence are kept in their own labelled panels: a high-confidence "Poor"
+ * is still a poor rating, and confidence is what the model reported, not a
+ * measured probability. The panels sit side by side only when the card is wide
+ * enough (a container query in globals.css), so nothing collides.
+ */
 function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidence, observations, mode, flags = [] }: { label: string; weightPercent: number | null; dim: DimensionResult; delayClass: string; conflict: boolean; evidence?: DimensionEvidence | null; observations?: Observations; mode?: GarmentMode; flags?: ConsistencyFlag[] }) {
   const tone = RATING_TONE[dim.rating]
   return (
-    <li className={cn('animate-rise py-5', delayClass)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h4 className="font-display text-2xl text-foreground">{label}</h4>
-        <p className="text-xs text-muted-foreground">{weightPercent === null ? 'Shown for context, not part of the verdict' : `${weightPercent}% of the verdict`}</p>
+    <li className={cn('rating-card animate-rise surface flex min-w-0 flex-col p-5 sm:p-6', delayClass)}>
+      <div className="flex min-w-0 flex-col gap-2">
+        <h4 className="break-words font-display text-2xl leading-tight text-foreground">{label}</h4>
+        <p className={cn('w-fit rounded-full border px-2.5 py-0.5 text-xs', weightPercent === null ? 'border-dashed border-border text-muted-foreground' : 'border-primary/35 bg-primary/[0.07] text-gold-soft')}>{weightPercent === null ? 'Shown for context, not part of the verdict' : `${weightPercent}% of the verdict`}</p>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className={cn('text-sm font-medium', tone.text)}>{dim.rating}</span>
-        <RatingMeter rating={dim.rating} delayClass={delayClass} />
-        <ConfidenceMeter confidence={dim.confidence} />
+
+      <div className="rating-signals mt-4">
+        <div className="min-w-0 rounded-xl border border-border bg-background/40 px-3.5 py-3">
+          <p className="text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">Rating</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className={cn('text-base font-semibold', tone.text)}>{dim.rating}</span>
+            <RatingMeter rating={dim.rating} delayClass={delayClass} />
+          </div>
+        </div>
+        <div className="min-w-0 rounded-xl border border-border bg-background/40 px-3.5 py-3">
+          <p className="text-[0.6875rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">Model confidence</p>
+          <div className="mt-1.5">
+            <ConfidenceMeter confidence={dim.confidence} wordOnly />
+          </div>
+        </div>
       </div>
+
       {conflict ? (
-        <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.14em] text-verdict-low">
-          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Conflicts with your stated preference
+        <p className="mt-4 inline-flex items-start gap-1.5 text-xs font-medium uppercase tracking-[0.14em] text-verdict-low">
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Conflicts with your stated preference
         </p>
       ) : null}
       {dim.reason.trim() ? (
-        <p className="mt-3 max-w-prose break-words text-sm leading-relaxed text-muted-foreground">{dim.reason}</p>
+        <p className="mt-4 max-w-prose break-words text-[0.9375rem] leading-relaxed text-foreground/85">{dim.reason}</p>
       ) : (
         // Stated plainly rather than left blank; nothing is written on the analysis's behalf.
-        <p className="mt-3 max-w-prose text-sm italic leading-relaxed text-muted-foreground/80">No explanation was given for this rating.</p>
+        <p className="mt-4 max-w-prose text-sm italic leading-relaxed text-muted-foreground">No explanation was given for this rating.</p>
       )}
       {flags.length > 0 ? (
         <div role="note" data-testid="consistency-flag" className="mt-3 max-w-prose rounded-lg border border-verdict-caution/30 bg-verdict-caution/[0.06] px-3 py-2 text-xs leading-relaxed text-foreground/90">
@@ -151,9 +173,12 @@ function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidenc
         </div>
       ) : null}
       {evidence !== undefined ? (
-        <ReportSectionBoundary name={`The evidence behind ${label.toLowerCase()}`}>
-          <RatingEvidencePanel label={label} evidence={evidence} observations={observations} mode={mode} />
-        </ReportSectionBoundary>
+        // Pushed to the bottom of the card, so "Why this rating" lines up across a row of cards.
+        <div className="mt-auto pt-1">
+          <ReportSectionBoundary name={`The evidence behind ${label.toLowerCase()}`}>
+            <RatingEvidencePanel label={label} evidence={evidence} observations={observations} mode={mode} />
+          </ReportSectionBoundary>
+        </div>
       ) : null}
     </li>
   )
@@ -162,11 +187,20 @@ function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidenc
 /**
  * The decision report.
  *
- * The verdict is the strongest element on the page, followed by the six ratings
- * it was calculated from, then the supporting detail. Everything shown here was
- * computed by the application or validated by it; this component decides only
- * how it looks. When the verdict rests on few or uncertain ratings, the report
- * says so next to the verdict.
+ * Reading order: the verdict and its calculated score, the next step, the
+ * occasion it was judged against, the six ratings it was calculated from,
+ * what was observed and what limited it, what to consider and what the
+ * analysis rests on, then the Shopping Advisor as separate advice, then the
+ * follow-up actions. Everything shown here was computed by the application
+ * or validated by it; this component decides only how it looks. When the
+ * verdict rests on few or uncertain ratings, the report says so next to it.
+ *
+ * Layout follows the content: on wide screens the verdict sits beside the
+ * occasion context, ratings form a grid of cards, and observations sit beside
+ * their limitations. On a phone every section is one column in that order.
+ *
+ * Optional sections are wrapped in ReportSectionBoundary so a fault in one of
+ * them cannot take the verdict down with it. The verdict and ratings are not.
  */
 export default function DecisionReport({ result, onReset, onCompare, occasion }: DecisionReportProps) {
   const tone = BAND_TONE[result.overall_recommendation]
@@ -183,60 +217,70 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
   // stated once, under the observations; a single dimension that did not validate is stated on its row.
   const ratingEvidence = result.evidence && result.evidence.availability !== 'unavailable' ? result.evidence : undefined
   const garmentMode = result.garment_mode ?? (result.observations ? 'single' : undefined)
+  const reportOccasion = result.occasion_context?.occasion ?? occasion
+  const hasContext = Boolean(result.occasion_context)
+  const hasObservations = result.observations !== undefined
+  const hasLimitations = limitationSentences(result.observations, garmentMode).length > 0
 
   return (
-    <article className="mx-auto max-w-5xl space-y-12" aria-label="Decision report">
-      <header className="surface animate-reveal relative overflow-hidden p-6 sm:p-10">
-        <div className={cn('pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full blur-3xl', tone.soft)} aria-hidden="true" />
-        <div className="relative">
-          <p className="eyebrow">
-            Your verdict{(result.occasion_context?.occasion ?? occasion) ? ` for ${result.occasion_context?.occasion ?? occasion}` : ''}
-            {modeLabel ? ` · ${modeLabel}` : ''}
-          </p>
-          <h2 className={cn('mt-4 font-display text-5xl sm:text-7xl', tone.text)} data-testid="verdict-band">
-            {result.overall_recommendation}
-          </h2>
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground/85">{result.next_step}</p>
-
-          <div className="mt-8 max-w-xl">
-            {evidence.level === 'insufficient' ? (
-              <p className="eyebrow">No score: nothing that counts towards the verdict could be evaluated</p>
-            ) : (
-              <ScoreScale score={result.verdict_score} band={result.overall_recommendation} />
-            )}
-          </div>
-
-          {evidenceNotes.length > 0 ? (
-            <div role="note" data-testid="evidence-note" className="mt-6 flex max-w-xl items-start gap-3 rounded-xl border border-verdict-caution/30 bg-verdict-caution/[0.07] p-4 text-sm leading-relaxed text-foreground/90">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-verdict-caution" aria-hidden="true" />
-              <div className="space-y-1.5">
-                <p className="font-medium text-foreground">{evidence.level === 'insufficient' ? 'Not enough to go on' : 'Limited evidence'}</p>
-                {evidenceNotes.map((note) => <p key={note}>{note}</p>)}
+    <article className="page-shell space-y-10 lg:space-y-14" aria-label="Decision report">
+      {/* 1 to 3: the verdict, its score and next step, beside the occasion it was judged against. */}
+      <div className={cn('grid gap-6', hasContext && 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
+        <header className="surface-feature animate-reveal p-6 sm:p-10">
+          <div className={cn('pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full blur-3xl', tone.soft)} aria-hidden="true" />
+          {/* The header's own width decides its layout and heading size (see .verdict-header in globals.css), never the viewport. */}
+          <div className="verdict-header relative">
+            <p className="eyebrow-gold">
+              Your verdict{reportOccasion ? ` for ${reportOccasion}` : ''}
+              {modeLabel ? ` · ${modeLabel}` : ''}
+            </p>
+            <div className="verdict-layout mt-4">
+              <div className="min-w-0" data-testid="verdict-text">
+                <h2 className={cn('verdict-title font-display', tone.text)} data-testid="verdict-band">
+                  {result.overall_recommendation}
+                </h2>
+                <p className="mt-5 max-w-xl break-words text-base leading-relaxed text-foreground/90 sm:text-lg">{result.next_step}</p>
+              </div>
+              <div className="verdict-score min-w-0 rounded-2xl border border-primary/25 bg-background/50 p-5" data-testid="verdict-score">
+                {evidence.level === 'insufficient' ? (
+                  <p className="text-sm leading-relaxed text-muted-foreground">No score: nothing that counts towards the verdict could be evaluated.</p>
+                ) : (
+                  <ScoreScale score={result.verdict_score} band={result.overall_recommendation} />
+                )}
               </div>
             </div>
-          ) : null}
 
-          <p className="mt-6 text-xs text-muted-foreground">Calculated by Verdict from the six ratings below. The AI rates each dimension; it never sets the verdict.</p>
+            {evidenceNotes.length > 0 ? (
+              <div role="note" data-testid="evidence-note" className="mt-6 flex max-w-2xl items-start gap-3 rounded-xl border border-verdict-caution/30 bg-verdict-caution/[0.07] p-4 text-sm leading-relaxed text-foreground/90">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-verdict-caution" aria-hidden="true" />
+                <div className="space-y-1.5">
+                  <p className="font-medium text-foreground">{evidence.level === 'insufficient' ? 'Not enough to go on' : 'Limited evidence'}</p>
+                  {evidenceNotes.map((note) => <p key={note}>{note}</p>)}
+                </div>
+              </div>
+            ) : null}
+
+            <p className="mt-6 text-xs leading-relaxed text-muted-foreground">Calculated by Verdict from the six ratings below. The AI rates each dimension; it never sets the verdict.</p>
+          </div>
+        </header>
+
+        {hasContext ? (
+          <ReportSectionBoundary name="The occasion context">
+            <OccasionContext context={result.occasion_context} occasionRating={result.dimensions.occasion} />
+          </ReportSectionBoundary>
+        ) : null}
+      </div>
+
+      {/* 4: the six ratings the verdict was calculated from. */}
+      <section aria-labelledby="ratings-heading" className="animate-rise delay-2">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div>
+            <p className="eyebrow-gold">How it was calculated</p>
+            <h3 id="ratings-heading" className="mt-2 font-display text-4xl text-foreground">The six ratings</h3>
+          </div>
+          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">Five ratings are weighted into the verdict. Style consistency is shown for context only.</p>
         </div>
-      </header>
-
-      {/* Optional sections are contained one by one: a fault in one cannot take the verdict down with it. The verdict and ratings are not wrapped. */}
-      <ReportSectionBoundary name="The occasion context">
-        <OccasionContext context={result.occasion_context} occasionRating={result.dimensions.occasion} />
-      </ReportSectionBoundary>
-
-      <ReportSectionBoundary name="What Verdict AI observed">
-        <VisualObservations observations={result.observations} evidence={result.evidence} garmentMode={garmentMode} />
-      </ReportSectionBoundary>
-
-      <ReportSectionBoundary name="What limited this assessment">
-        <LimitationsSummary observations={result.observations} garmentMode={garmentMode} />
-      </ReportSectionBoundary>
-
-      <section aria-labelledby="ratings-heading">
-        <p className="eyebrow">How it was calculated</p>
-        <h3 id="ratings-heading" className="mt-2 font-display text-4xl text-foreground">The six ratings</h3>
-        <ul className="mt-4 divide-y divide-border border-y border-border lg:grid lg:grid-cols-2 lg:gap-x-12 lg:divide-y-0 lg:[&>li]:border-b lg:[&>li]:border-border">
+        <ul className="mt-6 grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {DIMENSION_DISPLAY.map((entry, index) => (
             <DimensionRow
               key={entry.key}
@@ -256,25 +300,25 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
 
       {outfitItems.length > 0 ? (
         <ReportSectionBoundary name="The notes on each outfit item">
-        <section aria-labelledby="outfit-items-heading" data-testid="outfit-components">
-          <p className="eyebrow">Item by item</p>
-          <h3 id="outfit-items-heading" className="mt-2 font-display text-4xl text-foreground">The pieces of the outfit</h3>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Notes on each item you added. They are advisory: the verdict above is for the outfit as a whole and is not changed by them.</p>
-          <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {outfitItems.map((item) => (
-              <li key={item.item} className="surface-quiet p-5">
-                <p className="eyebrow">Item {item.item} · {GARMENT_TYPE_LABELS[item.garment_type]}</p>
-                <p className={cn('mt-2 font-display text-2xl', item.assessment === 'Needs attention' ? 'text-verdict-caution' : item.assessment === 'Unable to tell' ? 'text-muted-foreground' : 'text-foreground')}>{item.assessment}</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{item.note}</p>
-                {item.contribution ? (
-                  <ItemContribution contribution={item.contribution} observations={result.observations} />
-                ) : result.outfit_components?.contributions && result.outfit_components.contributions !== 'available' ? (
-                  <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground" data-testid="item-contribution-unavailable">How this item affects each rating is not available.</p>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        </section>
+          <section aria-labelledby="outfit-items-heading" data-testid="outfit-components">
+            <p className="eyebrow">Item by item</p>
+            <h3 id="outfit-items-heading" className="mt-2 font-display text-4xl text-foreground">The pieces of the outfit</h3>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Notes on each item you added. They are advisory: the verdict above is for the outfit as a whole and is not changed by them.</p>
+            <ol className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {outfitItems.map((item) => (
+                <li key={item.item} className="surface-quiet min-w-0 p-5">
+                  <p className="eyebrow">Item {item.item} · {GARMENT_TYPE_LABELS[item.garment_type]}</p>
+                  <p className={cn('mt-2 font-display text-2xl', item.assessment === 'Needs attention' ? 'text-verdict-caution' : item.assessment === 'Unable to tell' ? 'text-muted-foreground' : 'text-foreground')}>{item.assessment}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-foreground/80">{item.note}</p>
+                  {item.contribution ? (
+                    <ItemContribution contribution={item.contribution} observations={result.observations} />
+                  ) : result.outfit_components?.contributions && result.outfit_components.contributions !== 'available' ? (
+                    <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground" data-testid="item-contribution-unavailable">How this item affects each rating is not available.</p>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </section>
         </ReportSectionBoundary>
       ) : outfitNotesMissing ? (
         <section aria-labelledby="outfit-items-heading" data-testid="outfit-components-unavailable" className="surface-quiet p-6 sm:p-8">
@@ -284,15 +328,31 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
         </section>
       ) : null}
 
-      {/* Two columns only from `lg`: at tablet width the sidebar leaves this area about 420px wide, too narrow to split. */}
-      <div className={cn('grid gap-10', considerations.length > 0 ? 'lg:grid-cols-2' : '')}>
+      {/* 5 and 6: what was observed, then, directly under it and only when there is something to say, what limited it. */}
+      {hasObservations || hasLimitations ? (
+        <div className="space-y-5">
+          {hasObservations ? (
+            <ReportSectionBoundary name="What Verdict AI observed">
+              <VisualObservations observations={result.observations} evidence={result.evidence} garmentMode={garmentMode} />
+            </ReportSectionBoundary>
+          ) : null}
+          {hasLimitations ? (
+            <ReportSectionBoundary name="What limited this assessment">
+              <LimitationsSummary observations={result.observations} garmentMode={garmentMode} />
+            </ReportSectionBoundary>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* 7: what to consider, and what the analysis did and did not look at. */}
+      <div className={cn('grid gap-6', considerations.length > 0 ? 'lg:grid-cols-2 lg:items-start' : '')}>
         {considerations.length > 0 ? (
-          <section aria-labelledby="consider-heading" className="min-w-0">
+          <section aria-labelledby="consider-heading" className="surface-quiet min-w-0 p-6 sm:p-8">
             <h3 id="consider-heading" className="font-display text-3xl text-foreground">Things to consider</h3>
             <ul className="mt-4 space-y-3">
               {considerations.map((item, index) => (
-                <li key={index} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
-                  <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                <li key={index} className="flex gap-3 text-[0.9375rem] leading-relaxed text-foreground/80">
+                  <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
                   <span className="min-w-0 break-words">{item}</span>
                 </li>
               ))}
@@ -300,7 +360,7 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
           </section>
         ) : null}
 
-        <section aria-labelledby="basis-heading" className="min-w-0">
+        <section aria-labelledby="basis-heading" className="surface-quiet min-w-0 p-6 sm:p-8">
           <h3 id="basis-heading" className="font-display text-3xl text-foreground">What this is based on</h3>
           <div className="mt-4 space-y-4">
             {considered.length > 0 ? (
@@ -334,17 +394,23 @@ export default function DecisionReport({ result, onReset, onCompare, occasion }:
         </section>
       </div>
 
-      <ReportSectionBoundary name="The Shopping Advisor">
-        <ShoppingAdvisor advisor={result.shopping_advisor} occasion={occasion} />
-      </ReportSectionBoundary>
+      {/* 8: the Shopping Advisor, apart from the verdict. */}
+      <div className="border-t border-border pt-10 lg:pt-14">
+        <ReportSectionBoundary name="The Shopping Advisor">
+          <ShoppingAdvisor advisor={result.shopping_advisor} occasion={occasion} />
+        </ReportSectionBoundary>
+      </div>
 
-      <div className="flex flex-col items-center gap-3 border-t border-border pt-8 sm:flex-row sm:justify-center">
-        <Button onClick={onCompare} size="lg" className="focus-ring w-full sm:w-auto">
-          <RefreshCw className="h-4 w-4" aria-hidden="true" /> Compare Another Outfit
-        </Button>
-        <Button onClick={onReset} size="lg" variant="outline" className="focus-ring w-full sm:w-auto">
-          <RotateCcw className="h-4 w-4" aria-hidden="true" /> Start New Analysis
-        </Button>
+      {/* 9: follow-up. */}
+      <div className="border-t border-border pt-8">
+        <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+          <Button onClick={onCompare} size="lg" className="focus-ring w-full sm:w-auto">
+            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Compare Another Outfit
+          </Button>
+          <Button onClick={onReset} size="lg" variant="outline" className="focus-ring w-full sm:w-auto">
+            <RotateCcw className="h-4 w-4" aria-hidden="true" /> Start New Analysis
+          </Button>
+        </div>
       </div>
     </article>
   )

@@ -65,12 +65,62 @@ test.describe('the form does not let an incomplete analysis be sent', () => {
     await addPhoto(page, 'Clothing Image', GARMENT_PHOTOS[0])
     await continueTo(page, STEP_HEADING.occasion)
 
-    // A closed list in five groups: there is no free-text occasion to get wrong.
+    // A closed list in five groups: the search narrows it, but there is no free-text occasion to get wrong.
     await occasionSelect(page).click()
     const list = page.getByRole('listbox')
     await expect(list.getByRole('group')).toHaveCount(5)
     await expect(list.getByRole('option')).toHaveCount(32)
+    await list.getByRole('option', { name: 'Black Tie Event', exact: true }).scrollIntoViewIfNeeded()
     await expect(list.getByRole('option', { name: 'Black Tie Event', exact: true })).toBeVisible()
+
+    // A search with no match offers nothing to pick, and pressing Enter selects nothing.
+    await page.getByRole('combobox', { name: 'Search occasions' }).fill('my own event')
+    await expect(list.getByRole('option')).toHaveCount(0)
+    await expect(page.getByText('No occasion matches')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(occasionSelect(page)).toHaveText('Select an occasion')
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  })
+
+  test('the occasion can be found by search and chosen with the keyboard alone', async ({ page, api }) => {
+    const scenario = completeScenario('single-garment-limited-flagged')
+    const analyze = api.mock('POST', ANALYZE_ENDPOINT, { status: scenario.status, json: scenario.body })
+    await openAnalysis(page)
+    await addPhoto(page, PERSONAL_PHOTO_LABEL, PERSON_PHOTO)
+    await continueTo(page, STEP_HEADING.mode)
+    await chooseGarmentMode(page, 'single')
+    await continueTo(page, 'Add the garment')
+    await addPhoto(page, 'Clothing Image', GARMENT_PHOTOS[0])
+    await continueTo(page, STEP_HEADING.occasion)
+
+    await occasionSelect(page).focus()
+    await page.keyboard.press('Enter')
+    const search = page.getByRole('combobox', { name: 'Search occasions' })
+    await expect(search).toBeFocused()
+    await page.keyboard.type('shaadi')
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Wedding Guest', 'Wedding Reception'])
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(occasionSelect(page)).toHaveText('Wedding Reception')
+    await expect(page.getByRole('listbox')).toBeHidden()
+
+    // An event without its own profile is named as such, not mapped onto a nearby occasion.
+    await occasionSelect(page).click()
+    await search.fill('sangeet')
+    await expect(page.getByTestId('occasion-unsupported')).toContainText('Sangeet does not have its own occasion profile yet')
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(occasionSelect(page)).toHaveText('Wedding Reception')
+
+    // A common choice is one tap, and the value sent is the canonical label.
+    await page.getByRole('group', { name: 'Common choices' }).getByRole('button', { name: 'College', exact: true }).click()
+    await expect(occasionSelect(page)).toHaveText('College')
+    await continueTo(page, STEP_HEADING.preferences)
+    await continueTo(page, STEP_HEADING.review)
+    await analyzeButton(page).click()
+    await expect(decisionReport(page)).toBeVisible()
+    expect(analyze.uploads[0].fields.occasion).toBe('College')
   })
 
   test('removing the garment photo from the review step closes the way forward again', async ({ page, api }) => {
