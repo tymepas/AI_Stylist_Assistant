@@ -457,3 +457,33 @@ Four commits: the redesign (`bb9e4ac`), a phone overflow fix (`c407377`), the go
 ### Unchanged
 
 - Existing storage keys (`verdict_style_profile`, `verdict_ai_style_profile`, `verdict_profile_prompt_dismissed`) and the code that reads them; nothing is sent to a server
+
+---
+
+## Runtime prompt packaging verification: PR #28 (2026-12-03)
+
+Merge commit `4b6c5ae` (feature commit `8355bc6`). Preventive hardening from engineering backlog item J; **not a fix for a confirmed Production defect**. A mock-mode build at `bf6895d` had already shown both runtime prompts in the API route trace and the standalone output through automatic tracing.
+
+### Added
+
+- `scripts/verification/verify-prompt-packaging.cjs`: after a build, checks that `memory/SYSTEM_PROMPT.md` and `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` exist and are not empty, that both resolve from the API route trace (`.next/server/app/api/[[...path]]/route.js.nft.json`) by path rather than by filename, and that `.next/standalone/memory/` holds byte-identical copies. Node built-ins only; no network, server or credentials; exits non-zero on any failure
+- CI step "Verify runtime prompt packaging", directly after the production build in the Node 22 and Node 24 jobs
+
+### Changed
+
+- `next.config.js`: `outputFileTracingIncludes['/*']` lists the Style DNA prompt beside the analysis prompt, so its packaging no longer depends on automatic tracing. The glob also adds it to the page traces; the standalone output keeps one copy
+
+### Verification
+
+- A fresh Windows build (mock mode, unusable model credentials) and the Linux CI builds passed; both prompts traced and packaged byte-identical to source
+- 13 local cases on copies of the build output: one control passed, twelve broken cases failed as expected
+- The packaging check passed on Node 22 and Node 24, before and after the merge; 196 related existing tests in nine suites (prompt versions, OpenAI services, spend units, prompt budget and garment modes among them) and the type check passed
+- No paid AI calls
+
+### Unchanged
+
+- Both runtime prompts, their loading code, prompt versions and the prompt budget; scoring, schemas, API contracts and dependencies
+
+### Not verified
+
+- The files inside the deployed Vercel function were not inspected directly

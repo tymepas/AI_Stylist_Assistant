@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `57492ea` (2026-12-03). A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `4b6c5ae` (2026-12-03). A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -22,6 +22,7 @@ Status as of `main` at `57492ea` (2026-12-03). A feature is listed as released o
 | Browser response validation | Whole-response validation before display, recovery without losing inputs, contained report sections | PR #24 (2026-12-01) |
 | UI redesign | Champagne-gold editorial theme, searchable occasion picker, responsive layouts, local hero image | PR #25 (2026-12-02) |
 | Saved summaries | Opt-in, local-only short summaries in History, with consent and deletion controls | PR #26 (2026-12-02) |
+| Runtime prompt packaging protection | Both runtime system prompts explicitly traced for the server; a post-build check in CI (Node 22 and 24) that the API route trace and the standalone output contain both, byte-identical to source. Preventive: no defect had been found | PR #28 (2026-12-03) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -30,7 +31,7 @@ These work as built and pass their tests, but nothing yet measures how well the 
 - **Model accuracy.** No figure exists. The golden dataset (`evaluation/datasets/golden-v1/`) is a plan of 45 cases with no reviewed image; every accuracy figure reads "Unavailable: insufficient human-reviewed ground truth".
 - **Analysis-output/4 with a live model.** A three-case smoke test (2026-11-30, four live calls on synthetic images, one per case and prompt version) showed that the contract can be met in each garment mode. It shows possibility, not reliability (`evaluation/LIVE_VALIDATION_PLAN.md`).
 - **Multi-image modes, observations, evidence, occasion profiles, consistency flags.** Built and tested with fixtures and mocks; live behaviour seen only in the smoke test.
-- **Production live path.** The Production deployment's mode and spend-store connection are configured in Vercel and are not verified from the repository; a non-billable check of the live analysis path does not exist.
+- **Production live path.** The Production deployment's mode and spend-store connection are configured in Vercel and are not verified from the repository; a non-billable check of the live analysis path does not exist. The files inside the deployed Vercel function are not inspected either: PR #28 verifies that both runtime prompts are in the Next.js build output (Windows and Linux builds), not in the deployed function itself.
 
 ## Fashion Intelligence and AI Reliability 2.0
 
@@ -53,7 +54,7 @@ Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEE
 - Browser verdict integrity, failing closed on contradictory results and keeping them out of History (item E), after item D.
 - `colour_not_observed` false positive for stated preferred colours (item F).
 - Zod 4 remediation before the advisory exception expires on 2027-02-14 (item G).
-- Investigation of whether the Style DNA prompt file is included in deployments (item J); not a confirmed defect.
+- Prompt loaders keep a failed prompt read cached until the server instance restarts (item M); a recovery improvement, no failure observed.
 
 ## Known follow-ups (not scheduled)
 
