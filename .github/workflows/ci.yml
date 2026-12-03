@@ -64,6 +64,12 @@ jobs:
       - name: Production build
         run: npm run build
 
+      # Both system prompts are read from disk at request time. Checks that the
+      # build above traced them for the API route and copied them, unchanged, into
+      # the standalone server output. No network, server or credentials.
+      - name: Verify runtime prompt packaging
+        run: node scripts/verification/verify-prompt-packaging.cjs
+
   # Browser tests with Playwright (see e2e/README.md). A separate job, so the type
   # check, the Jest suite and the build above are unchanged and report on their own.
   e2e:

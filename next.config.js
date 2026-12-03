@@ -5,7 +5,10 @@ const nextConfig = {
   // Do not advertise the framework in an X-Powered-By header.
   poweredByHeader: false,
   outputFileTracingIncludes: {
-    '/*': ['./memory/SYSTEM_PROMPT.md'],
+    '/*': [
+      './memory/SYSTEM_PROMPT.md',
+      './memory/STYLE_PROFILE_SYSTEM_PROMPT.md',
+    ],
   },
   images: {
     unoptimized: true,
