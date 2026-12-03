@@ -270,7 +270,7 @@ Never logged: API keys, uploaded images, prompts, model output text (it can desc
 
 ## Request trace
 
-Every API request gets a random `request_id`. It is returned to the client in an `X-Request-Id` response header and written on every log event of that request. The application keeps it nowhere else than in those log events (which last as long as the hosting platform retains logs), and no endpoint looks anything up by it, so it cannot be used to retrieve user data.
+Every API request gets a random `request_id`. It is returned to the client in an `X-Request-Id` response header and written on every log event of that request. The application keeps it nowhere else than in those allowlisted log events, which last as long as the hosting platform retains logs. Authorized operators can use it to locate that request's log events, subject to the logging access and retention available at the time; those events never contain request content. There is no dedicated request-history database, and no user-facing feature or API endpoint looks anything up by it.
 
 The trace of one analysis is the set of events sharing its `request_id`:
 
