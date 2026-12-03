@@ -1,12 +1,53 @@
 # Architecture
 
-Frontend → Input Validation → Server Image Intake (decode, re-encode, strip metadata) → Single Multimodal AI Call → Core JSON Validation → Verdict Calculation (app code) → Independent Validation of Advisory Blocks (shopping advisor, outfit item notes) → Decision Report UI
+Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26). Where this document and the code disagree, the code is right and this document is out of date.
+
+Browser (image preparation, request) → API route (origin check, size limits) → server image intake (decode, re-encode, strip metadata) → spend reservation (live mode only) → one multimodal model call → core JSON validation → verdict calculated by application code → independent validation of each advisory block → browser validation of the whole response → decision report → optional local saved summary.
 
 ## Stack
-Next.js, TypeScript, Tailwind, shadcn/ui, Framer Motion.
 
-## AI Requirements
-Multimodal, JSON mode, low latency, reliable instruction following. Model name intentionally not fixed here, record the actual choice once selected: _(fill in)_
+Versions are the exact entries in `package.json` (installed from `package-lock.json` with `npm ci`).
+
+| Area | What | Version |
+|---|---|---|
+| Framework | Next.js, App Router (`app/`) | 15.5.29 |
+| UI runtime | React and React DOM | 18.3.1 |
+| Language | TypeScript (strict type check with `npm run typecheck`) | 5.8.2 |
+| Styling | Tailwind CSS with CSS custom-property tokens; shadcn/ui and Radix primitives | 3.4.1 |
+| Motion | CSS animations first; Framer Motion for step transitions | 11.18.0 |
+| Validation | Zod | 3.25.67 (see "Dependency audit") |
+| Images | `sharp` on the server; browser canvas for preparation | 0.35.5 |
+| Model provider | OpenAI Responses API over `fetch` (`lib/services/openai/responsesClient.ts`); no OpenAI SDK | — |
+| Spend store | Upstash Redis REST API over `fetch` (`lib/spend/upstashRest.ts`); no Redis SDK | — |
+| Unit and component tests | Jest with Testing Library | 30.4.2 |
+| End-to-end tests | Playwright (Chromium) | 1.65.1 |
+
+`package.json` still declares `packageManager: yarn@1.22.22`, a leftover from the original template. The repository is installed and tested with npm.
+
+## Application structure
+
+| Route | File | What it is |
+|---|---|---|
+| `/` | `app/page.tsx` | Homepage: editorial hero (local AI-generated image, see `specs/design/IMAGE_PROVENANCE.md`), how a verdict is reached, example report |
+| `/dashboard` | `app/dashboard/page.tsx` | Starting point: what Verdict does, the profile state, recent saved summaries (or clearly labelled examples) |
+| `/dashboard/profile` | `app/dashboard/profile/page.tsx` | Style profile: manual style preferences and optional Style DNA |
+| `/dashboard/analysis` | `app/dashboard/analysis/page.tsx` | The analysis form (photo, garment mode and garment photos, occasion, review) and the decision report |
+| `/dashboard/history` | `app/dashboard/history/page.tsx` | Saved summaries: opt-in automatic saving, list, delete one, delete all |
+| `/dashboard/settings` | `app/dashboard/settings/page.tsx` | What is stored where; clearing style preferences |
+| `/api/analyze`, `/api/generate-profile` | `app/api/[[...path]]/route.js` | The two POST endpoints (one catch-all route file; it also answers `GET /api/` and `GET /api/root` with a fixed message) |
+
+The dashboard pages share `app/dashboard/layout.tsx` (sidebar, `components/fashion/Sidebar.tsx`, in the order Dashboard, Style profile, New analysis, History, Settings) and an error boundary (`app/dashboard/error.tsx`). Report and form components live in `components/fashion/`; generic primitives in `components/ui/` (many of the latter are unused template files).
+
+## Deployment and environments
+
+- **Hosting.** Vercel. GitHub deployment records show a Production deployment for every merge to `main` (for example `57492ea`, 2026-12-02 23:07 UTC). Other branches get Preview deployments.
+- **Configuration is held in Vercel, not in the repository.** No environment value is committed, and this document cannot show which mode or model a deployment uses. The maintainer's recorded intent (2026-11-16) is: Preview runs `ANALYSIS_MODE=mock` without a provider key; Production uses the live model with the spend guard backed by Upstash. Treat that as intent, not as a verified setting.
+- **Modes.** `ANALYSIS_MODE` is `mock` (the default when unset) or `openai`; any other value answers 500 before any model call. Mock mode returns one of three fixed example results whatever was uploaded (`getMockAnalysis()` in `lib/services/analysisService.ts`) and never reaches the spend guard or the provider.
+- **Continuous integration** (`.github/workflows/ci.yml`, on pull requests and pushes to `main`): type check, Jest and a production build on Node 22.x and 24.x, with a throwaway Redis container for the Redis integration suite; Playwright end-to-end tests on Node 22.x against a mock-mode dev server. The `Dependency audit` workflow is separate (see "Dependency audit").
+
+## Model use
+
+`OPENAI_MODEL` must name a model in the allowlist in `lib/services/openai/modelConfig.ts` (`gpt-4.1` or `gpt-6.1-terra`); see "Model configuration" below for the settings of each. One call per analysis, structured JSON output (`text.format: json_object`), images at `detail: "high"`, no automatic retry. Requests set `store: false`, which asks the provider not to keep the response for later retrieval through its API; it does not guarantee that the provider retains nothing (its own retention and abuse-monitoring terms apply, see `specs/phase3/11_PRIVACY_AND_SECURITY.md`).
 
 ## Failure States
 
@@ -22,7 +63,42 @@ Multimodal, JSON mode, low latency, reliable instruction following. Model name i
 No failure state should ever produce a broken UI or an unexplained spinner.
 
 ## Data Handling
-Photos are sent to the model provider for analysis and not persisted beyond the request unless the user opts into history (future phase). Privacy language must be re-verified against the actual provider and retention policy before each release.
+
+Photos are prepared in the browser, re-encoded on the server and, in live mode, sent to the model provider for that one request. The application stores no photo, request content or full report on a server (operational log events and spend counters are described in the privacy specification). In the browser it keeps only what the user chooses to keep: style preferences, Style DNA and, since PR #26, optional short saved summaries. The complete contracts are in `specs/phase3/08_STORAGE_SPECIFICATION.md` (browser storage) and `specs/phase3/11_PRIVACY_AND_SECURITY.md` (data flows and limits). Privacy language must be re-verified against the actual provider and retention policy before each release.
+
+## Deterministic decision pipeline
+
+The model rates; the application decides. The boundary is enforced in code (`computeVerdict` in `lib/services/analysisService.ts`) and in the prompt, which tells the model that it never decides the verdict.
+
+| Produced by the model | Produced by the application |
+|---|---|
+| Six dimension ratings, each with a reason and a confidence (`High`, `Medium`, `Low`) | The score and the verdict band, from the ratings only |
+| Observations, rating evidence, outfit item notes, Shopping Advisor suggestions (all optional, each validated on its own) | `things_to_consider`, `analysis_based_on`, `next_step` text assembly, occasion context, consistency flags, retailer search links |
+
+**Rating values.** `Excellent` = 5, `Good` = 4, `Fair` = 3, `Poor` = 2. `Unable to Evaluate` has no value.
+
+**Weights.** Five of the six dimensions are weighted: occasion 0.30, formality 0.25, style preference match 0.20, colour 0.15, seasonality 0.10. Style consistency (`style`) is shown but never weighted.
+
+**Calculation.** Score = Σ(value × weight) / Σ(weight), over the weighted dimensions that were rated. A dimension rated `Unable to Evaluate` is left out of both sums, so the remaining weights are rescaled; it is never counted as a low rating. The score is rounded to one decimal with `Math.round(score × 10) / 10`.
+
+**Bands**, taken from the rounded score: ≥ 4.5 Highly Recommended; ≥ 3.5 Recommended; ≥ 2.5 Consider Alternatives; otherwise Not Recommended.
+
+**No score.** When none of the five weighted dimensions could be rated, `computeVerdict` returns Consider Alternatives with a score of 0. The report shows no score in that case (`lib/services/evidenceSummary.ts`, level `insufficient`), and a saved summary records the score as `null`.
+
+**What does not move the verdict.** Confidence, explanations, observations, evidence, outfit notes, occasion context, consistency flags and the Shopping Advisor. The report states, next to the verdict, when it rests on few or Low-confidence ratings; it never changes a rating, the score or the band.
+
+**Known rounding finding (not changed).** The weighted sum is computed in floating point, so some exact half-way scores arrive just below the tie and round down. Of the 3,125 combinations of the five weighted dimensions (each rated or Unable to Evaluate; 3,124 of them yield a score), 568 are exact ties; 43 of those show 0.1 lower than round-half-up, none higher, and 2 fall one band lower (Excellent, Excellent, Good, Good, Fair for occasion, formality, style preference, colour, seasonality gives 4.4 Recommended instead of 4.5; Poor, Fair, Poor, Poor, Good gives 2.4 Not Recommended instead of 2.5). Re-measured against the current formula on 2026-12-03. A dedicated correction task is planned (product-owner direction, 2026-12-03); it changes product behaviour, so `computeVerdict` stays as described here until that task is approved: `memory/ENGINEERING_BACKLOG.md`, item D.
+
+## Browser response validation and report resilience (PR #24)
+
+The browser validates every analysis response before it shows anything (`lib/services/analysisResponseValidation.ts`, called from `app/dashboard/analysis/page.tsx`):
+
+- **Core** (six ratings, calculated score from 0 to 5, verdict band, next step, considerations, basis lists): all or nothing. A malformed core shows "We received an unexpected response" and is never rendered as a verdict. Nothing is filled in, no score is invented, and the verdict is never recalculated in the browser. Core fields check type and vocabulary only, never a length the server does not enforce.
+- **Optional blocks** (observations, evidence, outfit notes, occasion context, consistency flags, Shopping Advisor) are checked one by one and degrade as the server degrades them: unavailable, or left out as for older results.
+- **`unable_to_analyze`** is validated separately and shown as an explanation with a next step, never as a report.
+- **Recovery.** The photos, garment mode, occasion and preferences stay in the form; "Try Again" returns to the review step. Nothing is retried automatically.
+- **Containment.** `components/fashion/ReportSectionBoundary.tsx` wraps the optional report sections only, so a fault in one section does not take down the report. The verdict, score and ratings are deliberately not wrapped.
+- **Not checked.** The browser does not check that the band, the score and the ratings agree with each other. See `memory/ENGINEERING_BACKLOG.md`, item E.
 
 ## Camera capture and browser image preparation
 
@@ -94,7 +170,7 @@ Rules that hold everywhere (API, UI, evaluation manifest, benchmark):
 
 - **The mode is never inferred** from the number of photos, and a photo is never dropped to make a request fit. A count that does not fit the mode is an error with a message; in the UI, switching to one garment photo while several are added asks first.
 - **Backward compatible.** `POST /api/analyze` takes the field `garment` one to three times and `garmentMode`. A request without `garmentMode` is a `single` request and gets exactly the response it always did (no `garment_mode` field). The same garment file twice is refused.
-- **Prompt.** Since analysis-output/3 (Phase 4 Milestone 1) every mode, `single` included, is named in the first line of the user message, and every garment image is numbered (`Garment image 1:`, `Garment image 2 of 3 (view):`, `Garment image 2 of 3 (item):`). The rules for each mode are in `memory/SYSTEM_PROMPT.md`, stated once. Each mode has its own recorded prompt version (`tests/core/garmentModes.test.ts`). The whole prompt text stays within `maxTextInputTokens`, the bound the spend reservation is computed from; the worst case the application accepts is 7,827 bytes against 8,000 (Linux line endings, including the test's 200-byte allowance).
+- **Prompt.** Since analysis-output/3 (Phase 4 Milestone 1) every mode, `single` included, is named in the first line of the user message, and every garment image is numbered (`Garment image 1:`, `Garment image 2 of 3 (view):`, `Garment image 2 of 3 (item):`). The rules for each mode are in `memory/SYSTEM_PROMPT.md`, stated once. Each mode has its own recorded prompt version (`tests/core/garmentModes.test.ts`). The whole prompt text stays within `maxTextInputTokens`, the bound the spend reservation is computed from; for the current figures see "Budget" under Milestone 4 below.
 - **Spend.** The reservation covers every image actually sent (the personal photo plus one to three garment photos). Limits, budgets and concurrency are unchanged.
 - **Per-item notes.** In `outfit_items` mode the model may return `outfit_components`: one note per item with a qualitative label (Works well, Works, Needs attention, Unable to tell). It is validated separately (`lib/services/openai/outfitComponentsSchema.ts`), exactly like the shopping advisor: a missing or malformed block leaves the analysis untouched, and nothing in it reaches `computeVerdict`. This is `analysis-output/2`; every `/1` output is still valid.
 - **Not validated against a live model.** The multi-image modes were built and tested with mocks and synthetic fixtures only. How well a model follows the new instructions is unknown until an approved live benchmark is run and replayed.
@@ -113,7 +189,7 @@ How they are handled:
 - **Unsupported claims are refused.** Observation and evidence text that states a material or fibre, a brand, a price, durability, comfort or quality, a link or an instruction makes its block (or dimension) unavailable (`lib/services/openai/claimScreening.ts`). Text visible in an image is data, never an instruction.
 - **Never part of the verdict.** `computeVerdict` reads the six ratings only. The blocks are attached to the result afterwards (`buildCompleteAnalysisResult`), and the evaluation's `verdict_integrity` and `visual_evidence` checks prove on every recorded run that adding, removing or breaking them never moves the band or the score.
 - **Logging.** A dropped block logs `observations_unavailable` or `rating_evidence_unavailable` with fixed problem codes (`problem_codes`), the number of dimensions kept and schema paths; never model text. The logger accepts only short lower-case codes in that field.
-- **Mock mode** (Preview) returns mock blocks that say no image was analysed, built in the raw model shape and passed through the same validation (`lib/services/mockVisualEvidence.ts`).
+- **Mock mode** returns mock blocks that say no image was analysed, built in the raw model shape and passed through the same validation (`lib/services/mockVisualEvidence.ts`).
 - **Report.** "What Verdict AI observed" (`components/fashion/VisualObservations.tsx`) shows one card per garment image, and each rating has a "Why this rating" disclosure separating observed facts from the explanation. Unavailable blocks are stated plainly; results from before /3 show neither.
 - **Output size.** The blocks make a complete answer longer, inside the unchanged output cap. The largest blocks validation accepts are 3,174 bytes (`tests/milestone1/routeAndBudget.test.ts`). With `gpt-6.1-terra` (cap 4,000, reasoning included) the room left for reasoning shrinks; with `gpt-4.1` (cap 1,500, benchmark only) a three-item outfit with Style DNA may not fit. An answer cut off at the cap is `incomplete` and the whole analysis fails, so a live run must report the share of incomplete answers per mode before this is trusted.
 - **Not validated against a live model.** Everything was built and tested with hand-written fixtures and mocks. How well a model fills these blocks is unknown until an approved live run is replayed.
@@ -145,7 +221,7 @@ How they are handled:
 - **Truncation.** An answer cut off at the output cap is `incomplete` and fails the whole analysis; cut-short JSON is `invalid_response`. Nothing partial is ever shown. Missing informational blocks alone never fail an analysis.
 - **Consistency check scope.** Colour flags skip suggestions and comparisons ("would", "pair", shoes or accessories that were not photographed), idioms such as "red carpet" and "off-white", hyphenated dress codes, and a colour word next to an observed one ("navy blue"). Occasion flags ignore dress codes ("cocktail", "black tie") and closely related occasions (beach and vacation), and match the selected occasion by whole words, ignoring "work", "event" and "party". Mock results carry no flags: they describe no photo.
 - **Client text on one line.** Style preferences, the hair colour and the keywords are reduced to one line before they reach the prompt (`clientText`), so a value cannot imitate an application line such as `Occasion:` or `Profile:`.
-- **Budget.** Worst-case prompt text after Milestone 4: 7,989 bytes of the unchanged 8,000-token bound (200-byte allowance included). It is reached by an unknown 64-character occasion in outfit mode, which only a benchmark manifest can carry (the API refuses it); every client field holds the most bytes its limit accepts. Only 11 bytes are left: any further prompt text needs room made first.
+- **Budget.** The project's enforced constraint is that the worst-case prompt text fits in **8,000 bytes**. Because a token covers at least one byte, this keeps the text within the 8,000-token `maxTextInputTokens` bound from which spend is reserved. Tests enforce it: `tests/helpers/promptBudget.ts` measures the worst case over every garment mode and occasion, and `tests/milestone3/outfitGarmentType.test.ts` pins the current figures on `main`: single 7,532 bytes, views 7,961, outfit items 7,999 (a 200-byte allowance included). The outfit figure rose from 7,989 when PR #21's smoke test restored the outfit `garment_type` category instruction (outfit prompt version `0e83c8874060`). It is reached by an unknown 64-character occasion in outfit mode, which only a benchmark manifest can carry (the API refuses it); every client field holds the most bytes its limit accepts. **One byte is left in outfit mode**: any further prompt text needs room made first. The prompt files must be checked out with LF line endings (`.gitattributes`, PR #23); a CRLF checkout adds a byte per line and fails this bound locally.
 
 ## Evidence summary and the decision report
 
@@ -155,7 +231,7 @@ The report also shows each dimension's weight and the band boundaries on the sco
 
 ## Design system
 
-Tokens live in `app/globals.css` and are exposed through `tailwind.config.js`: one warm dark palette, a single champagne accent, and four muted verdict tones (`verdict-high`, `-good`, `-caution`, `-low`) shared by bands and ratings through `lib/constants/verdictTones.ts`. Text is Inter and headings are Instrument Serif, both self-hosted by `next/font` (no request to a font CDN from the browser).
+Tokens live in `app/globals.css` and are exposed through `tailwind.config.js`: one warm dark palette (warm obsidian surfaces, ivory text), a champagne-gold brand accent, and four verdict tones (`verdict-high`, `-good`, `-caution`, `-low`) shared by bands and ratings through `lib/constants/verdictTones.ts`. Body text is Inter and display headings are Bodoni Moda, both self-hosted by `next/font` (no request to a font CDN from the browser). The released system is described in `specs/design/DESIGN_SYSTEM.md`.
 
 Motion is CSS first (entrances, verdict reveal, meters, skeletons, progress). Framer Motion remains for step transitions and existing pages; no animation library was added. Reduced motion is handled in one place: a `prefers-reduced-motion` block in `globals.css` switches off every CSS animation and transition, and `MotionConfig reducedMotion="user"` in `app/providers.js` does the same for Framer Motion. No content depends on an animation having run.
 
@@ -178,7 +254,7 @@ Every response carries the headers in `lib/security/securityHeaders.js`, applied
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | `camera=(self)`, with microphone, geolocation, payment, USB and motion sensors off |
 
-`Strict-Transport-Security` is sent by Vercel and is not set in code. The policy does not yet restrict script, style, image or connection sources: the app uses a Google Fonts `@import`, Unsplash images and Next.js inline scripts, so that needs nonces and a check on a real Preview deployment first.
+`Strict-Transport-Security` is sent by Vercel and is not set in code. The policy does not yet restrict script, style, image or connection sources: Next.js inline bootstrap scripts and the Vercel preview toolbar would need nonces and a check on a real Preview deployment first. Fonts are now self-hosted and the homepage images are local files, so the Google Fonts and Unsplash reasons given in the comment in `lib/security/securityHeaders.js` no longer apply (that comment is out of date; `next.config.js` still allows `images.unsplash.com`, unused).
 
 The template's unauthenticated MongoDB `/api/status` endpoints have been removed. Nothing in the app used them.
 
@@ -194,7 +270,7 @@ Never logged: API keys, uploaded images, prompts, model output text (it can desc
 
 ## Request trace
 
-Every API request gets a random `request_id`. It is returned to the client in an `X-Request-Id` response header and written on every log event of that request. It is not stored anywhere and no endpoint looks anything up by it, so it cannot be used to retrieve user data.
+Every API request gets a random `request_id`. It is returned to the client in an `X-Request-Id` response header and written on every log event of that request. The application keeps it nowhere else than in those allowlisted log events, which last as long as the hosting platform retains logs. Authorized operators can use it to locate that request's log events, subject to the logging access and retention available at the time; those events never contain request content. There is no dedicated request-history database, and no user-facing feature or API endpoint looks anything up by it.
 
 The trace of one analysis is the set of events sharing its `request_id`:
 
@@ -217,7 +293,7 @@ Mock mode never reaches the model client, so it writes one `api_request_complete
 ## Prompt and schema versions
 
 - **Prompt version** (`lib/services/openai/promptVersion.ts`): the first 12 hex characters of a SHA-256 over the system prompt file and the user message, as produced by the same builder functions that produce the real request. User values and images are replaced by fixed placeholders first, so the version identifies the template and never depends on a user. Line endings are normalised, so a Windows checkout and the Linux deployment report the same version. Editing `memory/SYSTEM_PROMPT.md`, `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` or any fixed instruction line changes the version automatically. `tests/versioning/promptVersion.test.ts` records the current versions, so a prompt change is visible in review.
-- **Schema version**: `ANALYSIS_OUTPUT_SCHEMA_VERSION` (`analysis-output/3`, covering the analysis, shopping recommendation, outfit component, observation and evidence schemas; `/2` added the optional `outfit_components` block, `/3` the optional `observations` and `evidence` blocks) and `PROFILE_OUTPUT_SCHEMA_VERSION` (`profile-output/1.0`). `tests/versioning/schemaVersions.test.ts` pairs each version with a fingerprint of the schema's structure and fails if a schema changes without a version bump.
+- **Schema version**: `ANALYSIS_OUTPUT_SCHEMA_VERSION` (`analysis-output/4`, covering the analysis, shopping recommendation, outfit component, observation and evidence schemas; `/2` added the optional `outfit_components` block, `/3` the optional `observations` and `evidence` blocks, `/4` occasion profiles, view differences, item contributions, limit codes and consistency flags) and `PROFILE_OUTPUT_SCHEMA_VERSION` (`profile-output/1.0`). `tests/versioning/schemaVersions.test.ts` pairs each version with a fingerprint of the schema's structure and fails if a schema changes without a version bump.
 
 ## Client disconnects
 
@@ -257,9 +333,9 @@ The workflow is separate from the test workflow and is not a required status che
 
 **PostCSS override.** Next.js 15.5.x declares an exact, unpatched PostCSS (8.4.31) and no 15.5.x release ships a patched one. `package.json` therefore pins `postcss` to an exact patched version in `devDependencies` and uses an npm `overrides` entry (`next > postcss: $postcss`) so that Next.js loads that same single copy. This repository is installed with npm (`package-lock.json`, `npm ci` in CI), so `overrides` is what takes effect; the `resolutions` block is read only by Yarn and is kept on the same PostCSS version so it cannot bring an old copy back. `tests/dependencies/patchedDependencies.test.ts` fails if the override is lost, if a second PostCSS copy returns, or once Next.js declares a patched PostCSS itself, at which point the override should be removed.
 
-**Open items, reviewed 2026-11-17.**
-- Production: `zod` GHSA-mrhx-c7xc-m3w5 (high) is the only exception left. It is fixed only in Zod 4 and is accepted with a mitigation until 2027-02-14; the migration is a separate task.
-- Production, **open and unresolved: the audit check fails on it, on `main` as well.** `picomatch` GHSA-fc5q-39xc-vjpf (high, regular expression denial of service through a crafted glob *pattern*; every version up to 4.0.7, the latest, is affected and there is no patched release). No exception is recorded and nothing was overridden, upgraded or suppressed: the check is left failing until a decision is made. Facts as investigated on 2026-11-17:
+**Open items, reviewed 2026-11-17; status updated 2026-12-03.**
+- Production: `zod` GHSA-mrhx-c7xc-m3w5 (high) is the only exception in `security/audit-exceptions.json`. It is an **accepted, time-limited exception, not a resolved vulnerability**: the advisory is fixed only in zod 4.6.6 and later, and the exception expires on 2027-02-14, after which the audit check fails again. The migration is `memory/ENGINEERING_BACKLOG.md`, item G.
+- **Closed by withdrawal, 2026-11-18:** `picomatch` GHSA-fc5q-39xc-vjpf was withdrawn in the GitHub Advisory Database on 2026-11-18 at 15:38 UTC (checked through the GitHub API on 2026-12-03). Nothing in this repository was changed for it; the audit check passes on `main` (`57492ea`). The investigation of 2026-11-17 is kept below for the record. `picomatch` GHSA-fc5q-39xc-vjpf (high, regular expression denial of service through a crafted glob *pattern*; every version up to 4.0.7, the latest, is affected and there is no patched release). No exception was recorded and nothing was overridden, upgraded or suppressed: at the time, the check was left failing until a decision was made. Facts as investigated on 2026-11-17:
   - Installed: 2.3.2 and 4.0.5. Paths: `tailwindcss` 3.4.1 → `chokidar` → `anymatch` / `readdirp`; `tailwindcss` → `micromatch` (also through `fast-glob`); `tailwindcss` → `sucrase` → `tinyglobby` (and its `fdir`). Jest carries further copies, development only.
   - `tailwindcss` is a development dependency. The chain counts as production because `tailwindcss-animate`, which names `tailwindcss` as a peer, is listed under `dependencies`. It is loaded only by `tailwind.config.js`, at build time.
   - No application or script file imports any of these packages, and none is traced into the production server output. The only patterns are the four fixed `content` globs in `tailwind.config.js`; no path was found by which user input becomes a pattern.
