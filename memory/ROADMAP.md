@@ -1,23 +1,59 @@
 # Roadmap
 
-- Phase 1: MVP, decision report
-- Phase 2: Better evaluation engine and benchmark validation
-- Phase 3: Style DNA
-- Phase 4: Shopping Advisor
-- Phase 5: Wardrobe Memory
-- Phase 6: Virtual Try-On
-- Phase 7: Production polish
+Status as of `main` at `57492ea` (2026-12-03). A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+
+## Released (merged to `main`, which deploys to Production)
+
+| Area | What exists | Merged in |
+|---|---|---|
+| Decision report | Six ratings with reasons and confidence; score and verdict band calculated by `computeVerdict`; considerations, basis and next step | Foundation (July 2026) |
+| Style preferences | Manual styles, colours and occasion preferences, stored in the browser | Foundation |
+| Style DNA | Optional AI-generated style profile from one photo, stored in the browser, sent as context for style preference match | Phase 3 (July 2026) |
+| Shopping Advisor | Advisory suggestions with Style DNA, validated separately; application-built retailer search links | Phase 4 Shopping Advisor (July 2026) |
+| Security and engineering foundation | Characterisation tests and CI, safe structured logging, origin policy and security headers, dependency audit, request trace and versions | PRs #1 to #14 (2026-11-16) |
+| Spend protection | Upstash-backed reservation, rate limits, daily and total budgets, fail-closed rules | PR #3 (2026-11-16) |
+| Image intake | Browser preparation, server decode and re-encode, metadata removal, camera capture inputs | PRs #4, #15, #18 |
+| Garment modes | One garment, several views of one garment, items of one outfit (one to three garment photos) | PR #15 (2026-11-17) |
+| Evaluation framework | Mock and replay harness, Evaluation Framework 2.0, synthetic scenario datasets, golden-case plan | PRs #7, #16, #20 |
+| Storage resilience | Blocked, full or damaged browser storage no longer breaks a page; error boundaries | PR #19 (2026-11-17) |
+| Fashion intelligence (Phase 4 M1 to M4) | Observations, rating evidence, occasion profiles for the 32 occasions, view and outfit reasoning, limits, consistency flags, report sections for each | PR #21 (2026-11-30) |
+| End-to-end tests | Playwright suite with a fail-closed API mock layer | PR #22 (2026-11-30) |
+| Prompt line endings | Prompt files checked out with LF everywhere | PR #23 (2026-12-01) |
+| Browser response validation | Whole-response validation before display, recovery without losing inputs, contained report sections | PR #24 (2026-12-01) |
+| UI redesign | Champagne-gold editorial theme, searchable occasion picker, responsive layouts, local hero image | PR #25 (2026-12-02) |
+| Saved summaries | Opt-in, local-only short summaries in History, with consent and deletion controls | PR #26 (2026-12-02) |
+
+## Implemented, not yet validated with real photographs
+
+These work as built and pass their tests, but nothing yet measures how well the model does them on real photographs.
+
+- **Model accuracy.** No figure exists. The golden dataset (`evaluation/datasets/golden-v1/`) is a plan of 45 cases with no reviewed image; every accuracy figure reads "Unavailable: insufficient human-reviewed ground truth".
+- **Analysis-output/4 with a live model.** A three-case smoke test (2026-11-30, four live calls on synthetic images, one per case and prompt version) showed that the contract can be met in each garment mode. It shows possibility, not reliability (`evaluation/LIVE_VALIDATION_PLAN.md`).
+- **Multi-image modes, observations, evidence, occasion profiles, consistency flags.** Built and tested with fixtures and mocks; live behaviour seen only in the smoke test.
+- **Production live path.** The Production deployment's mode and spend-store connection are configured in Vercel and are not verified from the repository; a non-billable check of the live analysis path does not exist.
 
 ## Fashion Intelligence and AI Reliability 2.0
 
-The current programme of work on the quality and reliability of the analysis. Every step is advisory to the verdict: `computeVerdict` stays the only source of the verdict, and each prompt, schema or model change needs its own approval and a new recording.
+The programme of work on analysis quality. Every step stays advisory to the verdict: `computeVerdict` remains the only source of the verdict, and each prompt, schema or model change needs its own approval and a new recording.
 
 | Milestone | What | Status |
 |---|---|---|
-| 0 | Preparation for a first measured baseline: balanced datasets, review rubric, second reviews, Style DNA in the benchmark, dry run. Nothing about a model has been measured yet | Prepared; awaiting review. The live run it prepares for is **not approved and has not been run** |
-| 1 and later | Changes to what the model is asked to return | Not started. Each needs approval after Milestone 0 has been reviewed |
+| 0 | Preparation for a first measured baseline: balanced datasets, review rubric, second reviews, Style DNA in the benchmark, dry run | Merged (PR #20). The live run it prepares for is **not approved and has not been run** |
+| 1 to 4 | Observations and evidence; occasion intelligence; multi-view and outfit reasoning; limitations, uncertainty and consistency | Merged (PR #21). Validated with fixtures and a three-case smoke test only |
+| Next | Measure before expanding: block-level validity in the benchmark, replay of the existing recordings, then a reviewed golden set and an approved live run | Proposed: `memory/ENGINEERING_BACKLOG.md`, items B, C and H |
 
-What Milestone 0 still needs from a person before anything is measured: public-licence images for the 45 planned cases, a review of each, a second review of at least ten, and a separately approved live run.
+What a measured baseline still needs from a person: public-licence images for the 45 planned cases, a review of each, a second review of at least ten, and a separately approved live run.
+
+## Deferred engineering work
+
+Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEERING_BACKLOG.md`.
+
+- Mock-result provenance in the report and in saved summaries, as separate pieces of work; existing summaries stay "unknown" (item A).
+- Deterministic rounding correction in `computeVerdict` (item D): direction set, a behaviour change whose implementation needs approval.
+- Browser verdict integrity, failing closed on contradictory results and keeping them out of History (item E), after item D.
+- `colour_not_observed` false positive for stated preferred colours (item F).
+- Zod 4 remediation before the advisory exception expires on 2027-02-14 (item G).
+- Investigation of whether the Style DNA prompt file is included in deployments (item J); not a confirmed defect.
 
 ## Known follow-ups (not scheduled)
 
@@ -26,9 +62,19 @@ Behaviour that is deliberate today and worth revisiting. Each needs its own deci
 - **Consistent photo replacement.** Where a card is one of several garment photos, the current photo stays until its replacement has been prepared and accepted. A card that holds the only photo (the personal photo, the single garment photo, the Style DNA photo) drops its photo as soon as another one is chosen, so a failed replacement leaves the card empty. This has been deliberate since PR #15 and is pinned by `tests/components/GarmentReplacement.test.tsx`. Making every card keep its photo until the replacement is accepted is a UX improvement to schedule; change the tests together with the behaviour.
 - **Deleting Style DNA from Settings.** "Clear Style Preferences" on the Settings page removes the manual style preferences only. Style DNA is a separate entry in the browser and is deleted on the Style profile page; the Settings page says so. Whether Settings should also offer to delete Style DNA, or delete both at once, is a product decision that has not been made.
 - **Review step and submission read the profile from different places.** The Review step shows the style preferences and Style DNA held in page state; the request re-reads both from browser storage when Analyze is pressed. They differ only if storage changed in another tab in between. Sending exactly what the Review step shows would remove the gap.
+- **Occasions without a profile.** The occasion picker recognises 13 events it cannot yet analyse (for example Sangeet, Mehendi, Diwali, Eid, Onam) and says so rather than mapping them to a nearby occasion (`NOT_YET_SUPPORTED` in `lib/constants/occasionSearch.ts`). Adding any of them means a new occasion profile, which changes the prompt version and must fit the one byte of prompt budget left.
+
+## Future product ideas (not designed, not approved)
+
+Ideas only. None has a specification, an approval or code.
+
+- **AI fashion intelligence improvements**: measured improvements to observations and reasoning once a reviewed baseline exists.
+- **Style DNA 2.0**: a richer, user-editable profile; how it is stored and what it may contain needs its own privacy review.
+- **Shopping Advisor 2.0**: better-targeted suggestions; any live product data, prices or affiliate links would be a new data flow needing its own review.
+- Earlier phase ideas kept for the record: wardrobe memory, virtual try-on, user accounts and cloud sync. Each would change the privacy model (today there are no accounts and no persistent server-side profiles, photos or reports).
 
 ## Change Log
 
 Record any change to verdict weighting, rating enums, or evaluation dimensions here, with date and benchmark evidence. Shopping Advisor is advisory and does not change the deterministic verdict formula.
 
-- (none yet, v1 verdict formula frozen)
+- (none yet, v1 verdict formula frozen; the rounding finding in `memory/ARCHITECTURE.md` is recorded, not changed)

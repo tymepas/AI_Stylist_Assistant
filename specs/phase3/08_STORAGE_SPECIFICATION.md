@@ -1,28 +1,34 @@
-# Storage Specification — Phase 3
+# Storage Specification
 
 ## Document Status
-Specification — not yet implemented.
+
+Implemented. This document describes the browser storage of `main` at `57492ea` (2026-12-03) and was checked line by line against the code named in each section. The file keeps its Phase 3 name and path so existing links still work; it now covers every key the application stores, not only the Phase 3 profile. If this document and the code disagree, the code is right.
 
 ---
 
 ## Storage Architecture Overview
 
-Phase 3 uses the same storage layer as Phases 1 and 2: browser `localStorage`. No server-side storage, no cloud storage, no database is introduced. This is consistent with the existing architecture and the constraints of a pre-authentication product.
+Verdict has no user accounts and keeps no profiles, photos or analysis reports on its servers. What the application deliberately keeps about a person (preferences, Style DNA, saved summaries) is kept in this browser's `localStorage`, under the site's own origin, and only after the person has done something that stores it. Server-side processing of a request is transient; operational log events, spend and rate-limit counters keyed by a hashed client address, and the AI provider's processing are separate and are described in `specs/phase3/11_PRIVACY_AND_SECURITY.md`.
 
-There are two distinct profiles stored in `localStorage`:
+| Key | Holds | Written when | Code |
+|---|---|---|---|
+| `verdict_style_profile` | Manual style preferences | The user saves preferences on the Style profile page | `lib/services/styleProfileService.ts` |
+| `verdict_ai_style_profile` | Style DNA (AI-generated style profile) | A Style DNA generation completes and validates | `lib/services/aiStyleProfileService.ts` |
+| `verdict_profile_prompt_dismissed` | `"true"` | The user dismisses the "Build Style DNA" prompt on the analysis page | `app/dashboard/analysis/page.tsx` |
+| `verdict_saved_summaries` | Saved analysis summaries | The user saves a summary, or automatic saving is on and a report is shown | `lib/services/savedSummaryService.ts` |
+| `verdict_saved_summaries_auto` | `"true"` | The user turns on automatic saving in History | `lib/services/savedSummaryService.ts` |
 
-| Key | Type | Introduced |
-|---|---|---|
-| `verdict_style_profile` | `StyleProfile` (manual) | Phase 1 |
-| `verdict_ai_style_profile` | `AIStyleProfile` (AI-generated) | Phase 3 |
+Each key is independent: writing or deleting one never changes another.
 
-These are independent. Deleting one does not affect the other. Writing one does not affect the other.
+**Not used.** The application code writes no cookie, nothing to `sessionStorage` and nothing to IndexedDB. (`components/ui/sidebar.jsx`, a template component that sets a cookie, is not imported anywhere.) Photos are never stored: they exist in memory from selection until the page lets them go (see "What Is Temporary").
+
+**Access.** `lib/services/browserStorage.ts` wraps `localStorage` so that no read or write ever throws: blocked storage, private browsing modes and a full quota are reported as `null` or `false`, never as an exception that could take a page down. It never logs, because a stored value can be personal. The Style DNA service accesses `localStorage` directly with its own `try`/`catch` and the same effect.
 
 ---
 
 ## What Is Stored
 
-### `verdict_style_profile` (Existing — Unchanged)
+### `verdict_style_profile`
 
 ```
 {
@@ -32,18 +38,16 @@ These are independent. Deleting one does not affect the other. Writing one does 
 }
 ```
 
-Stored as a JSON string. Written by `saveProfile()` in `lib/services/styleProfileService.ts`. Read by the Profile page and the Analysis page. This storage contract is unchanged.
+A JSON string written by `saveProfile()`. On read, a value is used only when it has exactly these three string lists (`toStyleProfile()`); anything else (an older shape, a value another script wrote, a half-written entry) reads as "no saved preferences" and is left in place. `saveProfile()` returns `false` when the browser refuses the write, and the Style profile page then says that the preferences could not be saved on this device. "Clear Style Preferences" on the Settings page removes this key only.
 
----
+### `verdict_ai_style_profile` (Style DNA)
 
-### `verdict_ai_style_profile` (New)
-
-Stores the complete `AIStyleProfile` object as returned by the `/api/generate-profile` endpoint (after the application sets `generated_at_utc`).
+The complete `AIStyleProfile` returned by `POST /api/generate-profile`, after the server has set `generated_at_utc` and the browser has validated it again with `validateAIStyleProfile()`:
 
 ```json
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2025-01-15T14:32:00Z",
+  "generated_at_utc": "<ISO 8601>",
   "status": "complete",
   "coloring": { ... },
   "proportions": { ... },
@@ -54,186 +58,157 @@ Stores the complete `AIStyleProfile` object as returned by the `/api/generate-pr
 }
 ```
 
-Only a `status: "complete"` profile is ever written to storage. If generation fails, nothing is written (or, if a prior profile exists, it is preserved).
+- Only a `status: "complete"` profile with `schema_version` `"1.0"` is written. A failed or `unable_to_generate` generation writes nothing and leaves an existing profile in place.
+- On read, a value that is not valid JSON, has another `schema_version`, or fails the schema is **deleted** and treated as no profile. The user can then generate a new profile from a photo, but regeneration is not guaranteed to reproduce the deleted profile exactly: a new photo, and the model itself, can give a different result.
+- A refused write is caught and reported in the browser console only; the user sees no message. (A UI message would be an improvement; not scheduled.)
+- Deleted from the Style profile page ("Delete", then a confirmation dialog). Clearing style preferences does not delete it.
+- The full profile is sent with each analysis request as optional context; the server uses only its colouring, aesthetic and proportion fields in the prompt (see `specs/phase3/11_PRIVACY_AND_SECURITY.md`).
 
-Stored as a JSON string. Maximum expected size: approximately 2–3 KB. This is well within localStorage limits.
+Field contents are specified in `specs/phase3/05_STYLE_PROFILE_SCHEMA.md` and enforced by `lib/services/openai/aiStyleProfileSchema.ts`.
+
+### `verdict_profile_prompt_dismissed`
+
+The plain string `"true"`. Never deleted by the application; clearing the browser's site data removes it.
+
+### `verdict_saved_summaries` (saved summaries, PR #26)
+
+A versioned document:
+
+```json
+{
+  "version": 1,
+  "summaries": [
+    {
+      "id": "<random local identifier>",
+      "savedAt": "<ISO 8601>",
+      "occasion": "<one of the 32 canonical occasion labels>",
+      "garmentMode": "single | same_garment_views | outfit_items",
+      "verdict": "Highly Recommended | Recommended | Consider Alternatives | Not Recommended",
+      "score": 3.8,
+      "ratings": {
+        "occasion": "<rating>", "color": "<rating>", "formality": "<rating>",
+        "seasonality": "<rating>", "style": "<rating>", "style_preference_match": "<rating>"
+      }
+    }
+  ]
+}
+```
+
+| Field | Rule (enforced on write and on read by a strict Zod schema) |
+|---|---|
+| `id` | Matches `^[A-Za-z0-9-]{8,64}$`. See "The local summary identifier" |
+| `savedAt` | ISO 8601 date-time: when the summary was saved, not when the analysis ran |
+| `occasion` | Exactly one of the canonical labels in `lib/constants/options.ts` |
+| `garmentMode` | One of the three garment modes |
+| `verdict` | The band calculated by the application, exactly as the report showed it |
+| `score` | The calculated score from 0 to 5, or `null` when the report showed no score (no weighted dimension could be rated). See "No-score summaries" below |
+| `ratings` | The six rating labels (`Excellent`, `Good`, `Fair`, `Poor`, `Unable to Evaluate`), keyed by dimension |
+
+**No-score summaries.** When none of the five weighted dimensions could be rated, `computeVerdict` returns Consider Alternatives with an internal score of 0, and the report shows no score. That 0 is never persisted: `buildSavedSummary()` stores `"score": null` whenever the evidence level is `insufficient`, so a legitimate no-score summary reads `"verdict": "Consider Alternatives", "score": null`. A stored `0` would be a real calculated score of 0, which the rating scale (Poor = 2) cannot produce.
+
+No other field is accepted (`.strict()`), so a summary can hold nothing beyond this list. Every value comes from a fixed vocabulary or is generated by the application; no model-written text can reach this key. Never stored: photos or image data, object URLs, the request, prompts, the full response, rating explanations, confidence, observations, evidence, outfit notes, Style DNA, style preferences, Shopping Advisor text. **A saved summary is not a saved report**: the report itself is shown once and not kept.
+
+Behaviour:
+
+- **Cap and order.** At most 30 summaries (`MAX_SAVED_SUMMARIES`), newest first by `savedAt`. Saving a 31st drops the oldest.
+- **Duplicates.** Saving an id that is already stored is a no-op (`duplicate`). On read, a second entry with an id already seen is skipped.
+- **Manual saving.** A complete report offers "Save summary" for that one decision. After saving, "Remove summary" deletes it again.
+- **Automatic saving.** Off by default. When on, each complete report is saved once when it is shown (React StrictMode's double effect is absorbed by the duplicate rule). See `verdict_saved_summaries_auto`.
+- **Deletion.** History deletes one summary or all of them, each after a confirmation dialog. "Delete all" removes the key entirely, including any unreadable data under it, and leaves automatic saving as it is.
+- **What is never saved.** A failed request, a response that fails browser validation, and an `unable_to_analyze` result produce no report, so no summary. A result whose occasion is not a canonical label, or whose garment mode is unknown, is not saved rather than saved with a made-up value (the save panel is then not shown at all).
+- **Mock results.** A summary does not record whether its report came from mock mode; see `memory/ENGINEERING_BACKLOG.md`, item A.
+
+Damaged, blocked and full storage (`readSavedSummaries()`, `saveSummary()`):
+
+| Situation | What happens |
+|---|---|
+| Storage blocked (reading throws) | Status `storage_unavailable`. History says the browser does not allow saving; nothing is written, and the test for this condition only reads |
+| Stored value is not JSON, or is not a `{ version, summaries }` document | Status `unreadable`. Nothing is shown and **nothing is saved over it**; History offers "Clear unreadable data" behind a confirmation |
+| Document of another version (for example written by a newer build) | Treated as `unreadable`, as above, so a rollback can never delete a newer build's summaries |
+| Single entries that fail validation | Skipped and counted; History says how many could not be read. The rest are shown |
+| Quota full on write | `saveSummary()` returns `storage_failed`; the panel says the summary could not be saved. Nothing partial is written |
+
+### `verdict_saved_summaries_auto`
+
+The string `"true"` while automatic saving is on. Turning it off removes the key. **Turning it off keeps every existing summary**; they are deleted separately in History. If the browser refuses the change, History says so and the setting stays as it was.
 
 ---
 
-### `verdict_profile_prompt_dismissed` (New)
+## The local summary identifier
 
-Stores whether the user has dismissed the soft prompt on the Analysis page suggesting they generate a profile.
+Every saved summary has an `id`. It is created by `createSummaryId()` in `lib/services/savedSummaryService.ts`: `crypto.randomUUID()` where the browser provides it, otherwise a time-based value followed by a random string.
 
-```
-"true"
-```
-
-Stored as a plain string. Written when the user clicks "Dismiss" on the analysis page prompt. Never deleted (dismissal is permanent across sessions).
+- **When.** One id is created each time a complete report is displayed (`app/dashboard/analysis/page.tsx`). It is stored only if that report's summary is saved, by the user or by automatic saving.
+- **What it is for.**
+  1. Duplicate protection: one report can be saved only once.
+  2. Deletion of a specific summary: "Remove summary" on the report and "Delete" in History remove the entry with that id.
+  3. List keys: React uses it as the key of each History and dashboard card.
+- **What it is not.** It is random and is not derived from the user, the device, the photos, the request or the response. It is never sent anywhere: saved summaries are never part of a request, there is no account, server copy, sync, analytics or telemetry. It is not linked to `verdict_style_profile` or `verdict_ai_style_profile`. It is not an account identifier or a tracking identifier.
+- **Lifetime.** It is removed with its summary (individual delete, Delete all, or clearing the browser's site data).
+- **User-facing copy.** The Save Summary panel, Settings and History describe a summary as its verdict, score, occasion, garment mode, six rating labels and when it was saved. They deliberately do not mention the identifier (product decision, 2026-12-03); this document is where it is described.
 
 ---
 
 ## What Is Temporary (Not Stored)
 
-| Data | Lifetime | Why Not Stored |
+| Data | Lifetime | Where |
 |---|---|---|
-| User photo submitted for profile generation | Request lifetime only | Privacy; only the structured output is valuable |
-| Raw AI response before schema validation | Request lifetime only | Never stored if invalid; replaced by validated object |
-| Analysis photos (personal photo, garment) | Request lifetime only | Existing behavior, unchanged |
-| Loading state | Component state | Ephemeral UI state |
-| Error messages | Component state | Not persisted; recoverable on retry |
+| Selected and prepared photos | Page memory until removed, replaced, the form is reset or the page is left; preview object URLs are revoked when no longer shown | Browser memory only (`lib/images/prepareImageForUpload.ts` writes no storage) |
+| Uploaded photos on the server | The request: decoded and re-encoded in memory, no temporary file | Server memory (`lib/images/normalizeImage.ts`) |
+| The analysis report | Until the user leaves or resets the page | React state; only a summary may be saved |
+| Raw model responses | The request | Server memory; never stored, never logged |
+| Loading and error states | Component state | Not persisted |
 
 ---
 
-## What Can Be Regenerated
-
-The `AIStyleProfile` is fully regenerable from a new photo at any time. It has no dependency on data that cannot be recreated.
-
-If a stored profile is detected as invalid (schema version mismatch, corrupt JSON), the storage service should:
-1. Delete the invalid stored value
-2. Return `null` (same as no profile)
-3. The Profile page will then show the empty state with a "Generate Profile" CTA
-
-This means the user loses their stored profile in this scenario but can immediately regenerate it. No permanent data loss occurs because the profile is derived from observable reality (a photo), not from information the user typed.
-
----
-
-## Profile Lifecycle
+## Style DNA Lifecycle
 
 ### Creation
-1. User uploads photo on Profile page
-2. Client sends photo to `POST /api/generate-profile`
-3. Server validates, calls AI, validates response
-4. Server returns validated `AIStyleProfile`
-5. Client receives response
-6. Client validates schema client-side (defensive check)
-7. Client writes to `localStorage[verdict_ai_style_profile]`
-8. Profile page displays the new profile
+1. The user chooses a photo on the Style profile page; it is prepared in the browser.
+2. The browser sends it to `POST /api/generate-profile`.
+3. The server validates and re-encodes the image, reserves spend (live mode), calls the model, validates the response and sets `generated_at_utc`.
+4. The browser validates the returned profile again and writes it to `verdict_ai_style_profile`.
 
 ### Reading
-- On Profile page load: `aiStyleProfileService.getProfile()` reads from localStorage
-- On Analysis page load: same read
-- If localStorage is unavailable: return `null` (same as no profile; graceful degradation)
-- If stored value is corrupt JSON: return `null` after attempting to clear the corrupt value
+- On the Style profile, analysis and dashboard pages: `aiStyleProfileService.getProfile()`.
+- Blocked storage reads as no profile. A corrupt, wrong-version or invalid value is deleted and reads as no profile.
 
-### Updating (Regeneration)
-1. User confirms regeneration
-2. New photo is uploaded and generation succeeds
-3. New profile overwrites the existing stored value atomically
-4. If generation fails, the old stored value is preserved (no partial update)
-
-Atomicity note: `localStorage.setItem()` is synchronous and effectively atomic for the purposes of this application. The write either completes or it does not. There is no partial-write risk.
+### Regeneration
+A new successful generation overwrites the stored value (`localStorage.setItem` is synchronous: the write completes or it does not). A failed generation leaves the old value in place.
 
 ### Deletion
-1. User confirms deletion via dialog
-2. `aiStyleProfileService.clearProfile()` calls `localStorage.removeItem(verdict_ai_style_profile)`
-3. Profile page reflects empty state
+"Delete" on the Style profile page, then confirmation, calls `clearProfile()` (`localStorage.removeItem`).
 
 ---
 
-## Profile Versioning
+## Versioning
 
-The `schema_version` field (e.g., `"1.0"`) is written into every stored profile and verified on read.
-
-### Version Check Logic
-```
-on read:
-  parse stored JSON
-  if schema_version !== currentSchemaVersion:
-    log "stored profile is version X, current schema is Y"
-    delete stored profile
-    return null
-  return parsed profile
-```
-
-### When to Increment the Version
-- When a required field is added (a stored profile would be missing it)
-- When an existing field's type changes
-- When allowed enum values change in a way that makes old values invalid
-
-Do NOT increment for:
-- Adding optional fields with `null` defaults (old stored profiles still pass validation because new fields have defaults)
-- Changing human-readable strings that do not affect logic
-
-### Version History
+### Style DNA (`schema_version`)
 
 | Version | Changes |
 |---|---|
 | 1.0 | Initial Phase 3 schema |
 
-Future versions are added here with date and reason.
+Increment when a required field is added, a field's type changes, or allowed values change so that old values become invalid. Do not increment for optional fields with defaults or for wording changes. A stored profile of another version is deleted on read.
+
+### Saved summaries (`version`)
+
+| Version | Changes |
+|---|---|
+| 1 | Initial schema (PR #26) |
+
+A stored document of another version is unreadable, never overwritten and never migrated automatically; the user clears it explicitly. A future version that needs to read version 1 must add an explicit migration, with tests, rather than reinterpret old data. Adding any field (for example mock-result provenance) is a schema change that needs its own review; see `memory/ENGINEERING_BACKLOG.md`, item A.
 
 ---
 
-## Migration Strategy
+## Limits of Browser Storage
 
-### Phase 3 → Phase 4 (Cloud Persistence)
-
-When Phase 4 introduces user authentication and cloud storage:
-
-1. The `aiStyleProfileService` is extended to support both a localStorage adapter and a cloud adapter
-2. On first authenticated login, the client migrates any existing localStorage profile to cloud storage
-3. The cloud schema matches the localStorage schema exactly — no conversion required
-4. After successful cloud migration, the localStorage copy is deleted
-5. Subsequent reads/writes go through the cloud adapter
-
-The service interface is designed to abstract the storage medium:
-```
-aiStyleProfileService.getProfile() → AIStyleProfile | null
-aiStyleProfileService.saveProfile(profile) → void
-aiStyleProfileService.clearProfile() → void
-```
-
-The UI layer and the API layer should not need to change when the storage adapter changes.
-
-### Schema Version Upgrade Migration
-
-If a schema version upgrade is required between phases:
-
-1. Bump `CURRENT_SCHEMA_VERSION` in the storage service
-2. On read, if stored version < current version:
-   - If the delta is addable (new optional fields only): attempt in-place upgrade by adding default values
-   - If the delta is breaking (required fields changed): delete and return `null`
-3. Profile page shows "Your profile needs to be regenerated" note in the empty state if a schema upgrade triggered deletion
+- `localStorage` is readable by any script running on the site's origin; the application adds no encryption. A cross-site scripting flaw would expose it.
+- Data stays on one browser profile on one device. There is no sync and no server copy of these keys, so deleting them in the browser is the whole deletion, and nothing can be recovered if the user clears site data.
+- Deleting removes the key; the browser's own on-disk handling of deleted data is outside the application's control.
 
 ---
 
-## Service Module Design
+## Future Compatibility (not designed, not approved)
 
-A new service module `lib/services/aiStyleProfileService.ts` (name tentative; mirrors `styleProfileService.ts`) should expose:
-
-```
-STORAGE_KEY: 'verdict_ai_style_profile'
-CURRENT_SCHEMA_VERSION: '1.0'
-
-getProfile(): AIStyleProfile | null
-  - reads localStorage
-  - parses JSON
-  - validates schema_version
-  - validates structure (Zod)
-  - returns null on any failure (with appropriate cleanup)
-
-saveProfile(profile: AIStyleProfile): void
-  - validates schema_version === CURRENT_SCHEMA_VERSION
-  - writes JSON to localStorage
-
-clearProfile(): void
-  - removes item from localStorage
-
-isProfileComplete(profile: AIStyleProfile | null): boolean
-  - returns true if profile exists and status === 'complete'
-```
-
-This mirrors the interface of `styleProfileService.ts` to maintain consistency.
-
----
-
-## Future Compatibility Notes
-
-### Phase 4 — Wardrobe Items
-Wardrobe items will be stored under a separate key (e.g., `verdict_wardrobe`). They are not co-located with the AI Style Profile. The profile schema has a reserved `wardrobe_context` section that carries profile-level wardrobe notes but does not store individual wardrobe items.
-
-### Phase 4 — Profile History
-Future phases may want to keep a history of previous profiles (e.g., to show how the user's style evolved). In Phase 3, there is no history. The implementation should not build history infrastructure, but the service interface should be designed so that a history adapter can be substituted without changing the primary interface.
-
-### Phase 5 — Virtual Try-On
-The stored `AIStyleProfile` is the exact input the Try-On service will need. No schema changes are anticipated, but the `proportions` section may be extended with additional fields if the Try-On service requires them. The Phase 3 schema reserves space for this by using nullable optional fields.
+Earlier Phase 3 plans described cloud persistence, accounts, a wardrobe key and profile history. None is designed or approved. Any of them would move user data off the device and needs its own privacy review before any storage contract here changes.

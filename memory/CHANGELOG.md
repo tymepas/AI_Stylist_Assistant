@@ -2,6 +2,19 @@
 
 All notable changes to Verdict AI are documented here.
 
+Entries are in the order the work was done. Version numbers (v0.1.0 to v0.4.0) were used only for the early July 2026 work; later work is identified by pull request and merge date, and no new version numbers are assigned here. Every merge to `main` creates a Production deployment on Vercel.
+
+**Merge record for entries headed "Unreleased".** These headings were written before the work merged. All of it is now on `main`:
+
+| Entry | Pull request | Merged to `main` (UTC) |
+|---|---|---|
+| Phase 4 Shopping Advisor | Committed directly to `main`, no pull request | 2026-07-14 |
+| Stage 1 Camera Capture and Image Preparation | #4 | 2026-11-16 |
+| Evaluation harness, image intake, garment modes and redesign | #7 (harness), #15 | 2026-11-16, 2026-11-17 |
+| Evaluation Framework 2.0 | #16 | 2026-11-17 |
+| Phase 4 Milestone 0 | #20 | 2026-11-17 |
+| Phase 4 Milestones 1 to 4 | #21 | 2026-11-30 |
+
 ---
 
 ## v0.1.0 – Phase 1 (Mock Prototype)
@@ -339,3 +352,108 @@ Preparation only. No model was called, nothing was spent, and no prompt, output 
 - Consistency flags fired on sound explanations ("navy blue", "black-tie", suggested shoes, "red carpet", "off-white", a cocktail dress for a wedding, a vacation feel at the beach) and missed "works" as a mention of Office Work; narrowed and matched by whole words; mock results no longer carry flags
 - The prompt budget helper under-measured the worst case by up to 91 bytes; it now fills every field to its real limit (worst case 7,989 of 8,000 bytes, still within the bound)
 - A contribution supported only by a photo-limit citation is refused; `limit_recall` is unavailable for recordings before analysis-output/4; `consistency_flag_rate` leaves out runs with no observations and no evidence instead of counting them as clean
+
+---
+
+## Phase 4 Milestones 1 to 4: merged as PR #21 (2026-11-30)
+
+The four "Unreleased - Phase 4 Milestone" entries above shipped together in PR #21, with these later additions:
+
+### Added
+
+- Benchmark recordings carry the prompt version of each entry by garment mode, and results list every prompt version used
+- `evaluation/LIVE_VALIDATION_PLAN.md`: a three-case contract smoke test, run on 2026-11-30 with four separately approved live calls on synthetic images. Cases A (single) and B (views) passed; Case C (outfit) failed on its item notes and passed after the correction below. One call per case shows that the contract can be met, not how reliably
+
+### Fixed
+
+- The outfit instruction again states the allowed `garment_type` categories (dropped by the Milestone 1 prompt compression); new outfit prompt version `0e83c8874060`. Worst-case prompt text is now 7,999 of 8,000 bytes in outfit mode
+
+### Recorded for later, not changed
+
+- The benchmark's `valid_output_rate` covers the status and the six ratings only, so it reported the failed Case C run as valid
+- A `colour_not_observed` consistency flag fired on a stated preferred colour (Case B)
+- `computeVerdict` rounds 43 of 3,125 weighted-rating combinations 0.1 low, 2 of them one band low
+
+---
+
+## Playwright end-to-end tests: PR #22 (2026-11-30)
+
+### Added
+
+- Playwright suite (`e2e/`, Chromium) run in CI against a mock-mode dev server on its own port
+- A fail-closed API mock layer (`e2e/support/network.ts`): every `/api/*` request must be answered by a mock the test registered, otherwise the test fails; requests to any other host are aborted, except decorative-image hosts, which get a local placeholder
+- `npm run test:e2e`, `test:e2e:ui` and `test:e2e:report`
+
+---
+
+## Prompt files checked out with LF: PR #23 (2026-12-01)
+
+### Fixed
+
+- `.gitattributes` checks out `memory/SYSTEM_PROMPT.md` and `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` with LF on every platform. A CRLF checkout added one byte per line and failed the prompt-budget tests on Windows. No other file's line endings changed
+
+---
+
+## Browser response validation: PR #24 (2026-12-01)
+
+### Added
+
+- `lib/services/analysisResponseValidation.ts`: the browser validates the whole analysis response before showing it. The core (ratings, score, band, next step, considerations, basis) is all or nothing; optional blocks degrade one by one; `unable_to_analyze` is validated separately; older output formats still validate
+- `components/fashion/ReportSectionBoundary.tsx`: a fault in one optional report section is contained to that section
+
+### Changed
+
+- A malformed response shows "We received an unexpected response"; photos, garment mode, occasion and preferences stay, "Try Again" returns to the review step, and nothing is retried automatically
+- The e2e known-issue test for a malformed `complete` body became positive regression tests
+
+### Unchanged
+
+- The verdict is never recalculated in the browser; `computeVerdict`, weights, bands, prompts, schemas and the spend guard are unchanged. The server's own validation (from Phase 4 and earlier) is unchanged
+
+---
+
+## UI redesign and searchable occasion picker: PR #25 (2026-12-02)
+
+Four commits: the redesign (`bb9e4ac`), a phone overflow fix (`c407377`), the golden-theme refinement (`d75eb05`) and a merge of `main`. The released design is the refined one; the pull request description's first design section (a sage accent) describes the first commit and was superseded.
+
+### Added
+
+- `components/fashion/OccasionPicker.tsx`: searchable, grouped occasion picker (Radix Popover and cmdk) with keyboard support, common choices and screen-reader announcements. Its value is always one of the 32 canonical occasion labels; search words help find a label, and 13 events without an occasion profile are named as not yet supported rather than mapped to a nearby occasion
+- Local homepage hero images (`public/images/verdict-hero.webp`, `verdict-hero-detail.webp`) with a provenance record (`specs/design/IMAGE_PROVENANCE.md`)
+- `e2e/layout.spec.ts`: no sideways scrolling from 320 to 2560 px, report and advisor layout, navigation order
+
+### Changed
+
+- Champagne-gold editorial theme on warm obsidian and ivory; distinct verdict tones; Bodoni Moda display type with Inter for text (both self-hosted)
+- One shared page container (`.page-shell`) instead of per-page widths
+- Homepage, dashboard, profile, settings and history layouts; sidebar order Dashboard, Style profile, New analysis, History, Settings
+- Decision report: verdict header beside the occasion context, ratings as a grid of cards, observations beside their limitations, Shopping Advisor laid out by the number of suggestions
+
+### Fixed
+
+- Dashboard cards overflowed the screen on phones in CI (Linux font metrics); both dashboard grids now use one column on small screens
+
+### Unchanged
+
+- Verdict engine, weights, bands, prompts, schemas, API routes, spend guard, Shopping Advisor logic and the occasion catalogue
+
+---
+
+## Saved analysis summaries: PR #26 (2026-12-02)
+
+### Added
+
+- `lib/services/savedSummaryService.ts`: opt-in, local-only saved summaries in `localStorage` (`verdict_saved_summaries`, version 1, at most 30, newest first). Each summary holds a random local id, when it was saved, the canonical occasion, the garment mode, the calculated verdict and score, and the six rating labels. No photo, explanation, observation, evidence, Style DNA, preference or Shopping Advisor text
+- Automatic saving, off by default, turned on only by the user in History (`verdict_saved_summaries_auto`); "Save summary" on a report saves that one decision
+- History: list, delete one, delete all, each deletion after a confirmation dialog (`components/fashion/ConfirmDialog.tsx`, Radix AlertDialog); separate messages for damaged data, data from another version, blocked storage and a full quota. Unreadable data is never saved over; it is cleared only on request
+- The dashboard shows saved summaries in place of the examples when there are any
+
+### Fixed (review commits in the same pull request)
+
+- Saved-summary cards wrap their rating rows at 320, 1024 and 1280 px
+- Deletion dialogs stay centred and on screen
+- The summary copy says that it records when it was saved
+
+### Unchanged
+
+- Existing storage keys (`verdict_style_profile`, `verdict_ai_style_profile`, `verdict_profile_prompt_dismissed`) and the code that reads them; nothing is sent to a server

@@ -1,6 +1,6 @@
 # AI OUTPUT SCHEMA
 
-Version: `analysis-output/3` (`ANALYSIS_OUTPUT_SCHEMA_VERSION` in `lib/services/openai/openAIAnalysisSchema.ts`).
+Version: `analysis-output/4` (`ANALYSIS_OUTPUT_SCHEMA_VERSION` in `lib/services/openai/openAIAnalysisSchema.ts`). The sections marked /3 below are unchanged in /4; the /4 additions are at the end. See "Version history".
 
 This document describes the output contract that the code enforces. The
 machine-enforced schemas are the source of truth:
@@ -174,7 +174,7 @@ discount, brand, material quality, durability or comfort.
 ]
 ```
 
-Exactly one entry per garment image. Ignored in every other mode.
+Exactly one entry per garment image. Ignored in every other mode. `garment_type` must be one of `top`, `bottom`, `outerwear`, `dress`, `footwear`, `accessory`, `suiting`, `traditional_wear` (the Shopping Advisor categories); a garment name such as "Blazer" makes the block unavailable. The outfit instruction in the prompt states this (restored in PR #21, outfit prompt version `0e83c8874060`).
 
 ## After validation (what the API returns)
 
@@ -190,6 +190,11 @@ informational blocks in the application's own shape:
 
 Nothing in an informational block can change a rating, a weight, a threshold,
 the score or the band.
+
+**In the browser** (PR #24), `lib/services/analysisResponseValidation.ts`
+checks the returned result again before the report is shown: the core is all or
+nothing, each informational block degrades on its own, and the verdict is never
+recalculated. See `memory/ARCHITECTURE.md`, "Browser response validation".
 
 ## Occasion context (analysis-output/4, Phase 4 Milestone 2)
 

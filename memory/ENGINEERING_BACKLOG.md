@@ -1,0 +1,171 @@
+# Engineering backlog
+
+Backlog version 1, 2026-12-03, baseline `main` at `57492ea`. Consolidates the follow-ups recorded during Phase 4, the smoke test and the redesign, each re-checked against the code on that date. **Nothing here is approved or started** unless its status says so. Each item needs its own decision and its own pull request. `memory/ROADMAP.md` gives the product-level view.
+
+| Version | Date | Change |
+|---|---|---|
+| 1 | 2026-12-03 | First consolidated backlog (documentation sync after PRs #24 to #26), with the product owner's directions of the same day |
+
+## Product-owner directions (2026-12-03)
+
+These set the direction of future work. They are decisions about what to build next, **not descriptions of current behaviour**: none of them is implemented, and each implementation needs its own scoped pull request and approval.
+
+| Item | Direction |
+|---|---|
+| A. Mock-result provenance | Address **both** report-level provenance and saved-summary provenance, as separately scoped pieces of work. Existing saved summaries stay "unknown" unless reliable provenance is already available; they are never classified after the fact |
+| D. Deterministic rounding | The 43 score and 2 band discrepancies justify a dedicated correction task. It must include exhaustive verification of every rating combination, boundary tests, and an assessment of compatibility with existing saved summaries and evaluation baselines. `computeVerdict()` is not changed until that task is approved |
+| E. Browser verdict integrity | Preferred direction: **fail closed** when ratings, score and band contradict each other. Show a clear verification failure instead of presenting an inconsistent result as trustworthy, keep inconsistent results out of History, and handle the legitimate no-score case explicitly. Detailed design needs separate approval |
+| H. Golden dataset | Non-billable preparation first: image sourcing, human review planning and replay evaluation come before any further paid model testing. **No paid calls are currently authorized** |
+| J. Deployment tracing | Keep as a high-priority **investigation**. It is not a confirmed defect until the packaged server output or deployment evidence shows the file missing |
+| G. Dependency remediation | Keep the zod exception's expiry (2027-02-14) in view and schedule a dedicated remediation investigation well before it |
+
+## Summary and recommended order
+
+Reliability, provenance and evaluation come before new product scope.
+
+| Order | Item | Priority | Paid model calls | Storage or API contract change | Changes deterministic behaviour |
+|---|---|---|---|---|---|
+| Done in this documentation pull request | L. Saved-summary local id in the technical privacy documentation | — | No | No | No |
+| 1 | J. Investigate whether the Style DNA prompt file is deployed | High (investigation; not a confirmed defect) | No | No | No |
+| 2 | A1. Report-level mock provenance (response header and banner) | High | No | Additive response header | No |
+| 3 | A2. Saved-summary provenance | High, after A1 | No | **Yes**: saved-summary schema | No |
+| 4 | B. Block-level validity metrics in the benchmark | High | No | No (developer tooling) | No |
+| 5 | C. Replay the existing smoke-test recordings | Medium | No | No | No |
+| 6 | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
+| 7 | D. Deterministic rounding correction | Medium; direction set, implementation needs approval | No | No | **Yes**: 43 scores and 2 bands |
+| 8 | E. Browser verdict integrity, fail closed | Medium, after D | No | No | Yes: an inconsistent response is refused, not shown |
+| 9 | F. `colour_not_observed` false positive | Low | No | No | No (flags never affect the verdict) |
+| 10 | H. Golden dataset: non-billable preparation, then a measured baseline | High value, blocked on images and review | Preparation: no. Baseline: **yes, not authorized** | No | No |
+| 11 | K. Small hygiene items | Low | No | No | No |
+| Later | I. Future product proposals | — | Depends | Likely | Depends |
+
+---
+
+## A. Mock-result provenance
+
+- **Problem.** `ANALYSIS_MODE` defaults to `mock`. In mock mode `getMockAnalysis()` returns one of three fixed scenarios, whatever photos were uploaded, and the report looks like a real analysis. The only signal is the text "Mock example: no image was analysed" inside the observations and evidence (`lib/services/mockVisualEvidence.ts`), not a statement at the top. The browser has no trustworthy way to tell a mock report from a real one, and inferring it from report text would be fragile and forgeable.
+- **Evidence.** `app/api/[[...path]]/route.js` (mock branch), `lib/services/analysisService.ts` (`getMockAnalysis`). Which mode each deployment runs is configured in Vercel and not visible from the repository; if any public deployment runs mock mode, visitors can receive example results that look real. That makes this the highest-priority product-honesty item.
+- **Impact.** Users may act on an example result; saved summaries from mock reports are indistinguishable from real ones.
+- **Options.**
+  - **A (recommended first step).** The server sets `X-Verdict-Analysis-Mode: mock | openai` on `POST /api/analyze` responses, from the same `ANALYSIS_MODE` value the route reads. When it says `mock`, the report shows a fixed banner above the verdict: "Example result: mock mode. No photo was analysed." The body and its schema do not change; the header carries no personal data; the e2e mock layer can set it.
+  - **B (only if summaries must keep the distinction).** A validated `provenance: { mode: 'mock' | 'model' }` field in the response body, an optional block for the browser validator. It would let a saved summary record "example". This changes the API contract and the response schema, and the saved-summary schema (a version bump or a new optional field with migration rules).
+  - **Not recommended.** Inferring mock mode from report text.
+- **Existing saved summaries.** They carry no provenance. They cannot be classified after the fact and must not be: existing summaries stay "unknown" and are shown as such, never guessed.
+- **Direction (2026-12-03).** Both report-level provenance (A1, option A) and saved-summary provenance (A2) are to be built, as separately scoped pull requests. A2 needs a source the browser can trust (option B, or an equivalent server-set signal), a saved-summary schema change with explicit migration rules (`specs/phase3/08_STORAGE_SPECIFICATION.md`, "Versioning"), and an "unknown" state for every summary saved before it.
+- **Dependencies.** None for A1. A2 follows A1 and the schema decision.
+- **Boundary.** Route response header, the analysis page and report banner, e2e mock layer, tests. No change to the verdict, schemas or prompts for A.
+- **Acceptance criteria (A).** Every mock-mode analysis response carries the header and the report shows the banner above the verdict; live-mode responses carry `openai` and show no banner; a missing header changes nothing (older deployments); e2e tests cover both modes; no response body or schema fingerprint changes.
+
+## B. Benchmark block-level validity metrics
+
+- **Problem.** The benchmark's `valid_output_rate` (`benchmark/harness.ts`) counts a run as valid when the status and the six ratings validate. The optional blocks (observations, evidence, outfit notes, Shopping Advisor) are validated in the API route, which a benchmark run does not use.
+- **Evidence.** Smoke test Case C, 2026-11-30: the runner's summary reported the run as valid, but the whole `outfit_components` block was refused because `garment_type` held garment names instead of categories. The failure was found only by validating the recorded blocks separately (`evaluation/LIVE_VALIDATION_PLAN.md`, "The Case C failure and its correction"). Re-checked in `benchmark/harness.ts` on 2026-12-03: `valid_output_rate` is computed from the same records as before.
+- **Impact.** A summary that says "valid" does not mean every block is usable; a block regression could pass a benchmark unnoticed.
+- **Proposal.** Run each recorded output through the same block validators the route uses (`buildVisualEvidence`, `buildOutfitComponents`, `buildShoppingAdvisor`) and report per block and per garment mode: available, partial, unavailable, not applicable, with the refusal codes. Keep `valid_output_rate` unchanged and add the new rates beside it.
+- **Acceptance criteria.** A replay of the first Case C recording reports its outfit block as unavailable with the refusal code; a replay of the corrected Case C reports it available; per-block rates appear in the benchmark summary and the evaluation report; existing figures and baselines are unchanged; no model call.
+- **Dependencies.** None. **Paid calls:** none.
+
+## C. Replay of the existing smoke-test recordings
+
+- **Problem.** The four smoke-test recordings (2026-11-30) have not been replayed through `npm run eval:replay`.
+- **Evidence.** Recordings are git-ignored local files written by the benchmark; outputs for synthetic images only.
+- **Proposal.** Replay each recording against its own manifest (`npm run eval:replay -- --manifest <manifest> --recording <file>`), confirm that replay reproduces the recorded verdicts and block outcomes, and record the result in `evaluation/LIVE_VALIDATION_PLAN.md`.
+- **Acceptance criteria.** Each replay completes with no network access; the recorded band and score are reproduced; the first Case C is reported as a block failure (after item B); a recording whose manifest fingerprint does not match is refused, not scored.
+- **Dependencies.** Best after B. **Paid calls:** none. Not run as part of this documentation work.
+
+## D. Deterministic rounding in `computeVerdict`
+
+- **Problem.** The weighted score is summed in floating point and rounded with `Math.round(score × 10) / 10`. Some exact half-way scores arrive as, for example, 4.4499… and round down, although the tests describe round-half-up.
+- **Evidence.** Re-measured on 2026-12-03 with an exact copy of the current formula against integer arithmetic: of the 3,125 combinations of the five weighted dimensions (each rated or Unable to Evaluate), 568 are exact ties; **43 round 0.1 low, none high; 2 fall one band low**:
+  - occasion Excellent, formality Excellent, style preference Good, colour Good, seasonality Fair: 4.4 Recommended instead of 4.5 Highly Recommended;
+  - occasion Poor, formality Fair, style preference Poor, colour Poor, seasonality Good: 2.4 Not Recommended instead of 2.5 Consider Alternatives.
+
+  First recorded in `evaluation/LIVE_VALIDATION_PLAN.md`. The same code is in Production.
+- **Impact.** In 2 of 3,125 combinations the user sees a lower band than the documented formula gives; in 41 more the score is 0.1 low.
+- **Proposed correction (not implemented).** Integer arithmetic: weights as hundredths (30, 25, 20, 15, 10), integer sums, round half up in tenths, bands on integer tenths (45, 35, 25). Weights, thresholds, the rescaling for Unable to Evaluate, the exclusion of `style` and the no-score case stay as they are.
+- **Direction (2026-12-03).** The discrepancies justify a dedicated correction task. It changes what users see for those 43 combinations and the verdict formula has been frozen since v1, so the implementation itself still needs approval and a `memory/ROADMAP.md` change-log entry. `computeVerdict()` is unchanged until then.
+- **Compatibility to assess in that task.** Saved summaries store the score and band calculated at the time; summaries saved before the correction keep their old values (no rewrite), and the task must decide how History presents them. Evaluation baselines and recorded verdict tables that contain any of the 43 combinations must be regenerated deliberately and reviewed, not silently updated.
+- **Acceptance criteria.** An exhaustive test against an exact reference over all combinations; boundary tests at every band floor; the two band cases pinned by name; the change list pinned at exactly 43; `VERDICT_TABLE_DIGEST` in `tests/evaluation/verdictIntegrity.test.ts` updated deliberately; existing boundary tests unchanged; the saved-summary and baseline assessment recorded.
+- **Dependencies.** None. Item E depends on it.
+
+## E. Browser verdict integrity
+
+- **Problem.** The browser validator checks that the band is one of the four and the score is a finite number from 0 to 5. It does not check that the band, the score and the six ratings agree. The application's own server cannot produce a contradictory report (band and score always come from `computeVerdict`), but a tampered response, a proxy, a stale cache or a future server bug could, and the browser would show, for example, "Not Recommended, 2.3" above six Excellent ratings.
+- **Why it was not done with PR #24.**
+  - Rounding (item D): a browser that recomputes the score must use exactly the server's function, or a later rounding fix would make it reject correct responses, or accept wrong ones, during the deployment window.
+  - **No-score case:** when nothing weighted can be rated the server sends Consider Alternatives with score 0; a naive band-from-score check would flag it.
+  - Version skew: browser and server bundles from different deployments could disagree after a weights or threshold change.
+- **Options.** (1) Check that the band matches the score using the shared band floors; cheap and independent of D (the server takes the band from the rounded score), with an explicit no-score exception. (2) Recompute band and score from the six ratings with the shared `computeVerdict`; strongest, needs D settled and a version-skew policy. On a mismatch, either refuse through the existing "unexpected response" state, or show the ratings with a "verdict could not be verified" notice instead of a band: a product decision.
+- **Direction (2026-12-03).** Fail closed: a response whose ratings, score and band contradict each other is refused with a clear verification-failure message, never shown as a trustworthy verdict, and never saved to History (no summary is offered or saved automatically). The legitimate no-score case (nothing weighted rated: Consider Alternatives, score 0, no score shown) must pass. Which check is used (band floors, or recomputation with the shared function) is part of the detailed design, which needs separate approval.
+- **Acceptance criteria.** A table test over all weighted combinations plus the unrated cases, in which every server-built result passes; hand-made contradictory bodies refused, one per band plus a contradictory no-score body; the legitimate no-score result accepted; an e2e test that a contradictory response shows the verification failure, never a verdict, and leaves History unchanged.
+- **Dependencies.** Recomputation needs D. **Not implemented**; the browser must not recompute verdicts until this is approved.
+
+## F. `colour_not_observed` false positive
+
+- **Problem.** `checkConsistency()` (`lib/services/consistencyService.ts`) flags any broad colour family named in a rating reason that no garment observation reported. It has no exemption for colours the user stated as preferences (or Style DNA colour notes).
+- **Evidence.** Smoke test Case B, 2026-11-30: the style preference reason said the garment's dominant white differs from the preferred black and grey; the check flagged "black" although the model was naming the user's stated colour (`evaluation/LIVE_VALIDATION_PLAN.md`, "Findings recorded for later").
+- **Impact.** No effect on ratings or the verdict (flags never feed `computeVerdict`); the report shows an unwarranted "Check this explanation" next to that rating. Likely to recur when a preference reason contrasts the garment with a preferred colour.
+- **Possible direction (not designed).** Pass stated favourite colours (and Style DNA colour words) into the check and skip them for `style_preference_match`, or skip sentences about stated preferences; add a test with the Case B reason text.
+- **Boundary.** The consistency check and its tests only. Personalization logic and prompts unchanged.
+- **Acceptance criteria.** The Case B reason raises no flag; the existing true-positive cases still flag; no change to ratings, prompts or schemas.
+
+## G. Dependency security: Zod advisory exception
+
+- **Status.** `security/audit-exceptions.json` holds one exception: `zod` GHSA-mrhx-c7xc-m3w5 (high), decision `accepted_with_mitigation`, reviewed 2026-11-16, **expires 2027-02-14**. The advisory (memory exhaustion while validating oversized constrained collections) affects zod below 4.6.6 and is fixed only in Zod 4. This is an **accepted temporary exception, not a resolved vulnerability**. After the expiry the audit check fails again.
+- **Mitigation in place.** Untrusted inputs are size-capped before parsing (Style DNA above 8,192 bytes is refused; model output is bounded by the output cap).
+- **Work.** A dedicated migration to Zod 4 (4.6.6 or later), checked against advisories before pinning. Known incompatibilities to handle: `z.record(z.enum(...))` in `benchmark/harness.ts` becomes exhaustive (use `z.partialRecord`); `tests/helpers/zodFingerprint.ts` reads `_def.typeName` and must be rewritten to reproduce the recorded schema fingerprints; string `.min/.max` count code points from 4.5; Zod 4 rejects `Infinity` and unsafe integers.
+- **Acceptance criteria.** The exception removed from `security/audit-exceptions.json`; every schema-version fingerprint unchanged (or a deliberate, reviewed version bump); the full test suite, e2e suite and build pass; no response or storage contract changes.
+- **Timing.** Start the remediation investigation by mid-January 2027, so review is not rushed against the 14 February expiry. Check the advisory database and release notes before pinning any version.
+- Closed for the record: `picomatch` GHSA-fc5q-39xc-vjpf was withdrawn on 2026-11-18; no action was needed.
+
+## H. Evaluation Framework 2.0 and the golden dataset
+
+Counts verified from the committed files on 2026-12-03.
+
+| What | Status |
+|---|---|
+| Mock fixtures (`evaluation/fixtures/mock/`) | 9 cases, hand-written outputs; run in `npm test` and CI |
+| `scenarios-v1` | 54 synthetic cases (49 single, 3 views, 2 outfit); hand-written outputs, two runs per case |
+| `scenarios-v2` | 79 synthetic cases (55 single, 12 views, 12 outfit) |
+| `scenarios-v3` | 43 synthetic cases (21 single, 11 views, 11 outfit): observation and evidence checks |
+| `scenarios-v4` | 87 synthetic cases (61 single, 12 views, 14 outfit): occasion, multi-image and uncertainty checks |
+| Replay infrastructure | `npm run eval:replay`; recordings tie each output to model, prompt version, schema version and manifest fingerprint; no network access |
+| Golden dataset (`evaluation/datasets/golden-v1/`) | **A plan, not data**: 45 planned cases (21 single, 12 views, 12 outfit; 14 with Style DNA; all to be public-licence images), 45 empty review stubs, **0 reviewed** |
+| Human review process | `evaluation/HUMAN_REVIEW.md` (rubric, review file format, second reviews); image sourcing rules in `evaluation/GOLDEN_IMAGE_SOURCING.md` |
+| Live evidence | The three-case smoke test only: four live calls on synthetic images on 2026-11-30, about $0.044 at configured prices (`evaluation/LIVE_VALIDATION_PLAN.md`) |
+
+- **Remaining gaps.** No accuracy, agreement or stability figure exists for real photographs. The scenario datasets measure Verdict's own deterministic code and validation, not the model. Block-level validity is not yet reported (item B). Multi-image reasoning has been seen live once per mode.
+- **Direction (2026-12-03).** Non-billable work comes first: image sourcing, human review planning and replay evaluation (B and C) precede any further paid model testing. **No paid calls are currently authorized.**
+- **Next steps.** Source and review public-licence images for the 45 cases; a second review of at least ten; replay the existing recordings. Only then, and only with a separate approval, a live run under `evaluation/LIVE_VALIDATION_PLAN.md` (its reservation totals are computed there), replayed for the figures.
+- **Dependencies.** People and images first; B and C before any live run. A live run would make paid calls and is **not authorized**; if approved later, each run states model, effort, cases, cap and reservation.
+- **Acceptance criteria.** Reviewed cases validate with `npm run eval:references`; figures are reported per garment mode and per Style DNA condition only where at least ten cases stand behind them, and read "Unavailable" otherwise; templates are never reported as reviewed cases.
+
+## I. Future product proposals (not designed, not approved)
+
+Kept separate from shipped features. Each needs a specification, a privacy review where it touches personal data, and evaluation evidence before it changes what users see.
+
+- **AI fashion intelligence improvements:** measured changes to observations and reasoning, only after a reviewed baseline (H) shows where the model falls short. Any prompt change must first make room in the one-byte outfit prompt budget.
+- **Style DNA 2.0:** a richer, user-editable profile. Open questions: what it may contain, how it is stored (today: one local key, regenerable), how users see and correct it.
+- **Shopping Advisor 2.0:** better-targeted suggestions. Live product data, prices or affiliate links would be a new data flow and a new trust question; today the advisor makes no such claims.
+
+## J. Investigate whether the Style DNA prompt file is deployed
+
+- **Status.** High-priority **investigation**. It is **not a confirmed defect** until the packaged server output or deployment evidence shows the file missing.
+- **Concern.** `lib/services/openai/openAIProfileService.ts` reads `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` from disk at request time, but `next.config.js` lists only `memory/SYSTEM_PROMPT.md` in `outputFileTracingIncludes`. If the build's file tracing does not pick up the profile prompt on its own, live-mode Style DNA generation would fail with a configuration error (500) in a deployment, while analysis works.
+- **Evidence.** Code reading only, 2026-12-03. **Not verified either way**: no build output or deployment was inspected, and live Style DNA generation has not been exercised in Production by any recorded check.
+- **Check (non-billable).** Build locally and confirm the file is listed in the API route's trace file (`.next/server/app/api/[[...path]]/route.js.nft.json`) or present in the standalone output. If it is missing, add it to `outputFileTracingIncludes` in a small pull request with a test that both prompt files are traced.
+- **Acceptance criteria.** Both prompt files are shown to be in the deployed output; no prompt content changes.
+
+## K. Small hygiene items
+
+- `lib/services/analysisService.ts` starts with a "Phase 1 MOCK ONLY" comment, although the file now also holds the production verdict calculation and image validation.
+- The comment in `lib/security/securityHeaders.js` still gives Google Fonts and Unsplash as reasons the CSP cannot restrict sources; fonts are self-hosted and the homepage images are local. `next.config.js` still allows `images.unsplash.com`, now unused.
+- `npm run dev` uses POSIX `NODE_OPTIONS=` syntax and does not start in the default Windows script shell; `dev:no-reload` works.
+- `package.json` declares `packageManager: yarn@1.22.22`, a template leftover; the repository is installed with npm.
+- A refused Style DNA write is reported only in the browser console; the user sees no message.
+
+Each is a source or configuration change and therefore out of scope for a documentation-only pull request.
+
+## L. Saved-summary local id in the technical privacy documentation
+
+- **Status.** Addressed by the documentation pull request that adds this backlog (pending merge). The identifier's implementation, purposes, limits and lifetime are documented in `specs/phase3/08_STORAGE_SPECIFICATION.md`, "The local summary identifier", and referenced from `specs/phase3/11_PRIVACY_AND_SECURITY.md`. User-facing copy deliberately leaves it out (product decision, 2026-12-03). No code or schema change.
