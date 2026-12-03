@@ -5,6 +5,7 @@ Backlog version 1, 2026-12-03, baseline `main` at `57492ea`. Consolidates the fo
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-12-03 | First consolidated backlog (documentation sync after PRs #24 to #26), with the product owner's directions of the same day |
+| 2 | 2026-12-03 | Item J completed (investigation, then preventive hardening in PR #28, `main` at `4b6c5ae`); prompt-loader caching of a failed read recorded as item M |
 
 ## Product-owner directions (2026-12-03)
 
@@ -16,7 +17,7 @@ These set the direction of future work. They are decisions about what to build n
 | D. Deterministic rounding | The 43 score and 2 band discrepancies justify a dedicated correction task. It must include exhaustive verification of every rating combination, boundary tests, and an assessment of compatibility with existing saved summaries and evaluation baselines. `computeVerdict()` is not changed until that task is approved |
 | E. Browser verdict integrity | Preferred direction: **fail closed** when ratings, score and band contradict each other. Show a clear verification failure instead of presenting an inconsistent result as trustworthy, keep inconsistent results out of History, and handle the legitimate no-score case explicitly. Detailed design needs separate approval |
 | H. Golden dataset | Non-billable preparation first: image sourcing, human review planning and replay evaluation come before any further paid model testing. **No paid calls are currently authorized** |
-| J. Deployment tracing | Keep as a high-priority **investigation**. It is not a confirmed defect until the packaged server output or deployment evidence shows the file missing |
+| J. Deployment tracing | Keep as a high-priority **investigation**. It is not a confirmed defect until the packaged server output or deployment evidence shows the file missing. **Completed 2026-12-03**: no defect found; preventive hardening released in PR #28 (see item J) |
 | G. Dependency remediation | Keep the zod exception's expiry (2027-02-14) in view and schedule a dedicated remediation investigation well before it |
 
 ## Summary and recommended order
@@ -25,18 +26,19 @@ Reliability, provenance and evaluation come before new product scope.
 
 | Order | Item | Priority | Paid model calls | Storage or API contract change | Changes deterministic behaviour |
 |---|---|---|---|---|---|
-| Done in this documentation pull request | L. Saved-summary local id in the technical privacy documentation | — | No | No | No |
-| 1 | J. Investigate whether the Style DNA prompt file is deployed | High (investigation; not a confirmed defect) | No | No | No |
-| 2 | A1. Report-level mock provenance (response header and banner) | High | No | Additive response header | No |
-| 3 | A2. Saved-summary provenance | High, after A1 | No | **Yes**: saved-summary schema | No |
-| 4 | B. Block-level validity metrics in the benchmark | High | No | No (developer tooling) | No |
-| 5 | C. Replay the existing smoke-test recordings | Medium | No | No | No |
-| 6 | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
-| 7 | D. Deterministic rounding correction | Medium; direction set, implementation needs approval | No | No | **Yes**: 43 scores and 2 bands |
-| 8 | E. Browser verdict integrity, fail closed | Medium, after D | No | No | Yes: an inconsistent response is refused, not shown |
-| 9 | F. `colour_not_observed` false positive | Low | No | No | No (flags never affect the verdict) |
-| 10 | H. Golden dataset: non-billable preparation, then a measured baseline | High value, blocked on images and review | Preparation: no. Baseline: **yes, not authorized** | No | No |
-| 11 | K. Small hygiene items | Low | No | No | No |
+| Done (PR #27) | L. Saved-summary local id in the technical privacy documentation | — | No | No | No |
+| Done (PR #28) | J. Investigate whether the Style DNA prompt file is deployed; preventive packaging hardening | — | No | No | No |
+| 1 | A1. Report-level mock provenance (response header and banner) | High | No | Additive response header | No |
+| 2 | A2. Saved-summary provenance | High, after A1 | No | **Yes**: saved-summary schema | No |
+| 3 | B. Block-level validity metrics in the benchmark | High | No | No (developer tooling) | No |
+| 4 | C. Replay the existing smoke-test recordings | Medium | No | No | No |
+| 5 | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
+| 6 | D. Deterministic rounding correction | Medium; direction set, implementation needs approval | No | No | **Yes**: 43 scores and 2 bands |
+| 7 | E. Browser verdict integrity, fail closed | Medium, after D | No | No | Yes: an inconsistent response is refused, not shown |
+| 8 | F. `colour_not_observed` false positive | Low | No | No | No (flags never affect the verdict) |
+| 9 | H. Golden dataset: non-billable preparation, then a measured baseline | High value, blocked on images and review | Preparation: no. Baseline: **yes, not authorized** | No | No |
+| 10 | K. Small hygiene items | Low | No | No | No |
+| Unscheduled | M. Prompt loaders keep a failed read until restart | Low (reliability) | No | No | No |
 | Later | I. Future product proposals | — | Depends | Likely | Depends |
 
 ---
@@ -150,11 +152,14 @@ Kept separate from shipped features. Each needs a specification, a privacy revie
 
 ## J. Investigate whether the Style DNA prompt file is deployed
 
-- **Status.** High-priority **investigation**. It is **not a confirmed defect** until the packaged server output or deployment evidence shows the file missing.
-- **Concern.** `lib/services/openai/openAIProfileService.ts` reads `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` from disk at request time, but `next.config.js` lists only `memory/SYSTEM_PROMPT.md` in `outputFileTracingIncludes`. If the build's file tracing does not pick up the profile prompt on its own, live-mode Style DNA generation would fail with a configuration error (500) in a deployment, while analysis works.
-- **Evidence.** Code reading only, 2026-12-03. **Not verified either way**: no build output or deployment was inspected, and live Style DNA generation has not been exercised in Production by any recorded check.
-- **Check (non-billable).** Build locally and confirm the file is listed in the API route's trace file (`.next/server/app/api/[[...path]]/route.js.nft.json`) or present in the standalone output. If it is missing, add it to `outputFileTracingIncludes` in a small pull request with a test that both prompt files are traced.
-- **Acceptance criteria.** Both prompt files are shown to be in the deployed output; no prompt content changes.
+- **Status.** **Completed 2026-12-03.** The investigation found no defect; preventive hardening was released in PR #28 (merge commit `4b6c5ae`). Not a fix for a confirmed Production failure.
+- **Original concern.** `lib/services/openai/openAIProfileService.ts` reads `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` from disk at request time, but `next.config.js` listed only `memory/SYSTEM_PROMPT.md` in `outputFileTracingIncludes`. Had file tracing missed the profile prompt, live-mode Style DNA generation would have failed with a configuration error (`prompt_unreadable`) while analysis worked.
+- **Investigation (mock-mode build at `bf6895d`, no model call).** The suspected packaging defect was **not reproduced**. Automatic tracing already included both runtime prompts: Next.js traces with `process.cwd()` set to the project root, so the loaders' `path.join(process.cwd(), 'memory', <file>)` resolves at build time. Both files were in the API route trace (`.next/server/app/api/[[...path]]/route.js.nft.json`) and in the standalone output (`.next/standalone/memory/`), byte-identical to their sources, and a read from the standalone server's working directory succeeded.
+- **Hardening (PR #28).** `next.config.js` now lists both prompt files under `outputFileTracingIncludes['/*']`, so packaging no longer depends on the tracer's analysis of the loaders. `scripts/verification/verify-prompt-packaging.cjs` checks the build output: both prompts resolve from the API route trace by path (not by filename), and both standalone copies are byte-identical to source. It runs in CI after the production build on Node 22 and Node 24.
+- **Verification.** A fresh Windows build and the Linux CI builds passed with both prompts traced and packaged; the check passed on both Node versions before and after the merge. Thirteen local cases on copies of the build output: one control passed and twelve deliberately broken cases failed as expected (missing or malformed trace, a prompt missing from the trace, a same-named file in another directory, a missing, altered or one-bit-different packaged copy, a missing standalone server, an empty source). Prompts, prompt versions and the prompt budget are unchanged; no paid calls.
+- **Limitation.** The contents of the deployed Vercel function were **not inspected directly**. The evidence covers the Next.js build output, from which Vercel assembles the function, and Production deploying successfully; it does not show the function's files.
+- **Trade-off.** The `'/*'` glob also lists the Style DNA prompt in the page traces (which already listed the analysis prompt); the standalone output keeps one copy of each file.
+- **Follow-up.** Item M (not scheduled).
 
 ## K. Small hygiene items
 
@@ -168,4 +173,12 @@ Each is a source or configuration change and therefore out of scope for a docume
 
 ## L. Saved-summary local id in the technical privacy documentation
 
-- **Status.** Addressed by the documentation pull request that adds this backlog (pending merge). The identifier's implementation, purposes, limits and lifetime are documented in `specs/phase3/08_STORAGE_SPECIFICATION.md`, "The local summary identifier", and referenced from `specs/phase3/11_PRIVACY_AND_SECURITY.md`. User-facing copy deliberately leaves it out (product decision, 2026-12-03). No code or schema change.
+- **Status.** Addressed by the documentation pull request that added this backlog (PR #27, merged). The identifier's implementation, purposes, limits and lifetime are documented in `specs/phase3/08_STORAGE_SPECIFICATION.md`, "The local summary identifier", and referenced from `specs/phase3/11_PRIVACY_AND_SECURITY.md`. User-facing copy deliberately leaves it out (product decision, 2026-12-03). No code or schema change.
+
+## M. Prompt loaders keep a failed read until restart
+
+- **Status.** Reliability follow-up, **not scheduled and not implemented**. Observed during the item J investigation, 2026-12-03.
+- **Observation.** `loadSystemPrompt()` in `lib/services/openai/openAIAnalysisService.ts` and `loadProfileSystemPrompt()` in `lib/services/openai/openAIProfileService.ts` cache the promise returned by `readFile`. If one read fails, the rejected promise stays cached, so every later live request handled by that server instance fails with `configuration_error` (`prompt_unreadable`) until the instance restarts, even if the file has become readable.
+- **Impact.** None observed. With both prompts packaged (item J) a failed read is unlikely; the concern is recovery from a transient failure.
+- **Possible direction (not designed).** Clear the cached promise when the read fails, so the next request reads again; a test that a failed read followed by a successful one recovers.
+- **Boundary.** The two loaders and their tests only. Prompt content, prompt versions and the error contract unchanged.

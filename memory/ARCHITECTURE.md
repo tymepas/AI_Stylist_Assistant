@@ -1,6 +1,6 @@
 # Architecture
 
-Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26). Where this document and the code disagree, the code is right and this document is out of date.
+Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`). Where this document and the code disagree, the code is right and this document is out of date.
 
 Browser (image preparation, request) → API route (origin check, size limits) → server image intake (decode, re-encode, strip metadata) → spend reservation (live mode only) → one multimodal model call → core JSON validation → verdict calculated by application code → independent validation of each advisory block → browser validation of the whole response → decision report → optional local saved summary.
 
@@ -43,7 +43,7 @@ The dashboard pages share `app/dashboard/layout.tsx` (sidebar, `components/fashi
 - **Hosting.** Vercel. GitHub deployment records show a Production deployment for every merge to `main` (for example `57492ea`, 2026-12-02 23:07 UTC). Other branches get Preview deployments.
 - **Configuration is held in Vercel, not in the repository.** No environment value is committed, and this document cannot show which mode or model a deployment uses. The maintainer's recorded intent (2026-11-16) is: Preview runs `ANALYSIS_MODE=mock` without a provider key; Production uses the live model with the spend guard backed by Upstash. Treat that as intent, not as a verified setting.
 - **Modes.** `ANALYSIS_MODE` is `mock` (the default when unset) or `openai`; any other value answers 500 before any model call. Mock mode returns one of three fixed example results whatever was uploaded (`getMockAnalysis()` in `lib/services/analysisService.ts`) and never reaches the spend guard or the provider.
-- **Continuous integration** (`.github/workflows/ci.yml`, on pull requests and pushes to `main`): type check, Jest and a production build on Node 22.x and 24.x, with a throwaway Redis container for the Redis integration suite; Playwright end-to-end tests on Node 22.x against a mock-mode dev server. The `Dependency audit` workflow is separate (see "Dependency audit").
+- **Continuous integration** (`.github/workflows/ci.yml`, on pull requests and pushes to `main`): type check, Jest, a production build and a runtime prompt packaging check (see "Runtime prompt packaging") on Node 22.x and 24.x, with a throwaway Redis container for the Redis integration suite; Playwright end-to-end tests on Node 22.x against a mock-mode dev server. The `Dependency audit` workflow is separate (see "Dependency audit").
 
 ## Model use
 
@@ -294,6 +294,14 @@ Mock mode never reaches the model client, so it writes one `api_request_complete
 
 - **Prompt version** (`lib/services/openai/promptVersion.ts`): the first 12 hex characters of a SHA-256 over the system prompt file and the user message, as produced by the same builder functions that produce the real request. User values and images are replaced by fixed placeholders first, so the version identifies the template and never depends on a user. Line endings are normalised, so a Windows checkout and the Linux deployment report the same version. Editing `memory/SYSTEM_PROMPT.md`, `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` or any fixed instruction line changes the version automatically. `tests/versioning/promptVersion.test.ts` records the current versions, so a prompt change is visible in review.
 - **Schema version**: `ANALYSIS_OUTPUT_SCHEMA_VERSION` (`analysis-output/4`, covering the analysis, shopping recommendation, outfit component, observation and evidence schemas; `/2` added the optional `outfit_components` block, `/3` the optional `observations` and `evidence` blocks, `/4` occasion profiles, view differences, item contributions, limit codes and consistency flags) and `PROFILE_OUTPUT_SCHEMA_VERSION` (`profile-output/1.0`). `tests/versioning/schemaVersions.test.ts` pairs each version with a fingerprint of the schema's structure and fails if a schema changes without a version bump.
+
+## Runtime prompt packaging
+
+The analysis service reads `memory/SYSTEM_PROMPT.md` and the profile service reads `memory/STYLE_PROFILE_SYSTEM_PROMPT.md` from disk at request time, as `path.join(process.cwd(), 'memory', <file>)`, only in live mode and after the key and model checks. A missing file fails that request with `configuration_error` (`prompt_unreadable`).
+
+- **Tracing.** `next.config.js` lists both files under `outputFileTracingIncludes['/*']` (PR #28). Automatic tracing already included both; the explicit entries keep packaging independent of the tracer's analysis of the loaders. The glob applies to every route, so the page traces list both files as well; the standalone output holds one copy of each.
+- **Verification.** `scripts/verification/verify-prompt-packaging.cjs` runs in CI after the production build, on Node 22.x and 24.x. It fails the job unless both prompts resolve from the API route trace (`.next/server/app/api/[[...path]]/route.js.nft.json`, compared by resolved path) and `.next/standalone/memory/` (the standalone server changes directory to its own root) holds byte-identical copies. Run it locally after `npm run build`; it checks whatever build is on disk.
+- **Limit.** This verifies the Next.js build output, from which Vercel assembles the function; the files inside the deployed function have not been inspected directly.
 
 ## Client disconnects
 
