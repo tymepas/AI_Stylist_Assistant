@@ -49,6 +49,8 @@ test('a request without a garment image is refused with the missing-image error'
 
   expect(response.status()).toBe(expected.status)
   expect(await response.json()).toEqual(expected.body)
+  // A refused request was not analysed by either branch, so it carries no provenance.
+  expect(response.headers()['x-verdict-analysis-mode']).toBeUndefined()
 })
 
 test('an occasion the application does not offer is refused with the invalid-occasion error', async ({ request }) => {
@@ -81,6 +83,8 @@ test('a valid upload is answered by the mock analysis service', async ({ request
 
   expect(response.status()).toBe(200)
   expect(response.headers()['x-request-id']).toBeTruthy()
+  // The route says which branch produced the body (engineering backlog item A1), whichever canned result it is.
+  expect(response.headers()['x-verdict-analysis-mode']).toBe('mock')
   const body = await response.json()
   expect(['complete', 'unable_to_analyze']).toContain(body.status)
 

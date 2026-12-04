@@ -162,9 +162,14 @@ export function analyzeButton(page: Page): Locator {
  * Fills in the form for a scenario, answers the analysis request with the
  * scenario's response, and presses Analyze. Returns the mock, which records
  * what the browser sent.
+ *
+ * `headers` are response headers sent with the scenario's body, kept separate
+ * from the fixture file (for example `X-Verdict-Analysis-Mode`). Without them
+ * the response carries none, like one from a deployment before they existed.
  */
-export async function runAnalysis(page: Page, api: NetworkGuard, scenario: Scenario, options: { hold?: boolean } = {}): Promise<EndpointMock> {
-  const mock = api.mock('POST', ANALYZE_ENDPOINT, { status: scenario.status, json: scenario.body }, options)
+export async function runAnalysis(page: Page, api: NetworkGuard, scenario: Scenario, options: { hold?: boolean; headers?: Record<string, string> } = {}): Promise<EndpointMock> {
+  const { headers, ...mockOptions } = options
+  const mock = api.mock('POST', ANALYZE_ENDPOINT, { status: scenario.status, json: scenario.body, headers }, mockOptions)
   await fillAnalysisForm(page, scenario.request)
   await analyzeButton(page).click()
   return mock

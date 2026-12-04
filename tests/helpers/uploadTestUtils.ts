@@ -24,8 +24,13 @@ export function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-export function fakeResponse(status: number, body: unknown) {
-  return { ok: status >= 200 && status < 300, status, json: async () => body }
+/**
+ * A fetch response with real `Headers`, as `fetch` returns: names are
+ * case-insensitive and a header sent twice reads back as one combined value.
+ * Headers are given separately from the body, which stays the fixture JSON.
+ */
+export function fakeResponse(status: number, body: unknown, headers: HeadersInit = {}) {
+  return { ok: status >= 200 && status < 300, status, headers: new Headers(headers), json: async () => body }
 }
 
 export interface ObjectUrlMocks {

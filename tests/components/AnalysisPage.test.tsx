@@ -7,7 +7,9 @@
  * `fetch` is a mock and image preparation is mocked; no model is ever called.
  */
 
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AnalysisPage from '@/app/dashboard/analysis/page'
 import { OCCASION_GROUPS } from '@/lib/constants/options'
@@ -58,13 +60,24 @@ jest.mock('@/components/fashion/OccasionPicker', () => {
   }
 })
 
+// The report itself has its own tests (DecisionReport.test.tsx). This double shows which result and which
+// provenance the page handed over, takes the page's ref like the real report (so focus can be checked),
+// exposes the report's two ways back to the form, and has local state of its own, like an opened disclosure.
 jest.mock('@/components/fashion/DecisionReport', () => {
   const React = jest.requireActual('react')
-  return {
-    __esModule: true,
-    default: (props: { result: { overall_recommendation: string } }) =>
-      React.createElement('div', { 'data-testid': 'decision-report' }, props.result.overall_recommendation),
-  }
+  type Props = { result: { overall_recommendation: string }; analysisMode?: string; onReset: () => void; onCompare: () => void }
+  const Report = React.forwardRef(function Report(props: Props, ref: unknown) {
+    const [opened, setOpened] = React.useState(false)
+    return React.createElement(
+      'div',
+      { ref, tabIndex: -1, 'data-testid': 'decision-report', 'data-analysis-mode': props.analysisMode ?? 'not passed' },
+      props.result.overall_recommendation,
+      React.createElement('button', { type: 'button', onClick: props.onReset }, 'Report: New Analysis'),
+      React.createElement('button', { type: 'button', onClick: props.onCompare }, 'Report: Compare'),
+      React.createElement('button', { type: 'button', onClick: () => setOpened(!opened) }, opened ? 'Report: details open' : 'Report: open details')
+    )
+  })
+  return { __esModule: true, default: Report }
 })
 
 const prepareMock = prepareImageForUpload as jest.MockedFunction<typeof prepareImageForUpload>
@@ -77,8 +90,11 @@ const COMPLETE_RESULT = completeResultBody()
 let fetchMock: jest.Mock
 let setItemSpy: jest.SpyInstance
 let objectUrls: ObjectUrlMocks
+// jsdom has no layout and does not implement window.scrollTo; the calls are recorded instead.
+let scrollToSpy: jest.SpyInstance
 
 beforeEach(() => {
+  scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   window.localStorage.clear()
   window.sessionStorage.clear()
   objectUrls = installObjectUrlMocks()
@@ -379,5 +395,253 @@ describe('AnalysisPage error states', () => {
 
     await screen.findByTestId('decision-report')
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('AnalysisPage report provenance (X-Verdict-Analysis-Mode)', () => {
+  const MODE = 'X-Verdict-Analysis-Mode'
+  const LEGACY_OUTPUT_1 = JSON.parse(readFileSync(path.join(process.cwd(), 'e2e', 'fixtures', 'analysis-responses', 'legacy-analysis-output-1.json'), 'utf8')).body
+  const LEGACY_OUTPUT_3 = JSON.parse(readFileSync(path.join(process.cwd(), 'e2e', 'fixtures', 'analysis-responses', 'legacy-analysis-output-3.json'), 'utf8')).body
+  const reportMode = () => screen.getByTestId('decision-report').getAttribute('data-analysis-mode')
+
+  /** After "Compare": the photo and the mode are kept; a new garment and occasion are needed. */
+  async function refillAfterCompare(user: ReturnType<typeof userEvent.setup>) {
+    await user.upload(screen.getByTestId('upload-gallery-input'), syntheticFile('garment-second.webp', 'image/webp', 60_000))
+    await screen.findByAltText('Clothing Image preview')
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.selectOptions(screen.getByTestId('occasion-select'), OCCASION)
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    return screen.getByRole('button', { name: /analyze/i })
+  }
+
+  /** After "New Analysis": the whole form again, on the page that is already rendered. */
+  async function refillAfterReset(user: ReturnType<typeof userEvent.setup>) {
+    const next = () => user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.upload(screen.getByTestId('upload-gallery-input'), syntheticFile('selfie-second.png', 'image/png', 50_000))
+    await screen.findByAltText('Current Photo preview')
+    await next()
+    await user.click(screen.getByTestId('garment-mode-single'))
+    await next()
+    await user.upload(screen.getByTestId('upload-gallery-input'), syntheticFile('garment-third.webp', 'image/webp', 60_000))
+    await screen.findByAltText('Clothing Image preview')
+    await next()
+    await user.selectOptions(screen.getByTestId('occasion-select'), OCCASION)
+    await next()
+    await next()
+    return screen.getByRole('button', { name: /analyze/i })
+  }
+
+  it.each([
+    ['mock', { [MODE]: 'mock' }],
+    ['openai', { [MODE]: 'openai' }],
+    ['unknown', {}],
+    ['unknown', { [MODE]: 'production' }],
+  ] as const)('hands %s to the report for %j', async (expected, headers) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, COMPLETE_RESULT, headers))
+    await user.click(await fillForm(user))
+
+    await screen.findByTestId('decision-report')
+    expect(reportMode()).toBe(expected)
+  })
+
+  it('does not let a valid header carry a malformed body past validation', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete', overall_recommendation: 'Recommended' }, { [MODE]: 'openai' }))
+    await user.click(await fillForm(user))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('We received an unexpected response. Please try again.')
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+  })
+
+  it('shows unable_to_analyze as before, with no report, whatever the header', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'unable_to_analyze', reason: 'No person is visible.', confidence: 'Low', next_step: 'Upload a clearer photo.' }, { [MODE]: 'mock' }))
+    await user.click(await fillForm(user))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Unable to Analyze')
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+  })
+
+  it('shows a failed request as an error, never as a report', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { [MODE]: 'mock' }))
+    await user.click(await fillForm(user))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Service Unavailable')
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+  })
+
+  it('aborts an in-flight request when the page is left, and renders no report', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<unknown>()
+    fetchMock.mockReturnValue(pending.promise)
+    const analyze = await fillForm(user)
+    await user.click(analyze)
+    const signal = (fetchMock.mock.calls[0][1] as RequestInit).signal as AbortSignal
+    expect(signal.aborted).toBe(false)
+
+    // Unmounting the page is how a request is cancelled: the page aborts what is in flight.
+    cleanup()
+    expect(signal.aborted).toBe(true)
+    pending.resolve(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    await act(async () => { await pending.promise })
+
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a mock report followed, after Compare, by an openai response shows openai', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 }), { [MODE]: 'openai' }))
+    await user.click(await fillForm(user))
+    await screen.findByTestId('decision-report')
+    expect(reportMode()).toBe('mock')
+
+    await user.click(screen.getByRole('button', { name: 'Report: Compare' }))
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+    await user.click(await refillAfterCompare(user))
+
+    await waitFor(() => expect(screen.getByTestId('decision-report').textContent).toContain('Highly Recommended'))
+    expect(reportMode()).toBe('openai')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a mock report followed, after New Analysis, by a response without the header shows unknown', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 })))
+    await user.click(await fillForm(user))
+    await screen.findByTestId('decision-report')
+    expect(reportMode()).toBe('mock')
+
+    await user.click(screen.getByRole('button', { name: 'Report: New Analysis' }))
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+    await user.click(await refillAfterReset(user))
+
+    await waitFor(() => expect(screen.getByTestId('decision-report').textContent).toContain('Highly Recommended'))
+    expect(reportMode()).toBe('unknown')
+  })
+
+  it('a mock report, then a failed attempt, then a retry with an unexpected header shows unknown', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 }), { [MODE]: 'mock, openai' }))
+    await user.click(await fillForm(user))
+    await screen.findByTestId('decision-report')
+
+    await user.click(screen.getByRole('button', { name: 'Report: Compare' }))
+    await user.click(await refillAfterCompare(user))
+    await screen.findByRole('alert')
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /try again/i }))
+    await user.click(screen.getByRole('button', { name: /analyze/i }))
+
+    await waitFor(() => expect(screen.getByTestId('decision-report').textContent).toContain('Highly Recommended'))
+    expect(reportMode()).toBe('unknown')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['analysis-output/1', LEGACY_OUTPUT_1],
+    ['analysis-output/3', LEGACY_OUTPUT_3],
+  ])('still accepts a legacy %s response without the header, as unknown', async (_format, body) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, body))
+    await user.click(await fillForm(user))
+
+    await screen.findByTestId('decision-report')
+    expect(reportMode()).toBe('unknown')
+  })
+})
+
+describe('AnalysisPage report entry: start of the page, focus on the report, once per result', () => {
+  const MODE = 'X-Verdict-Analysis-Mode'
+  const UNAVAILABLE = { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }
+  const toTop = { top: 0, left: 0, behavior: 'instant' }
+
+  it.each([
+    ['mock', { [MODE]: 'mock' }],
+    ['openai', { [MODE]: 'openai' }],
+    ['unknown', {}],
+  ] as const)('a %s report starts at the top of the page, instantly, with focus on the report', async (_mode, headers) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, COMPLETE_RESULT, headers))
+    const analyze = await fillForm(user)
+    expect(scrollToSpy).not.toHaveBeenCalled()
+
+    await user.click(analyze)
+    const report = await screen.findByTestId('decision-report')
+
+    expect(scrollToSpy).toHaveBeenCalledTimes(1)
+    expect(scrollToSpy).toHaveBeenCalledWith(toTop)
+    expect(document.activeElement).toBe(report)
+  })
+
+  it('does not move again when something inside the report changes', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    await user.click(await fillForm(user))
+    await screen.findByTestId('decision-report')
+
+    await user.click(screen.getByRole('button', { name: 'Report: open details' }))
+    await user.click(screen.getByRole('button', { name: 'Report: details open' }))
+
+    expect(scrollToSpy).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Report: open details' }))
+  })
+
+  it('moves once more for the report of a comparison, and not for leaving a report', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 }), { [MODE]: 'openai' }))
+    await user.click(await fillForm(user))
+    await screen.findByTestId('decision-report')
+
+    await user.click(screen.getByRole('button', { name: 'Report: Compare' }))
+    expect(scrollToSpy).toHaveBeenCalledTimes(1)
+
+    const garment = syntheticFile('garment-second.webp', 'image/webp', 60_000)
+    await user.upload(screen.getByTestId('upload-gallery-input'), garment)
+    await screen.findByAltText('Clothing Image preview')
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.selectOptions(screen.getByTestId('occasion-select'), OCCASION)
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.click(screen.getByRole('button', { name: /analyze/i }))
+
+    await waitFor(() => expect(screen.getByTestId('decision-report').textContent).toContain('Highly Recommended'))
+    expect(scrollToSpy).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(screen.getByTestId('decision-report'))
+  })
+
+  it.each([
+    ['a failed request', () => fakeResponse(503, UNAVAILABLE, { [MODE]: 'mock' }), 'Service Unavailable'],
+    ['unable_to_analyze', () => fakeResponse(200, { status: 'unable_to_analyze', reason: 'No person is visible.', confidence: 'Low', next_step: 'Upload a clearer photo.' }, { [MODE]: 'mock' }), 'Unable to Analyze'],
+    ['a malformed body', () => fakeResponse(200, { status: 'complete' }, { [MODE]: 'openai' }), 'Something Went Wrong'],
+  ] as const)('leaves the page where it is for %s, as before', async (_label, response, title) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(response())
+    await user.click(await fillForm(user))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(title)
+    expect(scrollToSpy).not.toHaveBeenCalled()
+  })
+
+  it('leaves the page where it is when the request is cancelled', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<unknown>()
+    fetchMock.mockReturnValue(pending.promise)
+    await user.click(await fillForm(user))
+
+    cleanup()
+    pending.resolve(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
+    await act(async () => { await pending.promise })
+
+    expect(scrollToSpy).not.toHaveBeenCalled()
   })
 })

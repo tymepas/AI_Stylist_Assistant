@@ -5,13 +5,16 @@
  */
 
 import { postFormData, UPLOAD_TIMEOUT_MS } from '@/lib/services/uploadRequest'
+import { analysisModeFromHeader } from '@/lib/services/analysisProvenance'
 
 type FetchMock = jest.Mock<Promise<unknown>, [string, RequestInit]>
 
-function fakeResponse(status: number, body: unknown, options: { invalidJson?: boolean } = {}) {
+/** A fetch response with real `Headers` (case-insensitive names, repeated headers combined), kept apart from the body. */
+function fakeResponse(status: number, body: unknown, options: { invalidJson?: boolean; headers?: HeadersInit } = {}) {
   return {
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(options.headers),
     json: async () => {
       if (options.invalidJson) throw new SyntaxError('Unexpected token <')
       return body
@@ -53,7 +56,7 @@ describe('postFormData', () => {
 
     const result = await postFormData('/api/analyze', formData)
 
-    expect(result).toEqual({ ok: true, data: { status: 'complete' } })
+    expect(result).toEqual({ ok: true, data: { status: 'complete' }, analysisMode: 'unknown' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/analyze')
@@ -193,6 +196,95 @@ describe('postFormData', () => {
   it('works where navigator is unavailable', async () => {
     setOnline(undefined)
     fetchMock.mockResolvedValue(fakeResponse(200, { ok: 1 }))
-    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: { ok: 1 } })
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: { ok: 1 }, analysisMode: 'unknown' })
+  })
+})
+
+describe('analysisModeFromHeader', () => {
+  it('recognises exactly the two documented values', () => {
+    expect(analysisModeFromHeader('mock')).toBe('mock')
+    expect(analysisModeFromHeader('openai')).toBe('openai')
+  })
+
+  it.each([null, undefined, '', ' mock', 'mock ', 'Mock', 'OPENAI', 'mock, openai', 'mock,mock', 'unknown', 'live'])('maps %j to unknown', (value) => {
+    expect(analysisModeFromHeader(value)).toBe('unknown')
+  })
+})
+
+describe('postFormData: analysis provenance (X-Verdict-Analysis-Mode)', () => {
+  const body = { status: 'complete' }
+
+  it.each([
+    ['mock', { 'X-Verdict-Analysis-Mode': 'mock' }],
+    ['openai', { 'X-Verdict-Analysis-Mode': 'openai' }],
+    ['mock', { 'x-verdict-analysis-mode': 'mock' }],
+    // Whitespace around a field value is not part of it (RFC 9110, 5.5); Headers removes it, as a browser does.
+    ['mock', { 'X-Verdict-Analysis-Mode': ' mock ' }],
+  ] as const)('recognises %s from the response that carried the body (%j)', async (expected, headers) => {
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
+    const result = await postFormData('/api/analyze', new FormData())
+
+    expect(result).toEqual({ ok: true, data: body, analysisMode: expected })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['missing', {}],
+    ['empty', { 'X-Verdict-Analysis-Mode': '' }],
+    ['upper case', { 'X-Verdict-Analysis-Mode': 'MOCK' }],
+    ['unexpected', { 'X-Verdict-Analysis-Mode': 'live' }],
+    ['with inner whitespace', { 'X-Verdict-Analysis-Mode': 'mo ck' }],
+    ['a list', { 'X-Verdict-Analysis-Mode': 'mock,openai' }],
+    ['malformed', { 'X-Verdict-Analysis-Mode': 'mock; openai=1' }],
+  ] as const)('treats a %s header as unknown', async (_label, headers) => {
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'unknown' })
+  })
+
+  it.each([
+    [['mock', 'openai']],
+    [['mock', 'mock']],
+  ])('treats the header sent twice (%j, read back combined) as unknown', async (values) => {
+    const headers = new Headers()
+    for (const value of values) headers.append('X-Verdict-Analysis-Mode', value)
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
+
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'unknown' })
+  })
+
+  it('never takes the mode from the body', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete', analysis_mode: 'mock', analysisMode: 'mock' }))
+    const result = await postFormData('/api/analyze', new FormData())
+    expect(result).toMatchObject({ ok: true, analysisMode: 'unknown' })
+  })
+
+  it('leaves error responses as they were, even with a header', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { headers: { 'X-Verdict-Analysis-Mode': 'mock' } }))
+    const result = await postFormData('/api/analyze', new FormData())
+
+    expect(result).toEqual({ ok: false, kind: 'unavailable', status: 503, errorCode: 'service_unavailable', title: 'Service Unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports an unreadable body as an invalid response, whatever the header says', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, null, { invalidJson: true, headers: { 'X-Verdict-Analysis-Mode': 'openai' } }))
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: false, kind: 'invalid_response', status: 200, title: 'Something Went Wrong', message: 'We received an unexpected response. Please try again.' })
+  })
+
+  it('still reports a cancellation, and sends one request', async () => {
+    fetchMock = hangingFetch()
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    const controller = new AbortController()
+
+    const pending = postFormData('/api/analyze', new FormData(), { signal: controller.signal })
+    controller.abort()
+
+    expect(await pending).toMatchObject({ ok: false, kind: 'cancelled' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the Style DNA endpoint, which sends no such header, unknown and otherwise the same result', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete' }))
+    expect(await postFormData('/api/generate-profile', new FormData())).toEqual({ ok: true, data: { status: 'complete' }, analysisMode: 'unknown' })
   })
 })

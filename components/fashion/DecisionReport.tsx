@@ -1,6 +1,7 @@
 'use client'
 
-import { AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, CircleHelp, Info, RefreshCw, RotateCcw, XCircle } from 'lucide-react'
+import { forwardRef } from 'react'
+import { AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, CircleHelp, FlaskConical, Info, RefreshCw, RotateCcw, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ConfidenceMeter, RatingMeter, ScoreScale } from '@/components/fashion/RatingBadge'
 import ShoppingAdvisor from '@/components/fashion/ShoppingAdvisor'
@@ -16,10 +17,18 @@ import { GARMENT_MODE_LABELS } from '@/lib/constants/garmentModes'
 import { BAND_TONE, RATING_TONE } from '@/lib/constants/verdictTones'
 import { DIMENSION_DISPLAY, describeEvidence, summarizeEvidence } from '@/lib/services/evidenceSummary'
 import { cn } from '@/lib/utils'
+import type { AnalysisMode } from '@/lib/services/analysisProvenance'
 import type { CompleteAnalysisResult, ComponentContribution, ConsistencyFlag, DimensionEvidence, DimensionResult, Observations, OutfitComponent } from '@/types/schema'
 
 interface DecisionReportProps {
   result: CompleteAnalysisResult
+  /**
+   * Where the server says this result came from, read from the response that carried it.
+   * Only `mock` changes the report: it adds a fixed notice above the verdict. `openai` and
+   * `unknown` (or leaving it out) show the report as before; neither is presented as proof
+   * that a photo was analysed.
+   */
+  analysisMode?: AnalysisMode
   onReset: () => void
   onCompare: () => void
   occasion: string
@@ -190,6 +199,21 @@ function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidenc
 }
 
 /**
+ * Shown above the verdict of a result the server produced in mock mode. Fixed text, not
+ * dismissible, not a live region: it is part of the report from its first render. Mauve
+ * and the flask icon keep it apart from the verdict and rating colours; the words carry
+ * the meaning.
+ */
+function MockResultNotice() {
+  return (
+    <div role="note" data-testid="mock-result-notice" className="flex min-w-0 items-start gap-3 rounded-xl border border-mauve/60 bg-mauve/[0.14] px-4 py-3 text-sm leading-relaxed text-foreground sm:px-5">
+      <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+      <p className="min-w-0 break-words"><span className="font-medium">Example result:</span> mock mode. No photo was analysed.</p>
+    </div>
+  )
+}
+
+/**
  * The decision report.
  *
  * Reading order: the verdict and its calculated score, the next step, the
@@ -206,8 +230,11 @@ function DimensionRow({ label, weightPercent, dim, delayClass, conflict, evidenc
  *
  * Optional sections are wrapped in ReportSectionBoundary so a fault in one of
  * them cannot take the verdict down with it. The verdict and ratings are not.
+ *
+ * The ref is the report's article. The analysis page moves focus to it when a new result
+ * is shown (it can take focus, but is not in the tab order).
  */
-export default function DecisionReport({ result, onReset, onCompare, occasion, analysisId, garmentMode: chosenMode = null }: DecisionReportProps) {
+const DecisionReport = forwardRef<HTMLElement, DecisionReportProps>(function DecisionReport({ result, analysisMode = 'unknown', onReset, onCompare, occasion, analysisId, garmentMode: chosenMode = null }, ref) {
   const tone = BAND_TONE[result.overall_recommendation]
   const evidence = summarizeEvidence(result.dimensions)
   const evidenceNotes = describeEvidence(evidence)
@@ -228,7 +255,8 @@ export default function DecisionReport({ result, onReset, onCompare, occasion, a
   const hasLimitations = limitationSentences(result.observations, garmentMode).length > 0
 
   return (
-    <article className="page-shell space-y-10 lg:space-y-14" aria-label="Decision report">
+    <article ref={ref} tabIndex={-1} className="page-shell space-y-10 focus:outline-none lg:space-y-14" aria-label="Decision report">
+      {analysisMode === 'mock' ? <MockResultNotice /> : null}
       {/* 1 to 3: the verdict, its score and next step, beside the occasion it was judged against. */}
       <div className={cn('grid gap-6', hasContext && 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]')}>
         <header className="surface-feature animate-reveal p-6 sm:p-10">
@@ -424,4 +452,6 @@ export default function DecisionReport({ result, onReset, onCompare, occasion, a
       </div>
     </article>
   )
-}
+})
+
+export default DecisionReport
