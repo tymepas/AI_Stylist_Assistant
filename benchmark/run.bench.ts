@@ -21,6 +21,7 @@ import { createRecorder, stableStringify } from '@/evaluation/recording'
 import { validateImageFile } from '@/lib/services/analysisService'
 import { ImageNormalizationError, normalizeImage } from '@/lib/images/normalizeImage'
 import { resolveModelConfig } from '@/lib/services/openai/modelConfig'
+import { isBlockValidityFailure, type BlockValiditySummary } from './blockValidity'
 import {
   compositionLines,
   describeComposition,
@@ -34,6 +35,7 @@ import {
   resultsFileContent,
   runCases,
   summarize,
+  benchmarkBlockValidityOrFailure,
   type BenchmarkCase,
   type PreparedCase,
   type RunRecord,
@@ -156,20 +158,36 @@ describe('Verdict model benchmark', () => {
     })))
 
     const summary = summarize(outcome.records, manifest.cases)
+    // Block-level validity of the same runs (backlog B): reported next to the summary, never part of it or of the acceptance criteria.
+    // It can never stop the results of paid calls from being written: if it fails, the results file says so explicitly.
+    const blockValidity = benchmarkBlockValidityOrFailure(outcome.records)
     const resultsDir = path.join(ROOT, 'benchmark', 'results')
     mkdirSync(resultsDir, { recursive: true })
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const base = path.join(resultsDir, `${stamp}-${options.model}-${options.reasoningEffort ?? 'default'}`)
-    writeFileSync(`${base}.json`, JSON.stringify(resultsFileContent({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, outcome }), null, 2))
+    writeFileSync(`${base}.json`, JSON.stringify(resultsFileContent({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, outcome, blockValidity }), null, 2))
     writeFileSync(`${base}.review.csv`, reviewSheet(outcome.records))
     writeFileSync(`${base}.recording.json`, stableStringify(recorder.recording()))
 
     out(JSON.stringify(summary, null, 2))
+    if (isBlockValidityFailure(blockValidity)) out(`WARNING: block validity measurement failed. ${blockValidity.detail}`)
+    else for (const line of blockValidityLines(blockValidity)) out(line)
     if (outcome.stoppedEarly) out(outcome.stopReason ?? 'Stopped early.')
     out(`Results: ${path.relative(ROOT, base)}.json, .review.csv and .recording.json`)
     out(`Timeout for this model: ${resolveModelConfig(options.model)!.operations.analysis.timeoutMs} ms (for the latency criterion).`)
   }, 2 * 60 * 60 * 1000)
 })
+
+/** One line per block: counts with their denominators, never a rate alone. Informational; no threshold applies. */
+function blockValidityLines(summary: BlockValiditySummary): string[] {
+  const lines = [`Block validity (${summary.format}; informational, not an acceptance criterion): ${summary.runs.attempted} run(s) of ${summary.cases} case(s), ${summary.runs.core_valid} core-valid, ${summary.runs.complete} complete`]
+  for (const [block, figures] of Object.entries(summary.blocks)) {
+    const partial = figures.partial_supported ? `, partial ${figures.partial_runs}` : ''
+    const diagnostics = Object.entries(figures.diagnostics).map(([code, count]) => `${code} ${count}`).join(', ')
+    lines.push(`  ${block}: available ${figures.available_runs}${partial}, unavailable ${figures.unavailable_runs} of ${figures.eligible_runs} eligible run(s) (${figures.eligible_cases} case(s)); not applicable ${figures.not_applicable_runs}${diagnostics ? `; diagnostics: ${diagnostics}` : ''}`)
+  }
+  return lines
+}
 
 function reviewSheet(records: RunRecord[]): string {
   const header = ['case_id', 'category', 'run', 'outcome', 'error_code', 'verdict', 'verdict_score', 'prohibited_hits', 'forbidden_claim_hits', 'reviewer_hallucination_y_n', 'reviewer_notes']

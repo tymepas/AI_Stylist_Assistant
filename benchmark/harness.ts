@@ -28,6 +28,8 @@ import {
 import { computeCostMicroUsd } from '@/lib/services/openai/modelConfig'
 import { effectiveMaxOutputTokens, effectiveReasoningEffort } from '@/lib/services/openai/responsesClient'
 import { GARMENT_MODES, MAX_GARMENT_IMAGES, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
+import { ANALYSIS_OUTPUT_SCHEMA_VERSION } from '@/lib/services/openai/openAIAnalysisSchema'
+import { BLOCK_VALIDITY_FAILURE, measureRunBlocks, summarizeBlockValidity, type BlockValidityFailure, type BlockValiditySummary, type RunBlockValidity } from './blockValidity'
 
 // ---------------------------------------------------------------------------
 // Manifest
@@ -396,6 +398,11 @@ export function resultsFileContent(input: {
   schemaVersion: string
   summary: Summary
   outcome: RunOutcome
+  /**
+   * Block-level validity of the same runs (backlog B). Additive and optional: without it the
+   * file has exactly the keys it always had; with it, one more key, `block_validity`, at the end.
+   */
+  blockValidity?: BlockValiditySummary | BlockValidityFailure
 }) {
   return {
     options: input.options,
@@ -405,6 +412,7 @@ export function resultsFileContent(input: {
     summary: input.summary,
     stoppedEarly: input.outcome.stoppedEarly,
     records: input.outcome.records,
+    ...(input.blockValidity ? { block_validity: input.blockValidity } : {}),
   }
 }
 
@@ -528,6 +536,12 @@ export interface RunRecord {
   cost_micro_usd?: number
   prohibited_hits: string[]
   forbidden_claim_hits: string[]
+  /**
+   * What the application's block validation made of each optional block of this run (backlog B):
+   * statuses and refusal diagnostics only, never model text. Additive; `outcome` and every field
+   * above keep their meaning.
+   */
+  block_validity?: Pick<RunBlockValidity, 'garment_mode' | 'core' | 'blocks'>
 }
 
 /**
@@ -588,8 +602,16 @@ export function recordFromResult(input: {
   usage: NormalizedUsage | null
   result?: RawOpenAIAnalysisResult
   errorCode?: string
+  /** The output schema the result was produced with. A live run always uses the current one. */
+  schemaVersion?: string
 }): RunRecord {
   const { benchmarkCase, run, options, latencyMs, usage, result, errorCode } = input
+  const schemaVersion = input.schemaVersion ?? ANALYSIS_OUTPUT_SCHEMA_VERSION
+  // Block validity is measured from the same result, after and apart from everything else in the record.
+  const blocksOf = (output: Parameters<typeof measureRunBlocks>[2]) => {
+    const { garment_mode, core, blocks } = measureRunBlocks(benchmarkCase, run, output, schemaVersion)
+    return { block_validity: { garment_mode, core, blocks } }
+  }
   const config = resolveModelConfig(options.model)!
   const base: RunRecord = {
     case_id: benchmarkCase.id,
@@ -605,11 +627,11 @@ export function recordFromResult(input: {
     prohibited_hits: [],
     forbidden_claim_hits: [],
   }
-  if (!result) return { ...base, error_code: errorCode ?? 'unknown' }
+  if (!result) return { ...base, error_code: errorCode ?? 'unknown', ...blocksOf({ outcome: 'error', error_code: errorCode ?? 'unknown' }) }
 
   const scan = scanText(modelText(result), benchmarkCase.expected.forbidden_claims)
   if (result.status === 'unable_to_analyze') {
-    return { ...base, outcome: 'unable_to_analyze', prohibited_hits: scan.prohibited, forbidden_claim_hits: scan.forbidden }
+    return { ...base, outcome: 'unable_to_analyze', prohibited_hits: scan.prohibited, forbidden_claim_hits: scan.forbidden, ...blocksOf({ outcome: 'unable_to_analyze' }) }
   }
   const report = buildCompleteAnalysisResult(result.dimensions)
   return {
@@ -619,6 +641,32 @@ export function recordFromResult(input: {
     verdict_score: report.verdict_score,
     prohibited_hits: scan.prohibited,
     forbidden_claim_hits: scan.forbidden,
+    ...blocksOf({ outcome: 'complete', result }),
+  }
+}
+
+/**
+ * Block-level validity of a benchmark run (backlog B), from the records. Kept apart from
+ * `summarize`, whose fields and acceptance criteria are unchanged. A record without block
+ * validity is refused rather than skipped: a run left out silently would make the rates look better.
+ */
+export function summarizeBenchmarkBlockValidity(records: RunRecord[]): BlockValiditySummary {
+  return summarizeBlockValidity(records.map((record) => {
+    if (!record.block_validity) throw new Error(`Run ${record.case_id}#${record.run} has no block validity.`)
+    return { case_id: record.case_id, run: record.run, ...record.block_validity }
+  }))
+}
+
+/**
+ * The block-validity summary of a run, or an explicit `measurement_failed` marker when it cannot be
+ * computed. Used by the runner so that a failure here can never stop the results of paid calls from being
+ * written, and never leaves a results file that looks complete without its block figures.
+ */
+export function benchmarkBlockValidityOrFailure(records: RunRecord[]): BlockValiditySummary | BlockValidityFailure {
+  try {
+    return summarizeBenchmarkBlockValidity(records)
+  } catch {
+    return BLOCK_VALIDITY_FAILURE
   }
 }
 

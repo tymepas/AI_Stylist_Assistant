@@ -510,9 +510,9 @@ Merge commit `77f6e3c` (feature commit `abb5ad5`). Engineering backlog item A1.
 
 ---
 
-## Saved-summary provenance (A2): pending review and release
+## Saved-summary provenance (A2): PR #32 (2026-12-04)
 
-Implemented on branch `feat/saved-summary-provenance`; not merged or deployed. Engineering backlog item A2.
+Merge commit `c84f7f0` (2026-12-04 18:31 UTC). Version-2 saved-summary storage is released; the Production deployment of `c84f7f0` was verified READY. Engineering backlog item A2.
 
 ### Changed
 
@@ -524,3 +524,26 @@ Implemented on branch `feat/saved-summary-provenance`; not merged or deployed. E
 ### Unchanged
 
 - Cap (30), order, duplicate rule, consent and automatic-saving default, deletion confirmations, no-score `null`, the handling of damaged storage, and everything outside saved summaries
+
+---
+
+## Benchmark block-level validity (B): pending review
+
+Implemented on branch `feat/benchmark-block-validity`; not merged or deployed. Engineering backlog item B. Developer tooling only.
+
+### Added
+
+- `benchmark/blockValidity.ts`: judges the observations, rating evidence, outfit components, outfit contributions and Shopping Advisor of each run with the production builders (`buildVisualEvidence`, `buildShoppingAdvisor`, `buildOutfitComponents`), in the route's order and with its context, and reads refusal diagnostics from the builders' own structured warnings. Statuses `available`, `partial` (rating evidence and contributions only), `unavailable`, `not_applicable`, or `unmeasurable` with a reason that never counts as a failure
+- Benchmark: a `block_validity` field on each run record and an additive `block_validity` summary in the results file and console: per block and per garment mode, with eligible runs and distinct cases as denominators, null where nothing was eligible, and diagnostic counts. Informational; not an acceptance criterion
+- Evaluation: a companion report, `verdict-block-validity-report/1`, written next to each evaluation report as `<name>.blocks.json` and appended to its Markdown
+- `tests/evaluation/blockValidity.test.ts`: the adapter, aggregation, warning-capture safety, metric integrity on every committed dataset, and a synthetic Case C regression fixture (technical acceptance, runs in CI); plus two checks that replay the real Case C recordings of 2026-11-30 when they exist locally (git-ignored; skipped otherwise)
+
+### Unchanged
+
+- `valid_output_rate` and every other benchmark and evaluation figure, `verdict-evaluation-report/6`, the committed baselines, the regression rules, recordings and their fingerprints, prompts, schemas, validators, the verdict engine, the API and the browser
+
+### Known limits
+
+- The original Case C manifest (fingerprint `e4dd3bbfb370`) no longer exists, so a matching replay of the original recording is blocked. Its replay against the corrected manifest is supplementary diagnostic evidence only, marked as a mismatch and refused as a baseline
+- Report names: a replay of a recording made for another manifest is written as `<stem>-recording-<recording fingerprint>` (`evaluation/reportName.ts`), so the matching and mismatched Case C replays no longer overwrite each other. Every other run keeps its name. Two matching replays of different recordings made for the same manifest with the same top-level prompt version still share a name
+- Block validity is structural. A valid block is not shown to be correct, grounded or useful
