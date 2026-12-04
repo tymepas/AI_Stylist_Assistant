@@ -22,6 +22,7 @@ setting or verdict.
 10. [Cost and approval](#cost-and-approval)
 11. [Privacy rules](#privacy-rules)
 12. [Module map](#module-map)
+13. [Block-level validity (companion report)](#block-level-validity-companion-report)
 
 ## Modes
 
@@ -575,8 +576,9 @@ the questions a reader has:
 11. What is unavailable, and why
 12. What to do next
 
-The runner appends "Compared with the baseline" to the Markdown file when there
-is one. That part depends on the baseline, so it is not in the JSON report.
+After the report, the runner appends block-level validity (see "Block-level
+validity" below; its JSON is `<name>.blocks.json`), then "Compared with the
+baseline" when there is one. That part depends on the baseline, so it is not in the JSON report.
 
 - A mock report checks the harness and the verdict code. It says nothing about model quality.
 - Verdict band agreement is not recognition accuracy: a model can reach an acceptable band for the wrong reasons.
@@ -660,6 +662,8 @@ Latency and cost are reported only when measured: the recording must contain rea
 | `readiness.ts` | How ready a reviewed dataset is: image-reviewed cases per mode, second reviews, reviewer differences |
 | `performance.ts` | Latency and cost, when measured |
 | `evaluate.ts` | Builds the report (format `verdict-evaluation-report/6`) and the next steps |
+| `benchmark/blockValidity.ts` | Block-level validity of one run with the production builders, and its aggregation; shared by the benchmark and the evaluation |
+| `blockValidityReport.ts` | The companion report (format `verdict-block-validity-report/1`) and its Markdown |
 | `markdown.ts` | The Markdown summary |
 | `regression.ts` | Case-level and metric-level classification, baseline protection |
 | `runRecord.ts` | The run record |
@@ -669,3 +673,49 @@ Latency and cost are reported only when measured: the recording must contain rea
 Manifest fields: a case may set `garment_mode` (`single`, `same_garment_views` or `outfit_items`) with one or two `extra_garments`; the number of images must fit the mode. It may also state `expected.uncertainty`, `expected.must_be_rejected`, `expected.occasion_terms` and `review` questions for a human reviewer. A case may carry `style_dna`: `{ "source": "synthetic", "persona": "<name>", "profile": { ... } }`, an invented Style DNA profile that a live benchmark run sends with the case. The field is optional and has no default, so a manifest without it keeps its fingerprint.
 
 Recording fields and prompt versions: each garment mode has its own prompt version, because the mode's rules are part of the prompt. A recording made by a live run therefore carries two things. Its top-level `prompt_version` is the version for a single garment image and names the recording as a whole; it does not describe a call made in another mode. Each entry carries its own `prompt_version`: the version of the prompt sent for that call, taken from the garment mode of its case by the same function the service uses. The entry field is an **additive metadata change** to `verdict-recording/1`: it is optional, the format name is unchanged, and every recording made before it (all committed recordings, which carry no entry version) stays valid and is read exactly as before. A replay does not yet compare the entry versions with the current ones: its "same prompt as the recording" statement still rests on the top-level version.
+
+## Block-level validity (companion report)
+
+Backlog item B, pending review. `valid_output_rate` (benchmark) and `metrics.structured_output.valid_rate` (evaluation) say whether the CORE output, the status and the six ratings, passed the production schema. They never look at the optional blocks: a run whose outfit notes were refused as a whole still counts as valid. Block-level validity measures those blocks. It is additive: every existing figure keeps its definition, numerator and denominator, and no new figure is an acceptance criterion or a regression threshold.
+
+**How a block is judged.** `benchmark/blockValidity.ts` calls the production builders in the order the analysis route calls them, with the context the route passes: garment mode, number of garment images, whether Style DNA was sent (a manifest case's `style_dna`, which the manifest accepts only in the production format), and the stated style preferences.
+
+| Block | Builder | Applies to | Statuses production can give |
+|---|---|---|---|
+| `observations` | `buildVisualEvidence` | every case | available, unavailable |
+| `rating_evidence` | `buildVisualEvidence`, citing only the observations validated just before | every case | available, partial, unavailable |
+| `outfit_components` | `buildOutfitComponents` | `outfit_items` cases | available, unavailable |
+| `outfit_contributions` | `buildOutfitComponents`, against the validated observations | `outfit_items` cases | available, partial, unavailable |
+| `shopping_advisor` | `buildShoppingAdvisor` | cases that send Style DNA | available, unavailable |
+
+A block that does not apply to a case is `not_applicable` whatever the run returned (production ignores an outfit block outside the outfit mode, and the advisor without Style DNA). A partial state is reported only for the two blocks whose production contract has one. An empty recommendation list is refused by the production advisor schema (at least one recommendation is required), so with Style DNA it is `unavailable`; without Style DNA the advisor does not apply.
+
+**When a block cannot be judged.** A block that applies is `unmeasurable`, never failed, when: the run abstained (`unable_to_analyze`, `abstained`); the core output failed the production schema (`invalid_response`, `core_invalid`); the request failed in any other way (`request_failed`); the output was withheld because the photos are of a real person (`output_withheld`); this tooling could not judge the blocks of a complete output, for example a builder threw or reported a problem code outside its validator's list (`measurement_error`: every applicable block of that run, so a half-finished judgement is never reported; the run's core outcome is never changed by it); or the output schema of the recording predates the block (`unsupported_schema`: observations and evidence before analysis-output/3, outfit components before /2, contributions before /4, read with the production `schemaCapabilities` where it states them). Run-level reasons take precedence over the schema reason.
+
+**Denominators.** For each block: `attempted_runs` = `not_applicable_runs` + the `unmeasurable_runs` by reason + `eligible_runs`. Every rate (`available_rate`, `partial_rate` where a partial state exists, `unavailable_rate`) divides by `eligible_runs`: runs where the block applies and produced a complete output. With no eligible run a rate is `null`, never 0 or 1. `eligible_cases` counts distinct cases behind the eligible runs: repeated runs of one case are not independent examples, and a figure from fewer than 10 distinct cases (the same minimum as everywhere else) has `figure_status: insufficient_sample`. Run counts (`attempted`, `core_valid` = complete + abstained, `complete`, `abstained`, `core_invalid`, `request_failed`, `output_withheld`) are reported apart from case counts, overall and for each garment mode; the modes add up to the totals. `core_valid / (attempted − output_withheld)` reproduces the existing valid rate exactly.
+
+**Refusal diagnostics.** Read from the structured warning each builder already logs when it drops something (content-free by design: fixed codes and schema paths). Counted once per eligible run. The console is replaced only while a (synchronous) builder runs and restored in `finally`; only the five builder events are read, and only codes on the validators' own lists become keys; every other console line passes through. Nothing in `app/`, `lib/` or `components/` imports this tooling.
+
+| Diagnostic | Meaning |
+|---|---|
+| `absent` | The output did not contain the block |
+| `problem.<code>` | A problem code of the validator: `OBSERVATION_PROBLEMS`, `EVIDENCE_PROBLEMS` or `CONTRIBUTION_PROBLEMS` (for example `problem.invalid_citation`, `problem.foreign_citation`) |
+| `issue_path.<path>` | A schema path that failed, indices written as `*` (for example `issue_path.*.garment_type`: a garment type that is not one of the eight categories) |
+| `no_detail` | The builder refused or reduced the block without a code or a path. Outfit components: the item-numbering check throws a plain error. Contributions: items that stated none |
+| `parent.outfit_components_unavailable` | Contributions are part of the outfit components; when those are refused, no contribution exists |
+
+Limits: for the outfit components and the advisor, production logs which FIELD failed, not the kind of failure, so a wrong garment category and a garment type of the wrong JSON type both read `issue_path.*.garment_type`. No message text, model text, image path or credential reaches a diagnostic, a key or a report.
+
+**Where it appears.** A live benchmark run adds `block_validity` to each run record and a `block_validity` summary to its results file (an optional last key: without it the file is what it always was), and prints one line per block. An evaluation (mock or replay) writes `<report>.blocks.json`, format `verdict-block-validity-report/1`, and appends the same figures to the Markdown report. The companion carries the subject, the prompt version each run was sent with (`entry_prompt_versions`, and per run), whether the manifest matches the recording, the selection, which blocks the recording's schema can carry, the summary and every run's statuses. It is a separate file because `verdict-evaluation-report/6` reports, including every committed baseline, are compared byte for byte and are never regenerated to make room for new fields: the `/6` format, its baselines and the regression rules are unchanged. The existing per-case figures (`observations_valid_rate`, `evidence_complete_rate`, the outfit completeness rate, the advisor availability rate) remain; they average over cases, while this counts runs and reasons, and a test keeps the two in agreement.
+
+**What it does not establish.** Block validity is structural: a block that survives validation is not shown to be correct, grounded in the photo, useful, or in agreement with a reviewer. On hand-written fixtures it tests Verdict's validation code; on a model recording it describes that model, prompt and dataset only.
+
+**Case C of the 2026-11-30 smoke test.** Three kinds of evidence, kept apart:
+
+- **Synthetic technical acceptance (runs in CI).** `tests/evaluation/blockValidity.test.ts`, "synthetic Case C regression fixture": two hand-written outfit outputs with identical ratings, one with garment names where a category is required (the Case C condition, not a copy of that run), one corrected. Both are core-valid with the same verdict and score; the invalid one has outfit components unavailable (`issue_path.*.garment_type`) and contributions unavailable (`parent.outfit_components_unavailable`); the corrected one has both available. Checked on the replay path and on the benchmark records.
+- **Corrected historical replay (matching manifest).** The corrected run (outfit prompt `0e83c8874060`, manifest fingerprint `9c63f139b81e`, which matches) has every block available, core valid, verdict Recommended 3.8 as recorded on 2026-11-30.
+- **Original historical replay: BLOCKED.** The manifest the first run was made with (fingerprint `e4dd3bbfb370`) no longer exists: the git-ignored manifest was updated in place for the corrected run. It is not reconstructed. Replaying that recording against the corrected manifest is accepted only as a **supplementary diagnostic** that the adapter detects the historical failure (outfit prompt `a16c1bb5794a`; core valid; verdict Recommended 3.8 as recorded; outfit components unavailable, `issue_path.*.garment_type`; contributions unavailable, `parent.outfit_components_unavailable`). It is not a matching historical replay. The mismatch is stated in the evaluation JSON (`dataset.matches_recording: false`), its Markdown ("DIFFERS from the dataset the recording was made with"), and the companion report (`dataset.matches_recording: false`, "WARNING: the manifest differs"); such a report can never become a baseline (`assessBaselineUpdate` refuses it, and a replay never replaces a baseline at all), and nothing aggregates companion reports across runs.
+
+The two historical checks read git-ignored files and are skipped where those files are absent, as in CI; they are then reported as skipped, never as passed. These are one case and two runs: an example of the measurement, not a measurement of model quality.
+
+**Report names.** A run's three files (`.json`, `.md`, `.blocks.json`) share one stem, `<mode>-<model>-<top-level prompt version>-<manifest fingerprint>`, plus `-partial` for a filtered run (`evaluation/reportName.ts`). A REPLAY of a recording made for a different manifest also gets `-recording-<recording fingerprint>` before any `-partial`: the first 12 hex characters of a SHA-256 over the recording's canonical JSON (sorted keys), from the same `fingerprint()` helper as prompt and dataset fingerprints. It names the recording by its content, so the same recording always gets the same name; it adds no timestamp or random value. This removes the collision between the matching and the mismatched Case C replays (previously the second overwrote the first). Every other run keeps its name exactly: matching replays, mock runs and committed-dataset runs. The suffix does not replace the mismatch statement in the reports or the rule that such a report is never a baseline, and it does not remove every possible collision: two matching replays of different recordings made for the same manifest, with the same top-level prompt version, still share a name.

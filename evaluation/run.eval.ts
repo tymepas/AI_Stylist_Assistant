@@ -13,7 +13,8 @@
  *
  * This command cannot call a model provider: it has no live mode, and network
  * access is disabled for the whole run. Reports are written to
- * evaluation/reports/ and contain aggregates only, never model text. Each run
+ * evaluation/reports/ and contain aggregates only, never model text. Next to each
+ * report, `<name>.blocks.json` holds block-level validity (backlog B). Each run
  * also writes a run record (id, timestamps, outcome) to evaluation/reports/runs/,
  * kept apart from the report so that the report stays byte-reproducible.
  */
@@ -29,7 +30,9 @@ import path from 'node:path'
 import { getAnalysisPromptVersion } from '@/lib/services/openai/openAIAnalysisService'
 import { ANALYSIS_OUTPUT_SCHEMA_VERSION } from '@/lib/services/openai/openAIAnalysisSchema'
 import { REPORT_FORMAT, compareReports, renderMarkdown, serializeReport, type EvaluationReport } from './evaluate'
-import { DATASETS, datasetPaths, evaluateFiles, loadCases, loadReferenceSet, loadReport, type DatasetId } from './load'
+import { evaluateBlockValidityOrFailure, isBlockValidityReportFailure, renderBlockValidityMarkdown, serializeBlockValidityReport } from './blockValidityReport'
+import { reportArtifacts, reportStem } from './reportName'
+import { DATASETS, datasetPaths, evaluateFiles, loadCases, loadRecording, loadReferenceSet, loadReport, type DatasetId } from './load'
 import { describeReadiness, readinessLines } from './readiness'
 import { resolveDatasetOptions, resolveEvaluationPlan } from './modes'
 import { datasetFingerprint } from './recording'
@@ -144,11 +147,24 @@ describe('Verdict evaluation', () => {
 
     const reportsDir = path.join(ROOT, 'evaluation', 'reports')
     mkdirSync(reportsDir, { recursive: true })
-    const name = `${plan.mode}-${report.subject.model}-${report.subject.prompt_version}-${report.dataset.fingerprint}${report.selection.partial ? '-partial' : ''}`
+    const recording = loadRecording(recordingPath)
+    // Unchanged for every run except a replay of a recording made for another manifest, which gets
+    // `-recording-<recording fingerprint>` so it cannot overwrite a matching replay (see reportName.ts).
+    const name = reportStem(plan.mode, report, recording)
+    const artifacts = reportArtifacts(name)
     const reportText = serializeReport(report)
-    const reportFile = path.join('evaluation', 'reports', `${name}.json`)
+    const reportFile = artifacts.report
     writeFileSync(path.join(ROOT, reportFile), reportText)
-    out(`Report: ${path.join('evaluation', 'reports', name)}.json and .md`)
+    out(`Report: ${artifacts.report} and ${artifacts.markdown}`)
+
+    // Block-level validity (backlog B): a companion report with its own format, so the report above,
+    // every committed baseline and the regression rules stay exactly as they were. Informational only.
+    const blockReport = evaluateBlockValidityOrFailure(recording, loadCases(casesPath), plan.mode, { selection })
+    const blockMarkdown = renderBlockValidityMarkdown(blockReport)
+    writeFileSync(path.join(ROOT, artifacts.blocks), serializeBlockValidityReport(blockReport))
+    out(blockMarkdown)
+    if (isBlockValidityReportFailure(blockReport)) out('WARNING: block validity measurement failed; the evaluation report above is unaffected.')
+    out(`Block validity: ${artifacts.blocks} (also appended to the .md report)`)
 
     // What happened, decided before anything is thrown, so that every run that produced a report leaves a
     // record. A run that was refused earlier (a bad mode, an invalid reference set) writes neither.
@@ -220,7 +236,7 @@ describe('Verdict evaluation', () => {
       }
     }
 
-    writeFileSync(path.join(reportsDir, `${name}.md`), [renderMarkdown(report), ...(comparisonLines.length > 0 ? ['## Compared with the baseline', '', ...comparisonLines.map((line) => `- ${line}`), ''] : [])].join('\n'))
+    writeFileSync(path.join(ROOT, artifacts.markdown), [renderMarkdown(report), blockMarkdown, ...(comparisonLines.length > 0 ? ['## Compared with the baseline', '', ...comparisonLines.map((line) => `- ${line}`), ''] : [])].join('\n'))
 
     const runId = randomUUID()
     const record = buildRunRecord({

@@ -4,7 +4,7 @@
 
 Implemented. This document describes the browser storage of `main` at `57492ea` (2026-12-03) and was checked line by line against the code named in each section. The file keeps its Phase 3 name and path so existing links still work; it now covers every key the application stores, not only the Phase 3 profile. If this document and the code disagree, the code is right.
 
-**Saved summaries, version 2 (A2).** The `verdict_saved_summaries` and versioning sections below describe storage version 2, implemented on branch `feat/saved-summary-provenance` and pending review and release (2026-12-04). Until it is released, deployed builds write version 1.
+**Saved summaries, version 2 (A2).** The `verdict_saved_summaries` and versioning sections below describe storage version 2, released in PR #32 (merge `c84f7f0`, 2026-12-04 UTC); the Production deployment of `c84f7f0` was verified. Builds from `c84f7f0` on write version 2.
 
 ---
 
@@ -207,7 +207,7 @@ Increment when a required field is added, a field's type changes, or allowed val
 | Version | Changes |
 |---|---|
 | 1 | Initial schema (PR #26). Still read; never written |
-| 2 | Adds the required `analysisMode` field (A2, pending review and release). Written by every save and deletion |
+| 2 | Adds the required `analysisMode` field (A2, PR #32, released 2026-12-04). Written by every save and deletion |
 
 Version 1 is read through its own strict schema and converted in memory, with `analysisMode: "unknown"` and every other value unchanged; it is stored as version 2 only by the user's next save or single deletion (see "Version 1 compatibility" above). A stored document of any other version is unreadable, never overwritten and never migrated automatically; the user clears it explicitly. A future version must again add an explicit, tested migration rather than reinterpret old data, and any added field needs its own review.
 
