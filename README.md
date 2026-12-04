@@ -3,7 +3,6 @@
 Verdict AI is a fashion purchase decision-support web app. Upload a photo of yourself and of a garment you are considering, choose the occasion, and Verdict returns a structured decision report: six ratings with their reasons, a verdict calculated from those ratings by a fixed formula, what the assessment rests on, and what it could not see.
 
 - **Live application:** https://verdictai-fawn.vercel.app/
-- **Demo video** (recorded during OpenAI Build Week; the interface has since been redesigned): https://youtu.be/4gkygS8-xSU
 - **Repository:** https://github.com/tymepas/AI_Stylist_Assistant
 
 <p align="center">
