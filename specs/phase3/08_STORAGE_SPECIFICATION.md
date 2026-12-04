@@ -4,6 +4,8 @@
 
 Implemented. This document describes the browser storage of `main` at `57492ea` (2026-12-03) and was checked line by line against the code named in each section. The file keeps its Phase 3 name and path so existing links still work; it now covers every key the application stores, not only the Phase 3 profile. If this document and the code disagree, the code is right.
 
+**Saved summaries, version 2 (A2).** The `verdict_saved_summaries` and versioning sections below describe storage version 2, implemented on branch `feat/saved-summary-provenance` and pending review and release (2026-12-04). Until it is released, deployed builds write version 1.
+
 ---
 
 ## Storage Architecture Overview
@@ -70,13 +72,13 @@ Field contents are specified in `specs/phase3/05_STYLE_PROFILE_SCHEMA.md` and en
 
 The plain string `"true"`. Never deleted by the application; clearing the browser's site data removes it.
 
-### `verdict_saved_summaries` (saved summaries, PR #26)
+### `verdict_saved_summaries` (saved summaries, PR #26; version 2, A2)
 
-A versioned document:
+A versioned document. Every write uses version 2:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "summaries": [
     {
       "id": "<random local identifier>",
@@ -88,11 +90,14 @@ A versioned document:
       "ratings": {
         "occasion": "<rating>", "color": "<rating>", "formality": "<rating>",
         "seasonality": "<rating>", "style": "<rating>", "style_preference_match": "<rating>"
-      }
+      },
+      "analysisMode": "mock | openai | unknown"
     }
   ]
 }
 ```
+
+Version 1 (PR #26) is the same entry without `analysisMode`: exactly the first seven fields.
 
 | Field | Rule (enforced on write and on read by a strict Zod schema) |
 |---|---|
@@ -103,6 +108,7 @@ A versioned document:
 | `verdict` | The band calculated by the application, exactly as the report showed it |
 | `score` | The calculated score from 0 to 5, or `null` when the report showed no score (no weighted dimension could be rated). See "No-score summaries" below |
 | `ratings` | The six rating labels (`Excellent`, `Good`, `Fair`, `Poor`, `Unable to Evaluate`), keyed by dimension |
+| `analysisMode` | Version 2 only, required. Exactly `mock`, `openai` or `unknown`: the execution mode the server reported for the report (`X-Verdict-Analysis-Mode`, validated in the browser; see `memory/ARCHITECTURE.md`, "Analysis provenance"), or `unknown` when it was missing or not exactly a known value. Never inferred from report text, the verdict, the deployment or the date. It names the server path that ran, not whether the analysis was accurate |
 
 **No-score summaries.** When none of the five weighted dimensions could be rated, `computeVerdict` returns Consider Alternatives with an internal score of 0, and the report shows no score. That 0 is never persisted: `buildSavedSummary()` stores `"score": null` whenever the evidence level is `insufficient`, so a legitimate no-score summary reads `"verdict": "Consider Alternatives", "score": null`. A stored `0` would be a real calculated score of 0, which the rating scale (Poor = 2) cannot produce.
 
@@ -116,7 +122,10 @@ Behaviour:
 - **Automatic saving.** Off by default. When on, each complete report is saved once when it is shown (React StrictMode's double effect is absorbed by the duplicate rule). See `verdict_saved_summaries_auto`.
 - **Deletion.** History deletes one summary or all of them, each after a confirmation dialog. "Delete all" removes the key entirely, including any unreadable data under it, and leaves automatic saving as it is.
 - **What is never saved.** A failed request, a response that fails browser validation, and an `unable_to_analyze` result produce no report, so no summary. A result whose occasion is not a canonical label, or whose garment mode is unknown, is not saved rather than saved with a made-up value (the save panel is then not shown at all).
-- **Mock results.** A summary does not record whether its report came from mock mode; see `memory/ENGINEERING_BACKLOG.md`, item A.
+- **Analysis source.** Manual and automatic saving store the same `analysisMode`, the one that belongs to that report. Mock results can be saved like any other; History and dashboard cards label them "Mock example" ("No photo was analysed."), `openai` summaries "OpenAI analysis", and `unknown` ones "Analysis source unknown" ("The original execution mode is unavailable."). Saving the same id again is a no-op, so a stored source is never changed by a second save.
+- **Version 1 compatibility (lazy migration).** A version-1 document is still read with its own strict seven-field schema. Each valid entry is returned with `analysisMode: "unknown"` and every other value exactly as stored: id, `savedAt`, occasion, garment mode, verdict, score (including `null`) and ratings. Nothing is recalculated or reclassified. **Reading writes nothing**: opening History, the dashboard or Settings, or turning automatic saving on or off, leaves the stored text as it was. The document is written as version 2 only by an explicit change, a save or a single deletion, which writes every valid entry it read, legacy ones marked `unknown`. A version-2 entry without `analysisMode`, or with any other value or field, is invalid; it is not taken for a legacy entry. Only the value coming from a report is normalised (`buildSavedSummary()` turns a missing or unexpected mode into `unknown` before saving); a stored entry, and a summary passed to `saveSummary()`, is validated strictly and refused if its value is not exactly one of the three.
+- **Entries skipped on read (policy unchanged from version 1).** An entry that fails validation, or repeats an id already read (the first in document order is kept), is skipped and counted. The next save or single deletion writes back only the entries that were read as valid, capped at 30, newest first, so skipped entries are not kept from then on. "Delete all" removes the key.
+- **Several tabs.** `localStorage` offers no transactions. Each save or deletion reads the document and writes it whole, so two tabs changing summaries at the same moment can overwrite each other's change (the later write wins). The same holds between tabs running different builds: each change re-reads the stored document, so an older build refuses a version-2 document it finds, but nothing makes a read and the following write one transaction. Open pages do not refresh when another tab changes summaries.
 
 Damaged, blocked and full storage (`readSavedSummaries()`, `saveSummary()`):
 
@@ -124,7 +133,9 @@ Damaged, blocked and full storage (`readSavedSummaries()`, `saveSummary()`):
 |---|---|
 | Storage blocked (reading throws) | Status `storage_unavailable`. History says the browser does not allow saving; nothing is written, and the test for this condition only reads |
 | Stored value is not JSON, or is not a `{ version, summaries }` document | Status `unreadable`. Nothing is shown and **nothing is saved over it**; History offers "Clear unreadable data" behind a confirmation |
-| Document of another version (for example written by a newer build) | Treated as `unreadable`, as above, so a rollback can never delete a newer build's summaries |
+| Version-1 document | Read as described above; every entry `unknown`; nothing written until the user saves or deletes a summary |
+| Document of an unsupported version (any other than 1 or 2, for example written by a newer build) | Treated as `unreadable`, as above, so a rollback can never delete a newer build's summaries |
+| Version-2 document opened by an older build (version 1 only) | The older build treats it as an unsupported version: `unreadable`, nothing shown, its saves and single deletions refused, the stored text unchanged. Only its "Clear unreadable data", after a confirmation, removes it. An older build cannot display version-2 summaries |
 | Single entries that fail validation | Skipped and counted; History says how many could not be read. The rest are shown |
 | Quota full on write | `saveSummary()` returns `storage_failed`; the panel says the summary could not be saved. Nothing partial is written |
 
@@ -145,7 +156,7 @@ Every saved summary has an `id`. It is created by `createSummaryId()` in `lib/se
   3. List keys: React uses it as the key of each History and dashboard card.
 - **What it is not.** It is random and is not derived from the user, the device, the photos, the request or the response. It is never sent anywhere: saved summaries are never part of a request, there is no account, server copy, sync, analytics or telemetry. It is not linked to `verdict_style_profile` or `verdict_ai_style_profile`. It is not an account identifier or a tracking identifier.
 - **Lifetime.** It is removed with its summary (individual delete, Delete all, or clearing the browser's site data).
-- **User-facing copy.** The Save Summary panel, Settings and History describe a summary as its verdict, score, occasion, garment mode, six rating labels and when it was saved. They deliberately do not mention the identifier (product decision, 2026-12-03); this document is where it is described.
+- **User-facing copy.** Earlier copy left the identifier out (product decision, 2026-12-03). With version 2 (A2, product owner's direction of 2026-12-04), every disclosure that lists what a summary keeps, in the Save Summary panel, History and Settings, names all stored fields, the analysis source and "a random ID" included.
 
 ---
 
@@ -195,9 +206,10 @@ Increment when a required field is added, a field's type changes, or allowed val
 
 | Version | Changes |
 |---|---|
-| 1 | Initial schema (PR #26) |
+| 1 | Initial schema (PR #26). Still read; never written |
+| 2 | Adds the required `analysisMode` field (A2, pending review and release). Written by every save and deletion |
 
-A stored document of another version is unreadable, never overwritten and never migrated automatically; the user clears it explicitly. A future version that needs to read version 1 must add an explicit migration, with tests, rather than reinterpret old data. Adding any field (for example mock-result provenance) is a schema change that needs its own review; see `memory/ENGINEERING_BACKLOG.md`, item A.
+Version 1 is read through its own strict schema and converted in memory, with `analysisMode: "unknown"` and every other value unchanged; it is stored as version 2 only by the user's next save or single deletion (see "Version 1 compatibility" above). A stored document of any other version is unreadable, never overwritten and never migrated automatically; the user clears it explicitly. A future version must again add an explicit, tested migration rather than reinterpret old data, and any added field needs its own review.
 
 ---
 

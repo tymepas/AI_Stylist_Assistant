@@ -18,7 +18,14 @@ import {
   type SavedSummariesRead,
 } from '@/lib/services/savedSummaryService'
 
-const KEPT = ['The verdict and score, as calculated', 'The occasion and garment mode', 'The six rating labels', 'When it was saved']
+const KEPT = [
+  'The verdict and score, as calculated',
+  'The occasion and garment mode',
+  'The six rating labels',
+  'The analysis source: mock example, OpenAI analysis or unknown',
+  'When it was saved',
+  'A random ID, used only to tell summaries apart on this device',
+]
 const NEVER_KEPT = ['Photos of you or the garment', 'Explanations, observations or any other report text', 'Style DNA or your style preferences', 'Anything on a server: there is no account or sync']
 
 /**
@@ -161,7 +168,7 @@ export default function HistoryPage() {
             <div className="surface-quiet flex flex-col items-start gap-3 p-6 sm:p-8" data-testid="history-empty">
               <HardDrive className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
               <p className="font-display text-2xl text-foreground">Nothing is stored yet</p>
-              <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">When you save a summary, it appears here. Each one shows the verdict, the score, the occasion and the six ratings.</p>
+              <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">When you save a summary, it appears here. Each one shows the verdict, the score, the occasion, the six ratings and where the analysis came from.</p>
             </div>
           ) : null}
         </div>

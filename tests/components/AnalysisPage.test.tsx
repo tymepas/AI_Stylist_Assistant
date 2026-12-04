@@ -645,3 +645,18 @@ describe('AnalysisPage report entry: start of the page, focus on the report, onc
     expect(scrollToSpy).not.toHaveBeenCalled()
   })
 })
+
+describe('AnalysisPage: no summary without a report (A2)', () => {
+  it.each([
+    ['a failed request', () => fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { 'X-Verdict-Analysis-Mode': 'mock' })],
+    ['unable_to_analyze', () => fakeResponse(200, { status: 'unable_to_analyze', reason: 'No person is visible.', confidence: 'Low', next_step: 'Upload a clearer photo.' }, { 'X-Verdict-Analysis-Mode': 'openai' })],
+  ] as const)('writes no saved summary for %s, even with automatic saving on', async (_label, response) => {
+    const user = userEvent.setup()
+    window.localStorage.setItem('verdict_saved_summaries_auto', 'true')
+    fetchMock.mockResolvedValue(response())
+    await user.click(await fillForm(user))
+
+    await screen.findByRole('alert')
+    expect(window.localStorage.getItem('verdict_saved_summaries')).toBeNull()
+  })
+})

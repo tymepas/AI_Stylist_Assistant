@@ -487,3 +487,40 @@ Merge commit `4b6c5ae` (feature commit `8355bc6`). Preventive hardening from eng
 ### Not verified
 
 - The files inside the deployed Vercel function were not inspected directly
+
+---
+
+## Report-level mock provenance (A1): PR #30 (2026-12-04)
+
+Merge commit `77f6e3c` (feature commit `abb5ad5`). Engineering backlog item A1.
+
+### Added
+
+- `X-Verdict-Analysis-Mode: mock | openai` on successful `POST /api/analyze` responses (`complete` and `unable_to_analyze`), set from the same `analysisMode` value that selected the branch. Error responses, other endpoints and `OPTIONS` carry none (`lib/services/analysisProvenance.ts`)
+- The browser reads it from the same response (`postFormData` returns `analysisMode`); only exactly `mock` or `openai` count, anything else is `unknown`. It is kept with the validated result, never inferred from report text
+- A fixed, non-dismissible note above the verdict of a mock report: "Example result: mock mode. No photo was analysed."
+
+### Changed
+
+- A new report opens at the top of the page, instantly, with focus on the report; once per result, never for interactions inside it, failures or cancellations
+
+### Unchanged
+
+- Response bodies, schemas and fingerprints, prompts, the verdict engine, CORS and origin policy, spend guard, saved summaries (provenance in summaries is A2)
+
+---
+
+## Saved-summary provenance (A2): pending review and release
+
+Implemented on branch `feat/saved-summary-provenance`; not merged or deployed. Engineering backlog item A2.
+
+### Changed
+
+- Saved summaries are stored as version 2 (`verdict_saved_summaries`, same key), with one added required field, `analysisMode` (`mock`, `openai` or `unknown`): the report's validated A1 value, for manual and automatic saving alike. A missing or unrecognised value is stored as `unknown`
+- Version 1 is still read: each valid entry is returned with `analysisMode: "unknown"` and every other value unchanged; reading writes nothing. The document is stored as version 2 when the user next saves or deletes a summary. Other versions stay unreadable and are never written over
+- History and dashboard cards label every summary "Mock example" (with "No photo was analysed."), "OpenAI analysis" or "Analysis source unknown" (with "The original execution mode is unavailable.")
+- The Save Summary panel, History and Settings list the analysis source and the random ID among the stored fields
+
+### Unchanged
+
+- Cap (30), order, duplicate rule, consent and automatic-saving default, deletion confirmations, no-score `null`, the handling of damaged storage, and everything outside saved summaries

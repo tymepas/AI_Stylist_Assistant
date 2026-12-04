@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { BookmarkCheck, BookmarkPlus, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
+import type { AnalysisMode } from '@/lib/services/analysisProvenance'
 import { buildSavedSummary, deleteSummary, hasSavedSummary, isAutoSaveEnabled, saveSummary } from '@/lib/services/savedSummaryService'
 import type { CompleteAnalysisResult } from '@/types/schema'
 import type { SaveOutcome } from '@/lib/services/savedSummaryService'
@@ -22,6 +23,8 @@ interface SaveSummaryPanelProps {
   analysisId: string
   occasion: string
   garmentMode: GarmentMode | null
+  /** The validated execution mode of this report (A1), stored with its summary. Left out, it is stored as unknown. */
+  analysisMode?: AnalysisMode
 }
 
 type PanelState = 'loading' | 'offer' | 'saved' | 'auto_saved' | 'removed' | 'failed' | 'unreadable' | 'not_saveable'
@@ -34,14 +37,15 @@ type PanelState = 'loading' | 'offer' | 'saved' | 'auto_saved' | 'removed' | 'fa
  * report opens, and the panel says so and offers to remove it. Either way the
  * panel states exactly what is kept: no photos, no descriptions, no text.
  */
-export default function SaveSummaryPanel({ result, analysisId, occasion, garmentMode }: SaveSummaryPanelProps) {
+export default function SaveSummaryPanel({ result, analysisId, occasion, garmentMode, analysisMode = 'unknown' }: SaveSummaryPanelProps) {
   const [state, setState] = useState<PanelState>('loading')
   const attempted = useRef(false)
 
   useEffect(() => {
     if (attempted.current) return
     attempted.current = true
-    const summary = buildSavedSummary(result, { id: analysisId, occasion, garmentMode })
+    // Automatic and manual saving build the same summary, with the same source.
+    const summary = buildSavedSummary(result, { id: analysisId, occasion, garmentMode, analysisMode })
     if (!summary) {
       setState('not_saveable')
       return
@@ -55,10 +59,10 @@ export default function SaveSummaryPanel({ result, analysisId, occasion, garment
       return
     }
     setState(stateAfter(saveSummary(summary), 'auto_saved'))
-  }, [result, analysisId, occasion, garmentMode])
+  }, [result, analysisId, occasion, garmentMode, analysisMode])
 
   function handleSave() {
-    const summary = buildSavedSummary(result, { id: analysisId, occasion, garmentMode })
+    const summary = buildSavedSummary(result, { id: analysisId, occasion, garmentMode, analysisMode })
     if (!summary) {
       setState('not_saveable')
       return
@@ -90,10 +94,10 @@ export default function SaveSummaryPanel({ result, analysisId, occasion, garment
               : state === 'unreadable'
                 ? 'Summaries already stored on this device could not be read, so nothing was changed. You can clear them in History.'
               : state === 'auto_saved'
-                ? 'Saved automatically because you turned on saved summaries. It keeps the verdict, score, occasion, garment mode, the six rating labels and when it was saved, in this browser only. No photos or descriptions.'
+                ? 'Saved automatically because you turned on saved summaries. It keeps the verdict, score, occasion, garment mode, the six rating labels, the analysis source (mock example, OpenAI analysis or unknown), when it was saved and a random ID, in this browser only. No photos or descriptions.'
                 : state === 'removed'
                   ? 'It is no longer stored on this device.'
-                  : 'A summary keeps the verdict, score, occasion, garment mode, the six rating labels and when it was saved, in this browser only. Photos, descriptions and the full report are never kept.'}
+                  : 'A summary keeps the verdict, score, occasion, garment mode, the six rating labels, the analysis source (mock example, OpenAI analysis or unknown), when it was saved and a random ID, in this browser only. Photos, descriptions and the full report are never kept.'}
           </p>
         </div>
       </div>

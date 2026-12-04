@@ -18,8 +18,8 @@ jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 
 const RATINGS = { occasion: 'Excellent', color: 'Good', formality: 'Excellent', seasonality: 'Good', style: 'Good', style_preference_match: 'Fair' } as const
 
-function summary(id: string, occasion: string, savedAt: string): SavedSummary {
-  return { id, occasion, savedAt, garmentMode: 'single', verdict: 'Recommended', score: 3.9, ratings: { ...RATINGS } }
+function summary(id: string, occasion: string, savedAt: string, analysisMode: SavedSummary['analysisMode'] = 'unknown'): SavedSummary {
+  return { id, occasion, savedAt, garmentMode: 'single', verdict: 'Recommended', score: 3.9, ratings: { ...RATINGS }, analysisMode }
 }
 
 beforeAll(() => {
@@ -108,5 +108,89 @@ describe('History', () => {
     expect(screen.getByTestId('history-storage-unavailable')).toBeTruthy()
     expect((screen.getByRole('switch', { name: 'Save summaries automatically' }) as HTMLButtonElement).disabled).toBe(true)
     jest.restoreAllMocks()
+  })
+})
+
+describe('History: where each summary came from (version 2)', () => {
+  const sourceOf = (card: HTMLElement) => within(card).getByTestId('summary-source')
+
+  it('labels every card in words: mock example, OpenAI analysis or unknown', () => {
+    saveSummary(summary('aaaaaaaa-1', 'College', '2026-11-01T09:00:00.000Z', 'unknown'))
+    saveSummary(summary('bbbbbbbb-2', 'Wedding Guest', '2026-11-02T09:00:00.000Z', 'openai'))
+    saveSummary(summary('cccccccc-3', 'Office Work', '2026-11-03T09:00:00.000Z', 'mock'))
+    render(<HistoryPage />)
+    const [mock, openai, unknown] = screen.getAllByRole('article')
+
+    expect(sourceOf(mock).textContent).toBe('Mock exampleNo photo was analysed.')
+    expect(sourceOf(openai).textContent).toBe('OpenAI analysis')
+    expect(sourceOf(unknown).textContent).toBe('Analysis source unknownThe original execution mode is unavailable.')
+    // The label is part of each card's name, so it is announced with the card.
+    expect(mock.getAttribute('aria-label')).toMatch(/, Mock example$/)
+    expect(unknown.getAttribute('aria-label')).toMatch(/, Analysis source unknown$/)
+    // Nothing claims more than the source: no accuracy or "live" wording.
+    expect(document.body.textContent).not.toMatch(/verified|accurate analysis|live analysis/i)
+  })
+
+  it('lists a stored version-1 document with every summary marked unknown, and does not rewrite it', () => {
+    const legacy = { version: 1, summaries: [
+      { id: 'legacy-0001', savedAt: '2026-11-20T09:00:00.000Z', occasion: 'College', garmentMode: 'single', verdict: 'Recommended', score: 3.9, ratings: { ...RATINGS } },
+      { id: 'legacy-0002', savedAt: '2026-11-19T09:00:00.000Z', occasion: 'Office Work', garmentMode: 'outfit_items', verdict: 'Consider Alternatives', score: null, ratings: { ...RATINGS } },
+    ] }
+    const raw = JSON.stringify(legacy)
+    window.localStorage.setItem(SAVED_SUMMARIES_KEY, raw)
+    const setItem = jest.spyOn(Storage.prototype, 'setItem')
+
+    render(<HistoryPage />)
+
+    const cards = screen.getAllByRole('article')
+    expect(cards).toHaveLength(2)
+    for (const card of cards) expect(sourceOf(card).getAttribute('data-analysis-mode')).toBe('unknown')
+    expect(within(cards[1]).getByText('No score')).toBeTruthy()
+    expect(setItem).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem(SAVED_SUMMARIES_KEY)).toBe(raw)
+    jest.restoreAllMocks()
+  })
+
+  it('deletes a legacy summary after confirmation and keeps the other one, now stored as version 2', async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem(SAVED_SUMMARIES_KEY, JSON.stringify({ version: 1, summaries: [
+      { id: 'legacy-0001', savedAt: '2026-11-20T09:00:00.000Z', occasion: 'College', garmentMode: 'single', verdict: 'Recommended', score: 3.9, ratings: { ...RATINGS } },
+      { id: 'legacy-0002', savedAt: '2026-11-19T09:00:00.000Z', occasion: 'Office Work', garmentMode: 'single', verdict: 'Recommended', score: 3.9, ratings: { ...RATINGS } },
+    ] }))
+    render(<HistoryPage />)
+
+    await user.click(screen.getByRole('button', { name: /^Delete the summary for College, saved / }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete summary' }))
+
+    const stored = JSON.parse(window.localStorage.getItem(SAVED_SUMMARIES_KEY) as string)
+    expect(stored.version).toBe(2)
+    expect(stored.summaries).toEqual([{ id: 'legacy-0002', savedAt: '2026-11-19T09:00:00.000Z', occasion: 'Office Work', garmentMode: 'single', verdict: 'Recommended', score: 3.9, ratings: { ...RATINGS }, analysisMode: 'unknown' }])
+  })
+
+  it('turning automatic saving off keeps earlier summaries, their sources and their stored form', async () => {
+    const user = userEvent.setup()
+    saveSummary(summary('aaaaaaaa-1', 'College', '2026-11-01T09:00:00.000Z', 'mock'))
+    window.localStorage.setItem(AUTO_SAVE_KEY, 'true')
+    const before = window.localStorage.getItem(SAVED_SUMMARIES_KEY)
+    render(<HistoryPage />)
+
+    await user.click(screen.getByRole('switch', { name: 'Save summaries automatically' }))
+
+    expect(window.localStorage.getItem(AUTO_SAVE_KEY)).toBeNull()
+    expect(window.localStorage.getItem(SAVED_SUMMARIES_KEY)).toBe(before)
+    expect(readSavedSummaries().summaries.map((entry) => entry.analysisMode)).toEqual(['mock'])
+  })
+
+  it('says what a summary keeps, including the analysis source and the random ID', () => {
+    render(<HistoryPage />)
+    const kept = screen.getByRole('heading', { name: 'What a summary keeps' }).nextElementSibling as HTMLElement
+    expect(within(kept).getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual([
+      'The verdict and score, as calculated',
+      'The occasion and garment mode',
+      'The six rating labels',
+      'The analysis source: mock example, OpenAI analysis or unknown',
+      'When it was saved',
+      'A random ID, used only to tell summaries apart on this device',
+    ])
   })
 })

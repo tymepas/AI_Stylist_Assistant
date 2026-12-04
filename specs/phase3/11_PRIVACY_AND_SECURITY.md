@@ -30,7 +30,7 @@ Five kinds of data handling, kept apart on purpose.
 | Manual style preferences | `verdict_style_profile` | Cleared, or site data cleared | Style profile page; "Clear Style Preferences" in Settings |
 | Style DNA (structured profile, no image) | `verdict_ai_style_profile` | Deleted, regenerated, or site data cleared | Style profile page, "Delete" with confirmation |
 | Profile prompt dismissed | `verdict_profile_prompt_dismissed` | Site data cleared | None (a minor UI preference) |
-| Saved summaries (verdict, score, occasion, garment mode, six rating labels, saved time, random local id) | `verdict_saved_summaries` | Deleted, or site data cleared; at most 30 | History: delete one or all, with confirmation |
+| Saved summaries (verdict, score, occasion, garment mode, six rating labels, saved time, random local id, and with version 2 (A2, pending review) the analysis source: `mock`, `openai` or `unknown`) | `verdict_saved_summaries` | Deleted, or site data cleared; at most 30 | History: delete one or all, with confirmation |
 | Automatic saving on | `verdict_saved_summaries_auto` | Turned off, or site data cleared | History toggle, off by default |
 
 The random local id of a saved summary identifies that summary on this device only; it is never sent anywhere and is not an account or tracking identifier (`specs/phase3/08_STORAGE_SPECIFICATION.md`, "The local summary identifier").
@@ -121,7 +121,7 @@ The application keeps no user profile, photo or report on a server, so the delet
 - **Browser storage is not encrypted** by the application and is readable by any script on the site's origin; a cross-site scripting flaw would expose it. The CSP does not yet restrict script, style, image or connection sources.
 - **Provider and platform retention are not verified here.** This includes the model provider's handling of images, and the hosting platform's log retention.
 - **Requests without an `Origin` header** (scripts, curl) are not stopped by the origin policy; rate limits and the spend guard are what limit them.
-- **Mock results look like real reports** apart from in-report notes that no image was analysed, and a saved summary does not record whether it came from mock mode (`memory/ENGINEERING_BACKLOG.md`, item A).
+- **Analysis provenance is not attestation.** A mock report shows a fixed notice since PR #30 (A1), driven by a server header that names the execution path, not the accuracy of an analysis. With A2 (pending review), a saved summary stores that source; summaries saved before it stay "unknown". Saved summaries live in the browser and are not tamper-proof: anyone or any script with access to this origin's storage could change them (`memory/ENGINEERING_BACKLOG.md`, item A).
 - **Shared devices.** Anyone using the same browser profile can see saved summaries and profiles.
 
 ---

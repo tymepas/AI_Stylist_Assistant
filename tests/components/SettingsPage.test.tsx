@@ -71,3 +71,12 @@ describe('Settings: what clearing removes', () => {
     expect(toast.error).toHaveBeenCalledWith('Your browser did not allow the style preferences to be removed from this device.')
   })
 })
+
+describe('Settings: what a saved summary keeps', () => {
+  it('names every stored field, the analysis source and the random ID included, and nothing more', () => {
+    render(<SettingsPage />)
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('A summary keeps only the verdict, score, occasion, garment mode, six rating labels, the analysis source (mock example, OpenAI analysis or unknown), when it was saved and a random ID, in this browser.')
+    expect(text).toContain('A summary keeps the verdict, score, occasion, garment mode, six rating labels, analysis source (mock example, OpenAI analysis or unknown), save time and a random ID of one decision in this browser. Photos and report text are never kept.')
+  })
+})

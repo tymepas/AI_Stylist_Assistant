@@ -11,7 +11,7 @@ const PRIVACY = [
   'Photos stay on your device until you press Analyze or generate Style DNA.',
   'They are then sent to Verdict and to the AI provider for that one analysis.',
   'Verdict does not keep your photos afterwards, and full reports are not saved.',
-  'Nothing is saved unless you save a summary yourself or turn on automatic saving. A summary keeps only the verdict, score, occasion, garment mode, six rating labels and when it was saved, in this browser.',
+  'Nothing is saved unless you save a summary yourself or turn on automatic saving. A summary keeps only the verdict, score, occasion, garment mode, six rating labels, the analysis source (mock example, OpenAI analysis or unknown), when it was saved and a random ID, in this browser.',
 ]
 
 export default function SettingsPage() {
@@ -61,7 +61,7 @@ export default function SettingsPage() {
       <section aria-labelledby="summaries-heading" className="surface-quiet p-6 sm:p-8">
         <h3 id="summaries-heading" className="font-display text-3xl text-foreground">Saved summaries</h3>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Optional. Automatic saving is off by default, and nothing is saved unless you choose to. A summary keeps the verdict, score, occasion, garment mode, six rating labels and save time of one decision in this browser. Photos and report text are never kept. Turn automatic saving on or off, and delete summaries, in History.
+          Optional. Automatic saving is off by default, and nothing is saved unless you choose to. A summary keeps the verdict, score, occasion, garment mode, six rating labels, analysis source (mock example, OpenAI analysis or unknown), save time and a random ID of one decision in this browser. Photos and report text are never kept. Turn automatic saving on or off, and delete summaries, in History.
         </p>
         {/* h-auto and whitespace-normal let the label wrap inside the card at 320 px instead of overflowing it. */}
         <Button asChild variant="outline" className="focus-ring mt-5 h-auto min-h-10 max-w-full whitespace-normal py-2 text-left">
