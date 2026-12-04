@@ -6,6 +6,8 @@
  * values with a title and message that are safe to show to the user.
  */
 
+import { ANALYSIS_MODE_HEADER, analysisModeFromHeader, type AnalysisMode } from '@/lib/services/analysisProvenance'
+
 /** Above the route's 60 s maxDuration, so the server normally answers first. */
 export const UPLOAD_TIMEOUT_MS = 70_000
 
@@ -37,6 +39,13 @@ export interface UploadFailure {
 export interface UploadSuccess {
   ok: true
   data: unknown
+  /**
+   * `X-Verdict-Analysis-Mode` of this same response (lib/services/analysisProvenance.ts).
+   * Transport metadata only: never part of `data`, never stored. `unknown` when the
+   * header is missing or not exactly one documented value, as on every endpoint but
+   * `POST /api/analyze`.
+   */
+  analysisMode: AnalysisMode
 }
 
 export type UploadResult = UploadSuccess | UploadFailure
@@ -121,7 +130,8 @@ export async function postFormData(
     }
 
     try {
-      return { ok: true, data: await response.json() }
+      const data = await response.json()
+      return { ok: true, data, analysisMode: analysisModeFromHeader(response.headers.get(ANALYSIS_MODE_HEADER)) }
     } catch (error) {
       if (controller.signal.aborted) throw error
       return failure('invalid_response', 'Something Went Wrong', 'We received an unexpected response. Please try again.', { status: response.status })

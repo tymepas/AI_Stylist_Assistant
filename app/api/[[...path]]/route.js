@@ -25,6 +25,7 @@ import { MAX_OCCASION_LENGTH } from '@/lib/services/requestLimits'
 import { isKnownOccasion, occasionContextOf } from '@/lib/constants/occasionProfiles'
 import { applySpendRejectionHeaders, reserveSpend } from '@/lib/spend/spendGuard'
 import { ALLOWED_METHODS, applyCorsHeaders, evaluateOrigin, isStateChanging } from '@/lib/security/originPolicy'
+import { ANALYSIS_MODE_HEADER } from '@/lib/services/analysisProvenance'
 
 // Vercel function limit. Must stay above every OpenAI timeout (lib/services/openai/modelConfig.ts)
 // and equal ROUTE_MAX_DURATION_S (lib/spend/spendConfig.ts), which sizes spend reservations.
@@ -283,7 +284,7 @@ async function handleRoute(request, { params }) {
           // No consistency check: a mock result describes no photo, and its fixed demo explanations would raise flags that mean nothing.
         }
         logMockCompleted('analysis', mockAnalysis.status)
-        return handleCORS(NextResponse.json(mockAnalysis))
+        return handleCORS(withAnalysisMode(NextResponse.json(mockAnalysis), analysisMode))
       }
 
       if (analysisMode !== 'openai') {
@@ -341,7 +342,7 @@ async function handleRoute(request, { params }) {
           )
         }
 
-        return handleCORS(NextResponse.json(result))
+        return handleCORS(withAnalysisMode(NextResponse.json(result), analysisMode))
       } catch (error) {
         analysisError = error
         if (error instanceof OpenAIAnalysisError) {
@@ -385,6 +386,19 @@ async function handleRoute(request, { params }) {
 
 // Export all HTTP methods
 export const GET = handleRoute
+
+/**
+ * Marks a successful analysis response with the branch that produced it
+ * (lib/services/analysisProvenance.ts). Called only where the mock or the
+ * OpenAI branch returns its result, with the same `analysisMode` value that
+ * selected the branch, so the header cannot disagree with the body. Error
+ * responses never carry it. Not exposed to other origins: the first-party page
+ * reads it same-origin, and the CORS policy is unchanged.
+ */
+function withAnalysisMode(response, analysisMode) {
+  response.headers.set(ANALYSIS_MODE_HEADER, analysisMode)
+  return response
+}
 
 /** 429 or 503 from the spend guard, with Retry-After when retrying can help. */
 function createSpendRejectionResponse(rejection) {

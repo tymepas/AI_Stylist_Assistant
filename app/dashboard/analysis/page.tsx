@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CheckCircle2, HelpCircle, ImageOff, LucideIcon, Pencil, Sparkles, WifiOff } from 'lucide-react'
@@ -22,6 +22,7 @@ import { createSummaryId } from '@/lib/services/savedSummaryService'
 import { validateImageMeta } from '@/lib/services/analysisService'
 import { utf8ByteLength } from '@/lib/services/requestLimits'
 import { postFormData, type UploadFailureKind } from '@/lib/services/uploadRequest'
+import type { AnalysisMode } from '@/lib/services/analysisProvenance'
 import { isWithinRequestBudget } from '@/lib/images/prepareImageForUpload'
 import { readStorage, writeStorage } from '@/lib/services/browserStorage'
 import { emptyProfile, getProfile, saveProfile } from '@/lib/services/styleProfileService'
@@ -73,6 +74,9 @@ function iconForFailure(kind: UploadFailureKind): LucideIcon | undefined {
 
 /** Shown for any response that is not a valid result. The inputs stay; nothing is sent again until the user asks. */
 const UNEXPECTED_RESPONSE: ErrorInfo = { title: 'Something Went Wrong', message: 'We received an unexpected response. Please try again.' }
+
+// Before paint in the browser; a plain effect during the server render, where there is nothing to position.
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 function useObjectURL(file: File | null): string | null {
   const [url, setUrl] = useState<string | null>(null)
@@ -127,7 +131,9 @@ export default function AnalysisPage() {
   const [occasion, setOccasion] = useState<string>('')
   const [preferences, setPreferences] = useState<StyleProfile>(emptyProfile)
   const [stage, setStage] = useState<Stage>('form')
-  const [result, setResult] = useState<CompleteAnalysisResult | null>(null)
+  // The shown result together with where it came from, set and cleared as one value, so the provenance of an
+  // earlier report can never appear on a later one.
+  const [report, setReport] = useState<{ result: CompleteAnalysisResult; analysisMode: AnalysisMode } | null>(null)
   // A random local id for the shown result, so a saved summary of it is never stored twice.
   const [analysisId, setAnalysisId] = useState<string | null>(null)
   const [errorInfo, setErrorInfo] = useState<ErrorInfo | null>(null)
@@ -146,6 +152,17 @@ export default function AnalysisPage() {
 
   // Leaving the page stops waiting for an in-flight analysis.
   useEffect(() => () => requestRef.current?.abort(), [])
+
+  // A new report replaces the review step, which may have been scrolled down. Start it at the top of the
+  // page, so its first lines (a mock notice, then the verdict) are what is seen, and move focus to it for
+  // keyboard and screen-reader users. `report` changes only when a new result is shown or cleared, so this
+  // runs once per result, never when something inside the report changes. Instant, never animated.
+  const reportRef = useRef<HTMLElement>(null)
+  useBrowserLayoutEffect(() => {
+    if (!report) return
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    reportRef.current?.focus({ preventScroll: true })
+  }, [report])
 
   const garmentProblem = garmentMode ? garmentCountProblem(garmentMode, garments.length) : 'Choose how many garment photos you have.'
 
@@ -226,6 +243,7 @@ export default function AnalysisPage() {
 
     submittingRef.current = true
     setIsSubmitting(true)
+    setReport(null)
     setStage('loading')
     const controller = new AbortController()
     requestRef.current = controller
@@ -274,7 +292,8 @@ export default function AnalysisPage() {
         return
       }
 
-      setResult(data)
+      // The provenance read from the same response as this validated body. It never affects validation.
+      setReport({ result: data, analysisMode: outcome.analysisMode })
       setAnalysisId(createSummaryId())
       setStage('result')
     } catch {
@@ -298,7 +317,7 @@ export default function AnalysisPage() {
     setOccasion('')
     setFormStep(STEP.photo)
     setStage('form')
-    setResult(null)
+    setReport(null)
     setAnalysisId(null)
     setErrorInfo(null)
   }
@@ -309,7 +328,7 @@ export default function AnalysisPage() {
     setOccasion('')
     setFormStep(garmentMode ? STEP.garments : STEP.mode)
     setStage('form')
-    setResult(null)
+    setReport(null)
     setAnalysisId(null)
     setErrorInfo(null)
   }
@@ -326,8 +345,8 @@ export default function AnalysisPage() {
   }
 
   if (stage === 'loading') return <LoadingAnalysis />
-  if (stage === 'result' && result) {
-    return <DecisionReport result={result} onReset={handleReset} onCompare={handleCompare} occasion={occasion} analysisId={analysisId ?? undefined} garmentMode={garmentMode} />
+  if (stage === 'result' && report) {
+    return <DecisionReport ref={reportRef} result={report.result} analysisMode={report.analysisMode} onReset={handleReset} onCompare={handleCompare} occasion={occasion} analysisId={analysisId ?? undefined} garmentMode={garmentMode} />
   }
   if (stage === 'error' && errorInfo) {
     return <ErrorState title={errorInfo.title} message={errorInfo.message} icon={errorInfo.icon} onRetry={handleRetryFromError} />

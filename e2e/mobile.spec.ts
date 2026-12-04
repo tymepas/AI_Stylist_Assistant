@@ -158,9 +158,11 @@ test('the report of an outfit is readable on a phone', async ({ page, api }) => 
 
   // Each section can be scrolled to and is laid out within the screen, in the report's reading order.
   for (const heading of ['Office Work', 'The six ratings', 'The pieces of the outfit', 'What Verdict AI observed', 'What limited this assessment', 'Things to consider', 'What this is based on', 'Shopping Advisor']) {
-    const section = report.getByRole('region', { name: heading, exact: true })
-    await section.scrollIntoViewIfNeeded()
-    await expect(section.getByRole('heading', { name: heading, exact: true })).toBeInViewport()
+    // The heading is what is scrolled to: a section taller than the screen is centred by
+    // scrollIntoViewIfNeeded, which can leave its own heading above the viewport.
+    const sectionHeading = report.getByRole('region', { name: heading, exact: true }).getByRole('heading', { name: heading, exact: true })
+    await sectionHeading.scrollIntoViewIfNeeded()
+    await expect(sectionHeading).toBeInViewport()
   }
 
   // Opening the evidence behind a rating does not widen the page.

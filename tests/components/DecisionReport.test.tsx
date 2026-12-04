@@ -6,10 +6,14 @@
  * stated next to it, and the advisor is advice with no score or verdict of its own.
  */
 
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DecisionReport from '@/components/fashion/DecisionReport'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
+import type { AnalysisMode } from '@/lib/services/analysisProvenance'
+import { readSavedSummaries, SAVED_SUMMARIES_KEY, SAVED_SUMMARIES_VERSION } from '@/lib/services/savedSummaryService'
 import type { CompleteAnalysisResult, Rating, ShoppingAdvisor } from '@/types/schema'
 import { allRated, dimension, VALID_RECOMMENDATION } from '../helpers/fixtures'
 
@@ -363,5 +367,82 @@ describe('actions', () => {
     await user.click(screen.getByRole('button', { name: /Start New Analysis/ }))
     expect(onCompare).toHaveBeenCalledTimes(1)
     expect(onReset).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('report provenance', () => {
+  const NOTICE = 'Example result: mock mode. No photo was analysed.'
+  const renderWithMode = (analysisMode: AnalysisMode | undefined, result = resultWith('Good'), analysisId?: string) =>
+    render(<DecisionReport result={result} analysisMode={analysisMode} analysisId={analysisId} garmentMode={analysisId ? 'single' : undefined} occasion="Client Meeting" onReset={() => undefined} onCompare={() => undefined} />)
+  const reportMarkup = () => screen.getByRole('article', { name: 'Decision report' }).innerHTML
+
+  beforeEach(() => window.localStorage.clear())
+
+  it('shows the fixed notice for a mock result, as a note, before the verdict heading', () => {
+    renderWithMode('mock')
+    const notice = screen.getByTestId('mock-result-notice')
+
+    expect(notice.textContent).toBe(NOTICE)
+    expect(notice.getAttribute('role')).toBe('note')
+    // Not a live region: it is part of the report from the first render and is not announced again.
+    expect(notice.getAttribute('aria-live')).toBeNull()
+    expect(within(notice).queryByRole('button')).toBeNull()
+    const verdict = screen.getAllByRole('heading')[0]
+    expect(verdict.textContent).toBe('Recommended')
+    expect(notice.compareDocumentPosition(verdict) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each(['openai', 'unknown', undefined] as const)('shows no notice for %s', (mode) => {
+    renderWithMode(mode)
+    expect(screen.queryByTestId('mock-result-notice')).toBeNull()
+    expect(screen.queryByText(/mock mode/i)).toBeNull()
+  })
+
+  it('makes no live-analysis claim for openai or unknown: the report is exactly as before', () => {
+    const { unmount } = renderWithMode(undefined)
+    const before = reportMarkup()
+    unmount()
+    for (const mode of ['openai', 'unknown'] as const) {
+      const { unmount: unmountMode } = renderWithMode(mode)
+      expect(reportMarkup()).toBe(before)
+      expect(screen.getByRole('article', { name: 'Decision report' }).textContent).not.toMatch(/\b(live|openai|real analysis|photo was analy[sz]ed)\b/i)
+      unmountMode()
+    }
+  })
+
+  it('leaves everything else in a mock report unchanged: verdict, score, ratings, evidence and optional sections', () => {
+    const result = resultWith('Good', { color: { rating: 'Fair', confidence: 'Low' } }, advisor([VALID_RECOMMENDATION]), { garmentMode: 'same_garment_views' })
+    const { unmount } = renderWithMode(undefined, result)
+    const plain = reportMarkup()
+    unmount()
+
+    renderWithMode('mock', result)
+    const notice = screen.getByTestId('mock-result-notice')
+    notice.remove()
+    expect(reportMarkup()).toBe(plain)
+  })
+
+  it('saves the same version-1 summary with or without the notice: provenance is not stored', async () => {
+    const user = userEvent.setup()
+    // A complete result with a known occasion, as in SaveSummaryPanel.test.tsx: the panel offers to save only such results.
+    const fixture = JSON.parse(readFileSync(path.join(process.cwd(), 'e2e', 'fixtures', 'analysis-responses', 'single-garment-full.json'), 'utf8')).body as CompleteAnalysisResult
+    const saveAndRead = async (mode: AnalysisMode | undefined, id: string) => {
+      const { unmount } = renderWithMode(mode, fixture, id)
+      await user.click(await screen.findByRole('button', { name: 'Save summary' }))
+      unmount()
+      return readSavedSummaries().summaries.find((entry) => entry.id === id)
+    }
+
+    const plain = await saveAndRead(undefined, 'a1-summary-0001')
+    const mock = await saveAndRead('mock', 'a1-summary-0002')
+    const raw = window.localStorage.getItem(SAVED_SUMMARIES_KEY) ?? ''
+
+    expect(plain).toBeDefined()
+    expect(Object.keys(mock ?? {}).sort()).toEqual(Object.keys(plain ?? {}).sort())
+    const { id: _a, savedAt: _b, ...plainRest } = plain as unknown as Record<string, unknown>
+    const { id: _c, savedAt: _d, ...mockRest } = mock as unknown as Record<string, unknown>
+    expect(mockRest).toEqual(plainRest)
+    expect(JSON.parse(raw).version).toBe(SAVED_SUMMARIES_VERSION)
+    expect(raw).not.toMatch(/mock|openai|provenance|analysis_?mode/i)
   })
 })
