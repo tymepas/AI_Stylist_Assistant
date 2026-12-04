@@ -134,7 +134,7 @@ Damaged, blocked and full storage (`readSavedSummaries()`, `saveSummary()`):
 | Storage blocked (reading throws) | Status `storage_unavailable`. History says the browser does not allow saving; nothing is written, and the test for this condition only reads |
 | Stored value is not JSON, or is not a `{ version, summaries }` document | Status `unreadable`. Nothing is shown and **nothing is saved over it**; History offers "Clear unreadable data" behind a confirmation |
 | Version-1 document | Read as described above; every entry `unknown`; nothing written until the user saves or deletes a summary |
-| Document of an unsupported version (any other than 1 or 2, for example written by a newer build) | Treated as `unreadable`, as above, so a rollback can never delete a newer build's summaries |
+| Document of an unsupported version (any other than 1 or 2, for example written by a newer build) | Treated as `unreadable`, as above. Ordinary saves and individual deletions are refused when the stored document has an unsupported version. Explicit user-confirmed clearing remains available. Concurrent-tab writes are not transactionally protected |
 | Version-2 document opened by an older build (version 1 only) | The older build treats it as an unsupported version: `unreadable`, nothing shown, its saves and single deletions refused, the stored text unchanged. Only its "Clear unreadable data", after a confirmation, removes it. An older build cannot display version-2 summaries |
 | Single entries that fail validation | Skipped and counted; History says how many could not be read. The rest are shown |
 | Quota full on write | `saveSummary()` returns `storage_failed`; the panel says the summary could not be saved. Nothing partial is written |
