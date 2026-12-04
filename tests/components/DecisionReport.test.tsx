@@ -422,7 +422,7 @@ describe('report provenance', () => {
     expect(reportMarkup()).toBe(plain)
   })
 
-  it('saves the same version-1 summary with or without the notice: provenance is not stored', async () => {
+  it('saves the report source with its summary (version 2): mock for a mock report, unknown without one, all else the same', async () => {
     const user = userEvent.setup()
     // A complete result with a known occasion, as in SaveSummaryPanel.test.tsx: the panel offers to save only such results.
     const fixture = JSON.parse(readFileSync(path.join(process.cwd(), 'e2e', 'fixtures', 'analysis-responses', 'single-garment-full.json'), 'utf8')).body as CompleteAnalysisResult
@@ -438,11 +438,17 @@ describe('report provenance', () => {
     const raw = window.localStorage.getItem(SAVED_SUMMARIES_KEY) ?? ''
 
     expect(plain).toBeDefined()
-    expect(Object.keys(mock ?? {}).sort()).toEqual(Object.keys(plain ?? {}).sort())
-    const { id: _a, savedAt: _b, ...plainRest } = plain as unknown as Record<string, unknown>
-    const { id: _c, savedAt: _d, ...mockRest } = mock as unknown as Record<string, unknown>
+    expect(Object.keys(mock ?? {}).sort()).toEqual(['analysisMode', 'garmentMode', 'id', 'occasion', 'ratings', 'savedAt', 'score', 'verdict'])
+    expect(Object.keys(plain ?? {}).sort()).toEqual(Object.keys(mock ?? {}).sort())
+    expect(plain?.analysisMode).toBe('unknown')
+    expect(mock?.analysisMode).toBe('mock')
+    // The source is the only difference: verdict, score, occasion, mode and ratings are the same.
+    const { id: _a, savedAt: _b, analysisMode: _c, ...plainRest } = plain as unknown as Record<string, unknown>
+    const { id: _d, savedAt: _e, analysisMode: _f, ...mockRest } = mock as unknown as Record<string, unknown>
     expect(mockRest).toEqual(plainRest)
     expect(JSON.parse(raw).version).toBe(SAVED_SUMMARIES_VERSION)
-    expect(raw).not.toMatch(/mock|openai|provenance|analysis_?mode/i)
+    expect(JSON.parse(raw).version).toBe(2)
+    // Only the mode value itself, never report text, model output or a request id.
+    expect(raw).not.toMatch(/provenance|analysis_mode|request|gpt|No photo was analysed/i)
   })
 })

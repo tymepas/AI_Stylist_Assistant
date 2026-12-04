@@ -12,6 +12,8 @@ import path from 'node:path'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DecisionReport from '@/components/fashion/DecisionReport'
+import SaveSummaryPanel from '@/components/fashion/SaveSummaryPanel'
+import type { AnalysisMode } from '@/lib/services/analysisProvenance'
 import { AUTO_SAVE_KEY, SAVED_SUMMARIES_KEY, readSavedSummaries } from '@/lib/services/savedSummaryService'
 import type { CompleteAnalysisResult } from '@/types/schema'
 
@@ -82,5 +84,65 @@ describe('saving a summary from the report', () => {
   it('shows no save option without an analysis id', () => {
     renderReport(body('single-garment-full'))
     expect(screen.queryByTestId('save-summary')).toBeNull()
+  })
+})
+
+describe('the analysis source is saved with the summary (version 2)', () => {
+  const stored = () => JSON.parse(window.localStorage.getItem(SAVED_SUMMARIES_KEY) as string) as { version: number; summaries: Array<Record<string, unknown>> }
+  const renderWithMode = (analysisMode: AnalysisMode | undefined, analysisId: string, ui: 'report' | 'panel' = 'report') =>
+    ui === 'report'
+      ? render(<DecisionReport result={body('single-garment-full')} analysisMode={analysisMode} occasion="Corporate Interview" garmentMode="single" analysisId={analysisId} onReset={() => undefined} onCompare={() => undefined} />)
+      : render(<SaveSummaryPanel result={body('single-garment-full')} analysisMode={analysisMode} occasion="Corporate Interview" garmentMode="single" analysisId={analysisId} />)
+
+  it.each(['mock', 'openai', 'unknown'] as const)('a manual save of a %s report stores that source in a version-2 summary', async (mode) => {
+    const user = userEvent.setup()
+    renderWithMode(mode, `manual-${mode}-0001`)
+    await user.click(await screen.findByRole('button', { name: 'Save summary' }))
+
+    expect(stored().version).toBe(2)
+    expect(stored().summaries).toHaveLength(1)
+    expect(stored().summaries[0]).toMatchObject({ id: `manual-${mode}-0001`, analysisMode: mode, verdict: 'Highly Recommended', score: 4.9 })
+    expect(Object.keys(stored().summaries[0])).toHaveLength(8)
+  })
+
+  it.each(['mock', 'openai'] as const)('an automatic save of a %s report stores the same source', async (mode) => {
+    window.localStorage.setItem(AUTO_SAVE_KEY, 'true')
+    renderWithMode(mode, `auto-${mode}-0001`)
+    expect((await screen.findByTestId('save-summary')).textContent).toContain('Saved automatically')
+    expect(stored().summaries).toEqual([expect.objectContaining({ id: `auto-${mode}-0001`, analysisMode: mode })])
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['not a known mode', 'production' as AnalysisMode],
+  ])('stores unknown when the source is %s', async (_label, mode) => {
+    const user = userEvent.setup()
+    renderWithMode(mode, 'source-unknown-0001', 'panel')
+    await user.click(await screen.findByRole('button', { name: 'Save summary' }))
+    expect(stored().summaries[0].analysisMode).toBe('unknown')
+  })
+
+  it('with automatic saving off, a mock report writes nothing until the user saves', async () => {
+    renderWithMode('mock', 'opt-out-0001')
+    await screen.findByRole('button', { name: 'Save summary' })
+    expect(window.localStorage.getItem(SAVED_SUMMARIES_KEY)).toBeNull()
+  })
+
+  it('says that the analysis source and a random ID are kept, and still that photos and the full report are not', async () => {
+    renderWithMode('mock', 'disclosure-0001')
+    const panel = await screen.findByTestId('save-summary')
+    expect(panel.textContent).toContain('the analysis source (mock example, OpenAI analysis or unknown), when it was saved and a random ID, in this browser only')
+    expect(panel.textContent).toContain('Photos, descriptions and the full report are never kept.')
+  })
+
+  it('stores null for a report that showed no score', async () => {
+    const user = userEvent.setup()
+    const noScore = JSON.parse(JSON.stringify(body('single-garment-full'))) as CompleteAnalysisResult
+    for (const key of ['occasion', 'color', 'formality', 'seasonality', 'style_preference_match'] as const) noScore.dimensions[key].rating = 'Unable to Evaluate'
+    noScore.overall_recommendation = 'Consider Alternatives'
+    noScore.verdict_score = 0
+    render(<SaveSummaryPanel result={noScore} analysisMode="openai" occasion="Corporate Interview" garmentMode="single" analysisId="no-score-0001" />)
+    await user.click(await screen.findByRole('button', { name: 'Save summary' }))
+    expect(stored().summaries[0]).toMatchObject({ score: null, verdict: 'Consider Alternatives', analysisMode: 'openai' })
   })
 })

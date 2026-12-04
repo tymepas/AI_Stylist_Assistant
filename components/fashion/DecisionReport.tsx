@@ -26,7 +26,7 @@ interface DecisionReportProps {
    * Where the server says this result came from, read from the response that carried it.
    * Only `mock` changes the report: it adds a fixed notice above the verdict. `openai` and
    * `unknown` (or leaving it out) show the report as before; neither is presented as proof
-   * that a photo was analysed.
+   * that a photo was analysed. A saved summary of this report stores the same value.
    */
   analysisMode?: AnalysisMode
   onReset: () => void
@@ -438,7 +438,7 @@ const DecisionReport = forwardRef<HTMLElement, DecisionReportProps>(function Dec
       <div className="space-y-6 border-t border-border pt-8">
         {analysisId ? (
           <ReportSectionBoundary name="Saving a summary">
-            <SaveSummaryPanel result={result} analysisId={analysisId} occasion={reportOccasion} garmentMode={chosenMode} />
+            <SaveSummaryPanel result={result} analysisId={analysisId} occasion={reportOccasion} garmentMode={chosenMode} analysisMode={analysisMode} />
           </ReportSectionBoundary>
         ) : null}
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">

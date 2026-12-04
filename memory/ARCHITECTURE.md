@@ -1,6 +1,6 @@
 # Architecture
 
-Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`). Where this document and the code disagree, the code is right and this document is out of date.
+Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`), report-level provenance from PR #30 (`77f6e3c`) and saved-summary provenance (A2, pending review). Where this document and the code disagree, the code is right and this document is out of date.
 
 Browser (image preparation, request) → API route (origin check, size limits) → server image intake (decode, re-encode, strip metadata) → spend reservation (live mode only) → one multimodal model call → core JSON validation → verdict calculated by application code → independent validation of each advisory block → browser validation of the whole response → decision report → optional local saved summary.
 
@@ -99,6 +99,14 @@ The browser validates every analysis response before it shows anything (`lib/ser
 - **Recovery.** The photos, garment mode, occasion and preferences stay in the form; "Try Again" returns to the review step. Nothing is retried automatically.
 - **Containment.** `components/fashion/ReportSectionBoundary.tsx` wraps the optional report sections only, so a fault in one section does not take down the report. The verdict, score and ratings are deliberately not wrapped.
 - **Not checked.** The browser does not check that the band, the score and the ratings agree with each other. See `memory/ENGINEERING_BACKLOG.md`, item E.
+
+## Analysis provenance (A1, PR #30) and saved-summary provenance (A2, pending review)
+
+- **Server.** A successful `POST /api/analyze` response (`complete` or `unable_to_analyze`) carries `X-Verdict-Analysis-Mode: mock | openai`, set where the mock or the OpenAI branch returns its result, from the same `analysisMode` value that chose the branch (`withAnalysisMode` in `app/api/[[...path]]/route.js`; names in `lib/services/analysisProvenance.ts`). Errors, other endpoints and `OPTIONS` carry none. The body, schemas and CORS policy are unchanged; the first-party page reads the header same-origin, and it is not exposed to other origins.
+- **Browser.** `postFormData` returns the header's value as `analysisMode`: exactly `mock` or `openai`, anything else (missing, empty, combined, other) `unknown`. The analysis page keeps it with the validated result in one state value; it is never inferred from the report's content and never affects validation.
+- **Report.** For `mock`, a fixed note above the verdict: "Example result: mock mode. No photo was analysed." A new report opens at the top of the page with focus on the report article, once per result.
+- **Saved summaries (A2).** The same value is stored with a saved summary (storage version 2, `analysisMode`), by manual and automatic saving alike, and labelled on History and dashboard cards. Summaries saved before version 2 are read as `unknown`; see `specs/phase3/08_STORAGE_SPECIFICATION.md`.
+- **What it means.** The header names the server path that ran. It is not proof that a model interpreted the photos correctly, and a value kept in the browser is not tamper-proof.
 
 ## Camera capture and browser image preparation
 

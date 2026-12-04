@@ -6,6 +6,7 @@ Backlog version 1, 2026-12-03, baseline `main` at `57492ea`. Consolidates the fo
 |---|---|---|
 | 1 | 2026-12-03 | First consolidated backlog (documentation sync after PRs #24 to #26), with the product owner's directions of the same day |
 | 2 | 2026-12-03 | Item J completed (investigation, then preventive hardening in PR #28, `main` at `4b6c5ae`); prompt-loader caching of a failed read recorded as item M |
+| 3 | 2026-12-04 | A1 released (PR #30, merge `77f6e3c`); A2 implemented on branch `feat/saved-summary-provenance`, pending review and release |
 
 ## Product-owner directions (2026-12-03)
 
@@ -13,7 +14,7 @@ These set the direction of future work. They are decisions about what to build n
 
 | Item | Direction |
 |---|---|
-| A. Mock-result provenance | Address **both** report-level provenance and saved-summary provenance, as separately scoped pieces of work. Existing saved summaries stay "unknown" unless reliable provenance is already available; they are never classified after the fact |
+| A. Mock-result provenance | Address **both** report-level provenance and saved-summary provenance, as separately scoped pieces of work. Existing saved summaries stay "unknown" unless reliable provenance is already available; they are never classified after the fact. **A1 released 2026-12-04 (PR #30); A2 implemented, pending review** (see item A) |
 | D. Deterministic rounding | The 43 score and 2 band discrepancies justify a dedicated correction task. It must include exhaustive verification of every rating combination, boundary tests, and an assessment of compatibility with existing saved summaries and evaluation baselines. `computeVerdict()` is not changed until that task is approved |
 | E. Browser verdict integrity | Preferred direction: **fail closed** when ratings, score and band contradict each other. Show a clear verification failure instead of presenting an inconsistent result as trustworthy, keep inconsistent results out of History, and handle the legitimate no-score case explicitly. Detailed design needs separate approval |
 | H. Golden dataset | Non-billable preparation first: image sourcing, human review planning and replay evaluation come before any further paid model testing. **No paid calls are currently authorized** |
@@ -28,16 +29,16 @@ Reliability, provenance and evaluation come before new product scope.
 |---|---|---|---|---|---|
 | Done (PR #27) | L. Saved-summary local id in the technical privacy documentation | — | No | No | No |
 | Done (PR #28) | J. Investigate whether the Style DNA prompt file is deployed; preventive packaging hardening | — | No | No | No |
-| 1 | A1. Report-level mock provenance (response header and banner) | High | No | Additive response header | No |
-| 2 | A2. Saved-summary provenance | High, after A1 | No | **Yes**: saved-summary schema | No |
-| 3 | B. Block-level validity metrics in the benchmark | High | No | No (developer tooling) | No |
-| 4 | C. Replay the existing smoke-test recordings | Medium | No | No | No |
-| 5 | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
-| 6 | D. Deterministic rounding correction | Medium; direction set, implementation needs approval | No | No | **Yes**: 43 scores and 2 bands |
-| 7 | E. Browser verdict integrity, fail closed | Medium, after D | No | No | Yes: an inconsistent response is refused, not shown |
-| 8 | F. `colour_not_observed` false positive | Low | No | No | No (flags never affect the verdict) |
-| 9 | H. Golden dataset: non-billable preparation, then a measured baseline | High value, blocked on images and review | Preparation: no. Baseline: **yes, not authorized** | No | No |
-| 10 | K. Small hygiene items | Low | No | No | No |
+| Done (PR #30) | A1. Report-level mock provenance (response header, notice, report entry position) | — | No | Additive response header | No |
+| In review | A2. Saved-summary provenance (storage version 2) | High | No | **Yes**: saved-summary schema | No |
+| 1 | B. Block-level validity metrics in the benchmark | High | No | No (developer tooling) | No |
+| 2 | C. Replay the existing smoke-test recordings | Medium | No | No | No |
+| 3 | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
+| 4 | D. Deterministic rounding correction | Medium; direction set, implementation needs approval | No | No | **Yes**: 43 scores and 2 bands |
+| 5 | E. Browser verdict integrity, fail closed | Medium, after D | No | No | Yes: an inconsistent response is refused, not shown |
+| 6 | F. `colour_not_observed` false positive | Low | No | No | No (flags never affect the verdict) |
+| 7 | H. Golden dataset: non-billable preparation, then a measured baseline | High value, blocked on images and review | Preparation: no. Baseline: **yes, not authorized** | No | No |
+| 8 | K. Small hygiene items | Low | No | No | No |
 | Unscheduled | M. Prompt loaders keep a failed read until restart | Low (reliability) | No | No | No |
 | Later | I. Future product proposals | — | Depends | Likely | Depends |
 
@@ -45,6 +46,10 @@ Reliability, provenance and evaluation come before new product scope.
 
 ## A. Mock-result provenance
 
+- **Status (2026-12-04).**
+  - **A1: released** in PR #30 (merge `77f6e3c`). Successful `POST /api/analyze` responses carry `X-Verdict-Analysis-Mode: mock | openai`, set from the same `analysisMode` value that chose the branch; errors carry none. The browser accepts only exactly `mock` or `openai` (anything else is `unknown`), keeps the value with the validated result, and shows "Example result: mock mode. No photo was analysed." above the verdict of a mock report. A new report opens at the top of the page with focus on it. The response body, schemas and CORS policy are unchanged.
+  - **A2: implemented on branch `feat/saved-summary-provenance`, pending review and release.** Saved summaries move to storage version 2, which adds one required field, `analysisMode` (`mock`, `openai` or `unknown`), taken from the report's validated A1 value for manual and automatic saving. Version-1 summaries are still read, each marked `unknown`, with every other value unchanged and nothing written by reading; they are stored as version 2 only when the user next saves or deletes a summary. History and the dashboard label every summary "Mock example", "OpenAI analysis" or "Analysis source unknown". Details: `specs/phase3/08_STORAGE_SPECIFICATION.md`.
+  - The options and direction below are the record of how A was decided (2026-12-03).
 - **Problem.** `ANALYSIS_MODE` defaults to `mock`. In mock mode `getMockAnalysis()` returns one of three fixed scenarios, whatever photos were uploaded, and the report looks like a real analysis. The only signal is the text "Mock example: no image was analysed" inside the observations and evidence (`lib/services/mockVisualEvidence.ts`), not a statement at the top. The browser has no trustworthy way to tell a mock report from a real one, and inferring it from report text would be fragile and forgeable.
 - **Evidence.** `app/api/[[...path]]/route.js` (mock branch), `lib/services/analysisService.ts` (`getMockAnalysis`). Which mode each deployment runs is configured in Vercel and not visible from the repository; if any public deployment runs mock mode, visitors can receive example results that look real. That makes this the highest-priority product-honesty item.
 - **Impact.** Users may act on an example result; saved summaries from mock reports are indistinguishable from real ones.

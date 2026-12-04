@@ -102,20 +102,23 @@ test('Start New Analysis clears the notice with the report', async ({ page, api 
   await expect(page.getByText(NOTICE)).toHaveCount(0)
 })
 
-test('a mock report can still be saved and is listed in History without any provenance', async ({ page, api }) => {
+test('a mock report can still be saved, and History lists it as a mock example (version 2)', async ({ page, api }) => {
   await runAnalysis(page, api, completeScenario('single-garment-full'), { headers: MOCK })
   const panel = decisionReport(page).getByTestId('save-summary')
   await panel.getByRole('button', { name: 'Save summary' }).click()
   await expect(panel).toContainText('Summary saved on this device')
 
-  const stored = (await page.evaluate(() => window.localStorage.getItem('verdict_saved_summaries'))) as string
-  expect(JSON.parse(stored).version).toBe(1)
-  expect(stored).not.toMatch(/mock|openai|provenance|analysis_?mode/i)
+  const stored = JSON.parse((await page.evaluate(() => window.localStorage.getItem('verdict_saved_summaries'))) as string)
+  expect(stored.version).toBe(2)
+  expect(stored.summaries).toHaveLength(1)
+  expect(stored.summaries[0].analysisMode).toBe('mock')
+  expect(Object.keys(stored.summaries[0]).sort()).toEqual(['analysisMode', 'garmentMode', 'id', 'occasion', 'ratings', 'savedAt', 'score', 'verdict'])
 
   await panel.getByRole('link', { name: 'View saved summaries' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Saved summaries' })).toBeVisible(ROUTE_COMPILE)
-  await expect(page.getByRole('article', { name: 'Saved summary: Highly Recommended for Corporate Interview' })).toBeVisible()
-  await expect(page.getByText(/mock mode/i)).toHaveCount(0)
+  const card = page.getByRole('article', { name: 'Saved summary: Highly Recommended for Corporate Interview' })
+  await expect(card).toBeVisible()
+  await expect(card.getByTestId('summary-source')).toHaveText('Mock exampleNo photo was analysed.')
 })
 
 // ---------------------------------------------------------------------------

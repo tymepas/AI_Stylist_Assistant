@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `4b6c5ae` (2026-12-03). A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `e410c57` (2026-12-04), plus A2 (saved-summary provenance), implemented and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -23,6 +23,7 @@ Status as of `main` at `4b6c5ae` (2026-12-03). A feature is listed as released o
 | UI redesign | Champagne-gold editorial theme, searchable occasion picker, responsive layouts, local hero image | PR #25 (2026-12-02) |
 | Saved summaries | Opt-in, local-only short summaries in History, with consent and deletion controls | PR #26 (2026-12-02) |
 | Runtime prompt packaging protection | Both runtime system prompts explicitly traced for the server; a post-build check in CI (Node 22 and 24) that the API route trace and the standalone output contain both, byte-identical to source. Preventive: no defect had been found | PR #28 (2026-12-03) |
+| Report-level mock provenance (A1) | `X-Verdict-Analysis-Mode` on successful analyses; a fixed "Example result: mock mode. No photo was analysed." notice above the verdict of a mock report; a new report opens at its start with focus on it. Names the server's execution path, not model accuracy | PR #30 (2026-12-04) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -49,7 +50,7 @@ What a measured baseline still needs from a person: public-licence images for th
 
 Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEERING_BACKLOG.md`.
 
-- Mock-result provenance in the report and in saved summaries, as separate pieces of work; existing summaries stay "unknown" (item A).
+- Saved-summary provenance (item A2): implemented on branch `feat/saved-summary-provenance`, pending review and release. Storage version 2 records each summary's analysis source; summaries saved before it stay "unknown" and are never classified after the fact. Report-level provenance (A1) is released.
 - Deterministic rounding correction in `computeVerdict` (item D): direction set, a behaviour change whose implementation needs approval.
 - Browser verdict integrity, failing closed on contradictory results and keeping them out of History (item E), after item D.
 - `colour_not_observed` false positive for stated preferred colours (item F).

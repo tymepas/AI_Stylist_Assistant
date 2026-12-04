@@ -26,7 +26,7 @@ The product's guiding idea: **AI should help people make better decisions, not m
 - **Decision report.** Six ratings (occasion fit, colour harmony, formality, seasonality, style consistency, style preference match), each with a reason, a confidence and the evidence it rests on; the verdict and score; what Verdict observed in each photo; what limited the assessment; occasion context; consistency notes; things to consider.
 - **Optional personalization.** Manual style preferences and an optional AI-generated Style DNA profile. Both are optional and affect one dimension, style preference match.
 - **Shopping Advisor.** With Style DNA, up to three advisory suggestions for alternatives, with retailer *search* links built by the application. No prices, stock, affiliate links or product data. It never changes the verdict.
-- **History.** Opt-in, local-only saved summaries (verdict, score, occasion, garment mode, six rating labels and when it was saved). Off by default; full reports are never stored.
+- **History.** Opt-in, local-only saved summaries (verdict, score, occasion, garment mode, six rating labels, analysis source and when it was saved). Each card says whether it was a mock example, an OpenAI analysis or of unknown source. Off by default; full reports are never stored.
 
 ## How a verdict is reached
 
@@ -169,7 +169,7 @@ See `evaluation/README.md`, `evaluation/HUMAN_REVIEW.md`, `evaluation/LIVE_VALID
 - **Photo-dependent.** Lighting, angle, cropping and image quality limit what can be assessed; the report says when they did.
 - **Not considered:** price, material quality, brand, durability, comfort and exact fit.
 - **Occasions.** 32 occasions are supported; some important events, including several Indian cultural events, are recognised but not yet supported.
-- **Mock results.** In mock mode a report looks like a real one apart from notes that no image was analysed.
+- **Mock results.** A mock report shows a fixed notice above the verdict: "Example result: mock mode. No photo was analysed." A saved summary records whether it was a mock example, an OpenAI analysis or of unknown source; summaries saved before this was recorded stay unknown. The source names the server path that ran, not whether the analysis was accurate.
 - **Single device.** Profiles and saved summaries live in one browser and are not synced.
 
 ## Documentation
