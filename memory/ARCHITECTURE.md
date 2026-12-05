@@ -1,6 +1,6 @@
 # Architecture
 
-Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`), report-level provenance from PR #30 (`77f6e3c`) and saved-summary provenance from PR #32 (`c84f7f0`), plus block-level validity in the benchmark and evaluation tooling (backlog B, branch `feat/benchmark-block-validity`, pending review). Where this document and the code disagree, the code is right and this document is out of date.
+Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`), report-level provenance from PR #30 (`77f6e3c`) and saved-summary provenance from PR #32 (`c84f7f0`), plus block-level validity in the benchmark and evaluation tooling from PR #33 (`3394c62`). Where this document and the code disagree, the code is right and this document is out of date.
 
 Browser (image preparation, request) → API route (origin check, size limits) → server image intake (decode, re-encode, strip metadata) → spend reservation (live mode only) → one multimodal model call → core JSON validation → verdict calculated by application code → independent validation of each advisory block → browser validation of the whole response → decision report → optional local saved summary.
 
@@ -416,7 +416,7 @@ The workflow is separate from the test workflow and is not a required status che
 
 Metrics are reported in three groups: model output (validity, abstention, stability across runs, confidence), Verdict's own deterministic code, and end-to-end results (verdict band agreement, sensitivity to adversarial text).
 
-**Block-level validity (backlog B, pending review).** `valid_output_rate` covers the core output only. `benchmark/blockValidity.ts` judges each optional block of a run (observations, rating evidence, outfit components, outfit contributions, Shopping Advisor) with the production builders, in the route's order and with its context, and reads refusal diagnostics from the builders' own structured warnings; it implements no validation of its own. The live benchmark reports it in its results file; replay and mock evaluations write it as a companion report (`verdict-block-validity-report/1`, `<report>.blocks.json`), so the `/6` report and its byte-compared baselines are unchanged. Informational only: no threshold, and structural validity is not accuracy.
+**Block-level validity (backlog B, PR #33).** `valid_output_rate` covers the core output only. `benchmark/blockValidity.ts` judges each optional block of a run (observations, rating evidence, outfit components, outfit contributions, Shopping Advisor) with the production builders, in the route's order and with its context, and reads refusal diagnostics from the builders' own structured warnings; it implements no validation of its own. The live benchmark reports it in its results file; replay and mock evaluations write it as a companion report (`verdict-block-validity-report/1`, `<report>.blocks.json`), so the `/6` report and its byte-compared baselines are unchanged. Informational only: no threshold, and structural validity is not accuracy.
 
 ### Evaluation Framework 2.0
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `c84f7f0` (2026-12-04, after PR #32), plus backlog item B (block-level validity metrics), implemented on branch `feat/benchmark-block-validity` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `3394c62` (2026-12-04, after PR #33), plus the backlog C historical replay record (evidence accepted on 2026-12-05 UTC; recorded in the documentation pull request from `feat/historical-replay-evidence`). A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -25,6 +25,7 @@ Status as of `main` at `c84f7f0` (2026-12-04, after PR #32), plus backlog item B
 | Runtime prompt packaging protection | Both runtime system prompts explicitly traced for the server; a post-build check in CI (Node 22 and 24) that the API route trace and the standalone output contain both, byte-identical to source. Preventive: no defect had been found | PR #28 (2026-12-03) |
 | Report-level mock provenance (A1) | `X-Verdict-Analysis-Mode` on successful analyses; a fixed "Example result: mock mode. No photo was analysed." notice above the verdict of a mock report; a new report opens at its start with focus on it. Names the server's execution path, not model accuracy | PR #30 (2026-12-04) |
 | Saved-summary provenance (A2) | Saved summaries stored as version 2 with the analysis source (`mock`, `openai` or `unknown`), labelled in History and on the dashboard; version-1 summaries read as `unknown`, never classified after the fact. Production deployment of `c84f7f0` verified | PR #32 (2026-12-04) |
+| Block-level validity in benchmark and replay (B) | Observations, rating evidence, outfit components, outfit contributions and Shopping Advisor judged per run by the production builders: available, partial, unavailable, not applicable or unmeasurable, with refusal diagnostics; a companion evaluation report; `valid_output_rate` and baselines unchanged. Structural, not accuracy | PR #33 (2026-12-04) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -43,7 +44,7 @@ The programme of work on analysis quality. Every step stays advisory to the verd
 |---|---|---|
 | 0 | Preparation for a first measured baseline: balanced datasets, review rubric, second reviews, Style DNA in the benchmark, dry run | Merged (PR #20). The live run it prepares for is **not approved and has not been run** |
 | 1 to 4 | Observations and evidence; occasion intelligence; multi-view and outfit reasoning; limitations, uncertainty and consistency | Merged (PR #21). Validated with fixtures and a three-case smoke test only |
-| Next | Measure before expanding: block-level validity in the benchmark, replay of the existing recordings, then a reviewed golden set and an approved live run | B implemented on branch `feat/benchmark-block-validity`, pending review; C and H proposed (`memory/ENGINEERING_BACKLOG.md`) |
+| Next | Measure before expanding: block-level validity in the benchmark, replay of the existing recordings, then a reviewed golden set and an approved live run | B released (PR #33); C historical replay evidence accepted on 2026-12-05 (three matching replays; the original Case C matching-manifest replay is blocked, an explicitly accepted exception); next scheduled engineering task: G; H proposed (`memory/ENGINEERING_BACKLOG.md`) |
 
 What a measured baseline still needs from a person: public-licence images for the 45 planned cases, a review of each, a second review of at least ten, and a separately approved live run.
 

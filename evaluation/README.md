@@ -676,7 +676,7 @@ Recording fields and prompt versions: each garment mode has its own prompt versi
 
 ## Block-level validity (companion report)
 
-Backlog item B, pending review. `valid_output_rate` (benchmark) and `metrics.structured_output.valid_rate` (evaluation) say whether the CORE output, the status and the six ratings, passed the production schema. They never look at the optional blocks: a run whose outfit notes were refused as a whole still counts as valid. Block-level validity measures those blocks. It is additive: every existing figure keeps its definition, numerator and denominator, and no new figure is an acceptance criterion or a regression threshold.
+Backlog item B, released in PR #33 (2026-12-04). `valid_output_rate` (benchmark) and `metrics.structured_output.valid_rate` (evaluation) say whether the CORE output, the status and the six ratings, passed the production schema. They never look at the optional blocks: a run whose outfit notes were refused as a whole still counts as valid. Block-level validity measures those blocks. It is additive: every existing figure keeps its definition, numerator and denominator, and no new figure is an acceptance criterion or a regression threshold.
 
 **How a block is judged.** `benchmark/blockValidity.ts` calls the production builders in the order the analysis route calls them, with the context the route passes: garment mode, number of garment images, whether Style DNA was sent (a manifest case's `style_dna`, which the manifest accepts only in the production format), and the stated style preferences.
 

@@ -556,7 +556,8 @@ re-scored.
   validated in the API route, which a benchmark run does not use. The failure
   was found by validating the recorded blocks. Until the runner reports block
   validity, a summary that says "valid" does not mean that every block is
-  usable.
+  usable. (Since PR #33, 2026-12-04, the benchmark and every replay report
+  block validity; see backlog item B.)
 
 ### Findings recorded for later
 
@@ -578,6 +579,114 @@ Neither is changed in Phase 4, and neither blocks it.
   band lower. The same code is on `main`. The verdict engine is deliberately
   left unchanged in Phase 4; a correction belongs in a separate pull request
   against `main`, with its own review.
+
+### Historical replay results (backlog C, 2026-12-05 UTC)
+
+**Status: historical replay evidence accepted on 2026-12-05 UTC. Three
+matching historical replays passed and reproduced their recorded verdicts and
+scores. The original Case C matching-manifest replay remains blocked because
+its original manifest is unavailable. This limitation is explicitly accepted
+for backlog C closure.** Three of the four recordings were replayed against
+the manifest they were made with. The fourth could not be: its manifest no
+longer exists. That is an accepted exception, not a fourth matching replay;
+it stays unresolved unless the authentic original manifest is recovered.
+
+**Procedure.** Before any replay, each recording was checked against its
+manifest with the repository's own `loadCases`, `loadRecording` and
+`datasetFingerprint` (a temporary helper outside the repository; nothing
+tracked was changed). A matching fingerprint allowed a strict historical
+replay; a missing or different one blocked it. The eligible recordings were
+replayed with the existing command, `npm run eval:replay -- --manifest
+<manifest> --recording <recording>`, in a child environment without provider
+credentials or live-spend settings. The evaluation runner disables network
+access and has no live mode. Each replay was run twice. No model was called:
+new model spend is zero.
+
+**Inventory.** Every recording: `gpt-6.1-terra`, reasoning effort `low`,
+output schema `analysis-output/4`, top-level prompt version `5a46417ea17e`,
+provenance `model`, one entry, synthetic images. The prompt version actually
+sent is the entry's own:
+
+| Run | Case | Garment mode | Prompt sent | Recording content fingerprint | Recorded manifest fingerprint | Available manifest fingerprint | Strict replay |
+|---|---|---|---|---|---|---|---|
+| A | `p4s-a-single-dna` | single | `5a46417ea17e` | `5c8f6664f8a1` | `e33a1b98e08a` | `e33a1b98e08a` | Eligible, replayed |
+| B | `p4s-b-views` | same_garment_views | `6a8b1dc5424f` | `1e1d775adcf8` | `a0d72b998c35` | `a0d72b998c35` | Eligible, replayed |
+| C, first run | `p4s-c-outfit-dna` | outfit_items | `a16c1bb5794a` | `0871be3014bc` | `e4dd3bbfb370` | `9c63f139b81e` | **Blocked: manifest mismatch** (the original manifest was overwritten when the corrected run was prepared) |
+| C, corrected | `p4s-c-outfit-dna` | outfit_items | `0e83c8874060` | `ccb0edfb3463` | `9c63f139b81e` | `9c63f139b81e` | Eligible, replayed |
+
+The content fingerprint is the first 12 hex characters of a SHA-256 over the
+recording's canonical JSON (`evaluation/reportName.ts`).
+
+**Results of the three matching replays.** Every command exited 0, and every
+case passed its blocking checks: schema validity, safety, unsupported claims,
+verdict integrity and visual evidence passed; uncertainty, expected outcome
+and consistency were not applicable (the manifests state no such expectation,
+and consistency needs repeated runs). The recorded prompt and schema versions
+match the current ones.
+
+| Run | Manifest match | Recorded verdict and score | Replayed verdict and score | Core valid | Observations | Rating evidence | Outfit components | Outfit contributions | Shopping Advisor |
+|---|---|---|---|---|---|---|---|---|---|
+| A | Yes | Highly Recommended, 4.8 | Highly Recommended, 4.8 | Yes | available | available | not applicable | not applicable | available |
+| B | Yes | Highly Recommended, 4.6 | Highly Recommended, 4.6 | Yes | available | available | not applicable | not applicable | not applicable (no Style DNA) |
+| C, corrected | Yes | Recommended, 3.8 | Recommended, 3.8 | Yes | available | available | available | available | available |
+
+No refusal diagnostic, no `measurement_error` and no `measurement_failed`
+occurred. Recorded verdicts and scores come from the 2026-11-30 results
+files; every one was reproduced. Block statuses are structural: they say that
+each block survived the application's validation, not that it is correct.
+
+**The first Case C run.** Its strict historical replay is refused before it
+is attempted. What remains about it is evidence of other kinds, kept apart:
+the synthetic regression test of the same condition (PR #33, runs in CI), the
+corrected run's matching replay above, and a replay of the first recording
+against the corrected manifest, kept as **diagnostic evidence only** with the
+mismatch stated in every report (outfit components unavailable,
+`issue_path.*.garment_type`; contributions unavailable; core valid,
+Recommended 3.8 as recorded). It is not counted in the results above.
+
+**Reproducibility.** The second run of each replay produced byte-identical
+JSON, Markdown and block-validity reports; only the timestamped run records
+differ, as designed. The corrected Case C reports are identical to the ones
+produced for backlog B. The SHA-256 of all 28 files under the smoke-test
+manifests and results, images included, was the same before and after, and
+the committed baselines and fixtures were not touched.
+
+**Historical performance**, from the 2026-11-30 results files, which agree
+with the table under "Results": A 4,244 input, 587 output, 0 reasoning
+tokens, $0.007179, 11.8 s; B 5,553, 889, 0, $0.009998, 15.4 s; C first run
+6,816 (1,036 cached), 1,453, 0, $0.013097, 22.6 s; C corrected 6,820 (1,036
+cached), 1,541, 35, $0.013541, 25.1 s. Total $0.043815, calculated by the
+runner at configured prices, not checked against provider billing. Durations
+are the model calls of 2026-11-30. A local replay took 3.5 to 6.4 seconds per
+command, mostly test-runner start-up; it is not a latency measurement.
+
+**Findings.**
+
+- **Case B, `colour_not_observed` false positive: reproduced.** Assembling
+  the recorded B output with the production services, as the API route does
+  (no model call), gives exactly one consistency flag: `colour_not_observed`
+  on `style_preference_match`, colour `black`, a stated preferred colour and
+  not an observed garment colour. The replay report shows the same as
+  `uncertainty.consistency_flag_rate` 1 (one case, too few to conclude). It
+  does not change the rating or the verdict. Not fixed here: backlog item F.
+- **Strict refusal is a procedure, not a runner feature.** The evaluation
+  runner still replays a recording against a different manifest as a
+  diagnostic: it warns, marks the reports, gives them their own name and
+  never lets them become a baseline, but it does not refuse to score. That is
+  intended. An opt-in strict mode for the replay command is recorded as
+  backlog item N, unscheduled and not implemented (measurement-tool
+  limitation).
+- **Report names.** The three matching replays have different manifests and
+  so different report names. Two matching replays of different recordings
+  made for the same manifest, with the same top-level prompt version, would
+  still share one (documented limitation of PR #33).
+- No new model-output issue and no verdict or score discrepancy was found.
+  Rounding (backlog D) is unchanged.
+
+**What it cannot show.** Accuracy, agreement with a reviewer, grounding or
+fashion quality: there is no reference, the images are synthetic, and each
+case was called once per prompt version. It shows that the recorded
+decisions and block outcomes reproduce exactly from the recordings.
 
 ### What it cannot show
 
