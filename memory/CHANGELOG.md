@@ -527,9 +527,9 @@ Merge commit `c84f7f0` (2026-12-04 18:31 UTC). Version-2 saved-summary storage i
 
 ---
 
-## Benchmark block-level validity (B): pending review
+## Benchmark block-level validity (B): PR #33 (2026-12-04)
 
-Implemented on branch `feat/benchmark-block-validity`; not merged or deployed. Engineering backlog item B. Developer tooling only.
+Merge commit `3394c62` (2026-12-04 20:04 UTC). The Production deployment of `3394c62` was verified READY; all four post-merge CI jobs passed. Engineering backlog item B. Developer tooling only.
 
 ### Added
 
@@ -547,3 +547,23 @@ Implemented on branch `feat/benchmark-block-validity`; not merged or deployed. E
 - The original Case C manifest (fingerprint `e4dd3bbfb370`) no longer exists, so a matching replay of the original recording is blocked. Its replay against the corrected manifest is supplementary diagnostic evidence only, marked as a mismatch and refused as a baseline
 - Report names: a replay of a recording made for another manifest is written as `<stem>-recording-<recording fingerprint>` (`evaluation/reportName.ts`), so the matching and mismatched Case C replays no longer overwrite each other. Every other run keeps its name. Two matching replays of different recordings made for the same manifest with the same top-level prompt version still share a name
 - Block validity is structural. A valid block is not shown to be correct, grounded or useful
+
+---
+
+## Historical replay evidence (C): accepted 2026-12-05
+
+Historical replay evidence accepted on 2026-12-05 UTC. Three matching historical replays passed and reproduced their recorded verdicts and scores. The original Case C matching-manifest replay remains blocked because its original manifest is unavailable. This limitation is explicitly accepted for backlog C closure. Recorded in the documentation pull request from branch `feat/historical-replay-evidence`; the evidence acceptance does not depend on that pull request's merge. Documentation only. Engineering backlog item C.
+
+### Added
+
+- `evaluation/LIVE_VALIDATION_PLAN.md`, "Historical replay results (backlog C, 2026-12-05 UTC)": inventory and fingerprints of the four 2026-11-30 recordings, strict eligibility, the three matching replays (verdicts and scores reproduced exactly, every applicable block available), reproducibility, historical token use and calculated cost, findings and limits
+
+### Not changed
+
+- Code, recordings, manifests, results files, baselines, the replay runner and its fingerprint rules. No model call
+
+### Known limits
+
+- The first Case C recording cannot be replayed against its own manifest, which no longer exists; it remains diagnostic evidence only. This exception is explicitly accepted for closure; it is not four matching replays
+- Strict refusal of a mismatched recording was a task-level preflight; an opt-in strict replay mode is recorded as backlog item N, unscheduled
+- Synthetic images, one call per case and prompt version: no accuracy figure

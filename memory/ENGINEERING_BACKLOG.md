@@ -8,6 +8,7 @@ Backlog version 1, 2026-12-03, baseline `main` at `57492ea`. Consolidates the fo
 | 2 | 2026-12-03 | Item J completed (investigation, then preventive hardening in PR #28, `main` at `4b6c5ae`); prompt-loader caching of a failed read recorded as item M |
 | 3 | 2026-12-04 | A1 released (PR #30, merge `77f6e3c`); A2 implemented on branch `feat/saved-summary-provenance`, pending review and release |
 | 4 | 2026-12-05 | A2 released (PR #32, merge `c84f7f0`, 2026-12-04 UTC; Production deployment verified); B, the current task, implemented on branch `feat/benchmark-block-validity`, pending review |
+| 5 | 2026-12-05 | B released (PR #33, merge `3394c62`, 2026-12-04 UTC; Production deployment verified); C historical replay evidence accepted by the product owner (three matching replays passed; the original Case C matching-manifest replay remains blocked, an explicitly accepted exception), recorded in the documentation pull request from `feat/historical-replay-evidence`; next scheduled task: G; strict replay mode recorded as item N, unscheduled |
 
 ## Product-owner directions (2026-12-03)
 
@@ -32,15 +33,16 @@ Reliability, provenance and evaluation come before new product scope.
 | Done (PR #28) | J. Investigate whether the Style DNA prompt file is deployed; preventive packaging hardening | — | No | No | No |
 | Done (PR #30) | A1. Report-level mock provenance (response header, notice, report entry position) | — | No | Additive response header | No |
 | Done (PR #32) | A2. Saved-summary provenance (storage version 2) | — | No | **Yes**: saved-summary schema | No |
-| In review (current task) | B. Block-level validity metrics in the benchmark | High | No | No (developer tooling) | No |
-| 2 | C. Replay the existing smoke-test recordings | Medium | No | No | No |
-| 3 | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
+| Done (PR #33) | B. Block-level validity metrics in the benchmark | — | No | No (developer tooling) | No |
+| Done (evidence accepted 2026-12-05) | C. Replay the existing smoke-test recordings | — | No | No | No |
+| Next (scheduled) | G. Zod 4 remediation investigation and migration | High, time-bound: start by mid-January 2027 | No | Must not change any contract | Must not |
 | 4 | D. Deterministic rounding correction | Medium; direction set, implementation needs approval | No | No | **Yes**: 43 scores and 2 bands |
 | 5 | E. Browser verdict integrity, fail closed | Medium, after D | No | No | Yes: an inconsistent response is refused, not shown |
 | 6 | F. `colour_not_observed` false positive | Low | No | No | No (flags never affect the verdict) |
 | 7 | H. Golden dataset: non-billable preparation, then a measured baseline | High value, blocked on images and review | Preparation: no. Baseline: **yes, not authorized** | No | No |
 | 8 | K. Small hygiene items | Low | No | No | No |
 | Unscheduled | M. Prompt loaders keep a failed read until restart | Low (reliability) | No | No | No |
+| Unscheduled | N. Opt-in strict mode for the replay command | Low (developer tooling) | No | No | No |
 | Later | I. Future product proposals | — | Depends | Likely | Depends |
 
 ---
@@ -66,7 +68,7 @@ Reliability, provenance and evaluation come before new product scope.
 
 ## B. Benchmark block-level validity metrics
 
-- **Status (2026-12-05): implemented on branch `feat/benchmark-block-validity`, pending review.** Not merged or released. Developer tooling only; no production code, prompt, schema, baseline or recording changed, and no model was called.
+- **Status (2026-12-05): released in PR #33 (merge `3394c62`, 2026-12-04 20:04 UTC); the Production deployment of `3394c62` was verified READY and all four post-merge CI jobs passed.** Block-level validity metrics are released. The original Case C matching-manifest replay remains unavailable (see below). Developer tooling only; no production code, prompt, schema, baseline or recording changed, and no model was called.
   - `benchmark/blockValidity.ts` judges each optional block of a run with the production builders, in the route's order and with the route's context (garment mode, garment count, Style DNA presence, style preferences): `buildVisualEvidence` (observations, then rating evidence), `buildShoppingAdvisor`, `buildOutfitComponents` (components, then contributions against the validated observations). Statuses: `available`, `partial` (rating evidence and outfit contributions only, as in production), `unavailable`, `not_applicable`, or `unmeasurable` with a reason (`unsupported_schema`, `abstained`, `core_invalid`, `request_failed`, `output_withheld`), which never counts as a failure. Refusal diagnostics come from the builders' own structured warnings: `absent`, `problem.<code>`, `issue_path.<path>`, `no_detail` where the validator gives none, and `parent.outfit_components_unavailable` for contributions.
   - Benchmark: each record carries `block_validity`; the results file gains an additive `block_validity` summary (overall and per garment mode, eligible runs and cases as denominators, null rates with no denominator, diagnostic counts). `summarize()`, `valid_output_rate` and the acceptance criteria are unchanged, and no new figure is an acceptance threshold.
   - Evaluation: a companion report, `verdict-block-validity-report/1` (`<report>.blocks.json`, also appended to the Markdown report). `verdict-evaluation-report/6`, every committed baseline and the regression rules are unchanged; the companion exists because baselines are compared byte for byte and are never regenerated to make room.
@@ -81,6 +83,12 @@ Reliability, provenance and evaluation come before new product scope.
 
 ## C. Replay of the existing smoke-test recordings
 
+- **Status (2026-12-05): Historical replay evidence accepted on 2026-12-05 UTC. Three matching historical replays passed and reproduced their recorded verdicts and scores. The original Case C matching-manifest replay remains blocked because its original manifest is unavailable. This limitation is explicitly accepted for backlog C closure.** Recorded in the documentation pull request from branch `feat/historical-replay-evidence`; the evidence acceptance does not depend on that pull request's merge. Documentation only, no code change. Results in `evaluation/LIVE_VALIDATION_PLAN.md`, "Historical replay results".
+  - Strict eligibility was checked before any replay with the repository's `loadCases`, `loadRecording` and `datasetFingerprint`. A, B and the corrected Case C match their manifests and were replayed with `npm run eval:replay`, twice each, without network access or credentials. The first Case C recording (manifest fingerprint `e4dd3bbfb370`, manifest lost) was refused before replay.
+  - All three replays reproduce the recorded verdict and score exactly (A Highly Recommended 4.8, B Highly Recommended 4.6, corrected C Recommended 3.8), are core-valid, pass their blocking checks, and have every applicable block available (B's Shopping Advisor is not applicable: no Style DNA). Reports are byte-identical across the two runs; all 28 input files kept their SHA-256.
+  - Case B's `colour_not_observed` false positive was reproduced through the production services (item F). No new model-output issue.
+  - Against the acceptance criteria: replays complete without network access, bands and scores are reproduced; the first Case C is shown as a block failure by its diagnostic replay and by the synthetic regression of item B; a mismatched recording is refused for strict evidence by procedure, while the generic runner keeps its intended diagnostic mode (an opt-in strict mode is recorded as item N, unscheduled and not implemented).
+  - **Acceptance exception, recorded rather than rewritten.** The acceptance criteria below are unchanged. "The recorded band and score are reproduced" is met for the three matching recordings. For the first Case C recording no matching replay is possible, because its manifest no longer exists; the product owner explicitly accepted that limitation for closure on 2026-12-05. It stays unresolved unless the authentic original manifest is recovered, and its mismatched replay remains diagnostic evidence only. This is not four matching replays, and not a human-reviewed accuracy baseline.
 - **Problem.** The four smoke-test recordings (2026-11-30) have not been replayed through `npm run eval:replay`.
 - **Evidence.** Recordings are git-ignored local files written by the benchmark; outputs for synthetic images only.
 - **Proposal.** Replay each recording against its own manifest (`npm run eval:replay -- --manifest <manifest> --recording <file>`), confirm that replay reproduces the recorded verdicts and block outcomes, and record the result in `evaluation/LIVE_VALIDATION_PLAN.md`.
@@ -194,3 +202,10 @@ Each is a source or configuration change and therefore out of scope for a docume
 - **Impact.** None observed. With both prompts packaged (item J) a failed read is unlikely; the concern is recovery from a transient failure.
 - **Possible direction (not designed).** Clear the cached promise when the read fails, so the next request reads again; a test that a failed read followed by a successful one recovers.
 - **Boundary.** The two loaders and their tests only. Prompt content, prompt versions and the error contract unchanged.
+
+## N. Opt-in strict mode for the replay command
+
+- **Status.** Developer-tooling follow-up, **not scheduled and not implemented**. Recorded during item C, 2026-12-05.
+- **Observation.** The evaluation runner replays a recording against a different manifest as a diagnostic: it warns, marks every report (`dataset.matches_recording: false`), names the reports apart and never lets them become a baseline, but it still scores them. That is intended. Item C needed strict historical evidence, so its refusal of the first Case C recording was a task-level preflight with the repository's `loadCases`, `loadRecording` and `datasetFingerprint`, not a runner feature.
+- **Possible direction (not designed).** An opt-in flag for `npm run eval:replay` that refuses, before scoring, a recording whose dataset fingerprint differs from the manifest's. The default diagnostic behaviour would stay as it is.
+- **Boundary.** The replay command and its tests only. Fingerprints, reports, baselines and the regression rules unchanged. Needs its own decision.
