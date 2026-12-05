@@ -45,7 +45,12 @@ import { allRated, makePng } from '../helpers/fixtures'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const stubs = require('../../scripts/evaluation/review-stubs.cjs') as { consentProblems: (manifest: unknown, options: Record<string, unknown>, root?: string) => string[] }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const secondReview = require('../../scripts/evaluation/second-review.cjs') as { consentProblems: (command: string, input: Record<string, unknown>, root?: string) => string[] }
+const secondReview = require('../../scripts/evaluation/second-review.cjs') as {
+  consentProblems: (command: string, input: Record<string, unknown>, root?: string) => string[]
+  mergeConsentProblems: (input: Record<string, unknown>, root?: string) => string[]
+  buildSheet: (manifest: { cases: unknown[] }, set: unknown, caseIds: string[] | null) => { sheet: Record<string, any> }
+  main: (argv: string[], root?: string) => number
+}
 
 const ROOT = path.join(__dirname, '..', '..')
 const TODAY = '2026-12-06'
@@ -957,5 +962,352 @@ describe('withdrawal impact (dry run, deletes nothing)', () => {
     })
     expect(readdirSync(imageDir, { recursive: true }).length).toBe(before)
     expect(JSON.stringify(impact)).not.toMatch(/[0-9a-f]{64}/)
+  })
+})
+
+describe('second-review merge of consented references (H1-A4 correction)', () => {
+  const FAR = '2099-12-31'
+  const DIMENSIONS = ['occasion', 'color', 'formality', 'seasonality', 'style', 'style_preference_match']
+  const rated = (rating: string) => Object.fromEntries(DIMENSIONS.map((key) => [key, { rating }]))
+  let data: string
+  let manifestPath: string
+  let referencesPath: string
+  let sheetPath: string
+  let out: string[]
+
+  /** A first review of each synthetic consented case, tied to its files by the SHA-256 a stub would record. */
+  function referenceSet(mutate: (set: Record<string, any>) => void = () => undefined) {
+    const set: Record<string, any> = {
+      format: 'verdict-reference-set/1',
+      dataset: 'synthetic-consented',
+      dataset_version: '0.2.0',
+      references: casesOf().map((benchmarkCase) => ({
+        case_id: benchmarkCase.id,
+        images: [benchmarkCase.photo, benchmarkCase.garment, ...(benchmarkCase.extra_garments ?? [])].map((relative, index) => ({ id: index === 0 ? 'photo' : `garment-${index}`, role: index === 0 ? 'photo' : 'garment', path: relative, sha256: sha(path.join(imageDir, relative)) })),
+        garment_description: 'Synthetic garment.',
+        occasion: benchmarkCase.occasion,
+        basis: 'image_review',
+        status: 'complete',
+        reviewer: { id: 'r1' },
+        reviewed_on: '2026-12-04',
+        provenance: { image_source: CONSENTED_SOURCE, rights: 'Synthetic consented evaluation fixture.' },
+        dimension_ratings: rated('Good'),
+      })),
+    }
+    mutate(set)
+    writeJson(referencesPath, set)
+    return set
+  }
+
+  /** The blind sheet the tool builds, filled in by a synthetic second reviewer. */
+  function filledSheet(mutate: (sheet: Record<string, any>) => void = () => undefined) {
+    const { sheet } = secondReview.buildSheet(manifestJson(), JSON.parse(readFileSync(referencesPath, 'utf8')), null)
+    sheet.reviewer = { id: 'r2' }
+    sheet.reviewed_on = '2026-12-05'
+    for (const entry of sheet.cases) entry.dimension_ratings = rated('Fair')
+    mutate(sheet)
+    writeJson(sheetPath, sheet)
+  }
+
+  const args = (extra: string[] = [], omit: string[] = []) => {
+    const all: Record<string, string> = { '--sheet': sheetPath, '--references': referencesPath, '--manifest': manifestPath, '--ledger': ledgerPath, '--images': imageDir }
+    return ['merge', ...Object.entries(all).filter(([flag]) => !omit.includes(flag)).flat(), ...extra]
+  }
+
+  /** Runs the real command; returns its exit code, everything it printed, and whether the reference file changed. */
+  function merge(extra: string[] = [], omit: string[] = []) {
+    const before = readFileSync(referencesPath, 'utf8')
+    out = []
+    jest.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => { out.push(`OUT ${String(chunk)}`); return true })
+    jest.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => { out.push(`ERR ${String(chunk)}`); return true })
+    const status = secondReview.main(args(extra, omit), dir)
+    jest.mocked(process.stdout.write).mockRestore()
+    jest.mocked(process.stderr.write).mockRestore()
+    return { status, printed: out.join(''), changed: readFileSync(referencesPath, 'utf8') !== before }
+  }
+
+  beforeEach(() => {
+    data = path.join(dir, 'benchmark', 'data', 'synthetic')
+    manifestPath = path.join(data, 'cases.json')
+    referencesPath = path.join(data, 'references.json')
+    sheetPath = path.join(data, 'review', 'second-review-r2.json')
+    writeJson(manifestPath, manifestJson())
+    // Dates far ahead so that the command, which reads today's real date, stays valid whenever the test runs.
+    writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR })
+    referenceSet()
+    filledSheet()
+  })
+
+  it('merges when the ledger authorizes human review of every consented case and the sheet is tied to the authorized files', () => {
+    const dry = merge()
+    expect(dry).toMatchObject({ status: 0, changed: false })
+    expect(dry.printed).toMatch(/3 second review\(s\) by "r2"/)
+    expect(dry.printed).toMatch(/Nothing was written/)
+    const written = merge(['--write'])
+    expect(written).toMatchObject({ status: 0, changed: true })
+    const merged = JSON.parse(readFileSync(referencesPath, 'utf8'))
+    for (const reference of merged.references) {
+      // The first review is untouched; the second is added as given.
+      expect(reference.dimension_ratings).toEqual(rated('Good'))
+      expect(reference.second_reviews).toEqual([{ reviewer: { id: 'r2' }, reviewed_on: '2026-12-05', dimension_ratings: rated('Fair') }])
+    }
+  })
+
+  const refusals: Array<[string, () => void, string[], string]> = [
+    ['no manifest', () => undefined, ['--manifest'], 'dataset: manifest_required'],
+    ['no ledger', () => undefined, ['--ledger'], 'dataset: ledger_required'],
+    ['no image folder', () => undefined, ['--images'], 'dataset: images_required'],
+    ['a malformed ledger', () => writeFileSync(ledgerPath, '{ "format": "verdict-authorization-ledger/1" }'), [], 'dataset: ledger_invalid'],
+    ['a ledger of another dataset', () => writeLedger((ledger) => { ledger.dataset = 'other-dataset'; ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR }), [], 'dataset: dataset_mismatch'],
+    ['an expired authorization', () => writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR; ledger.authorizations[2].review_by = '2026-12-02' }), [], 'c-o01: expired'],
+    ['an expired retention period', () => writeLedger((ledger) => { ledger.retention_expires_on = '2026-12-03'; for (const entry of ledger.authorizations) entry.review_by = FAR }), [], 'c-s01: retention_expired'],
+    ['a revoked authorization', () => writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR; ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = '2026-12-04' }), [], 'c-s01: revoked'],
+    ['a photo withdrawn through the other case of its pair', () => writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR; ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = '2026-12-04' }), [], 'c-v01: shared_image_revoked'],
+    ['no human_review scope', () => writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR; ledger.authorizations[1].scopes = ['local_storage'] ; delete ledger.authorizations[1].external_processing }), [], 'c-v01: scope_missing'],
+    ['an image changed on disk', () => writeFileSync(path.join(imageDir, 'o1/item-2.jpg'), 'swapped bytes'), [], 'c-o01: image_hash_mismatch'],
+    ['a case relabelled in the manifest', () => writeJson(manifestPath, manifestJson({ sources: { 'c-o01': 'public_license' } })), [], 'c-o01: source_relabelled'],
+    ['a reference set of another dataset', () => referenceSet((set) => { set.dataset = 'golden-v1' }), [], 'dataset: reference_dataset_mismatch'],
+    ['a sheet without image hashes (the legacy check skips a missing hash)', () => filledSheet((sheet) => { for (const image of sheet.cases[1].images) delete image.sha256 }), [], 'c-v01: image_hash_missing'],
+    ['a sheet without its image list', () => filledSheet((sheet) => { delete sheet.cases[0].images }), [], 'c-s01: sheet_images_mismatch'],
+    ['a sheet naming other files', () => filledSheet((sheet) => { sheet.cases[2].images.pop() }), [], 'c-o01: sheet_images_mismatch'],
+    ['a sheet hash the first review did not record', () => filledSheet((sheet) => { sheet.cases[0].images[1].sha256 = 'b'.repeat(64) }), [], 'c-s01: image_not_first_reviewed'],
+    ['a review of files the ledger does not authorize', () => { referenceSet((set) => { set.references[1].images[2].sha256 = 'a'.repeat(64) }); filledSheet() }, [], 'c-v01: image_not_authorized'],
+  ]
+
+  it.each(refusals)('refuses %s before printing any difference, and changes nothing', (_name, arrange, omit, code) => {
+    arrange()
+    for (const extra of [[], ['--write']]) {
+      const result = merge(extra, omit)
+      expect(result.status).toBe(1)
+      expect(result.changed).toBe(false)
+      expect(result.printed).toContain(`  - ${code}\n`)
+      expect(result.printed).toMatch(/Nothing was printed or written/)
+      // No review content reaches the console: no difference, rating, hash or record name.
+      expect(result.printed).not.toMatch(/OUT |second review\(s\) by|Fair|Good|[0-9a-f]{64}|\.txt/)
+    }
+  })
+
+  it('refuses a sheet, manifest or ledger outside the private folders', () => {
+    for (const [flag, name, code] of [['--sheet', 'sheet.json', 'sheet'], ['--manifest', 'cases.json', 'manifest'], ['--ledger', 'AUTHORIZATIONS.json', 'ledger']] as const) {
+      const outside = path.join(dir, 'outside', name)
+      const source = { '--sheet': sheetPath, '--manifest': manifestPath, '--ledger': ledgerPath }[flag]
+      mkdirSync(path.dirname(outside), { recursive: true })
+      writeFileSync(outside, readFileSync(source))
+      const before = readFileSync(referencesPath, 'utf8')
+      const problems = secondReview.mergeConsentProblems({ set: JSON.parse(before), sheet: JSON.parse(readFileSync(sheetPath, 'utf8')), manifest: manifestJson(), references: referencesPath, sheetPath: flag === '--sheet' ? outside : sheetPath, manifestPath: flag === '--manifest' ? outside : manifestPath, ledger: flag === '--ledger' ? outside : ledgerPath, images: imageDir }, dir)
+      expect(problems).toContain(`dataset: private_destination_required:${code}`)
+    }
+  })
+
+  it('leaves merges of non-consented references as they were: no manifest, ledger or image folder needed', () => {
+    const legacy = referenceSet((set) => { for (const reference of set.references) reference.provenance = { image_source: 'public_license', rights: 'CC0 1.0 synthetic.' } })
+    filledSheet((sheet) => { for (const entry of sheet.cases) for (const image of entry.images) delete image.sha256 })
+    expect(secondReview.mergeConsentProblems({ set: legacy, sheet: {}, references: path.join(dir, 'anywhere.json') }, dir)).toEqual([])
+    const result = merge(['--write'], ['--manifest', '--ledger', '--images'])
+    expect(result).toMatchObject({ status: 0, changed: true })
+  })
+})
+
+describe('comparison groups from the plan template (H1-A4)', () => {
+  const FAR = '2099-12-31'
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const stubTool = require('../../scripts/evaluation/review-stubs.cjs') as {
+    main: (argv: string[], root?: string) => number
+    plan: (manifest: unknown, existing: unknown, imagesDir?: string, groups?: Map<string, string>) => { stubs: Array<Record<string, any>> }
+    groupsFromTemplate: (template: unknown, manifest: unknown, existing: unknown) => { groups: Map<string, string>; problems: string[]; notes: string[] }
+  }
+  const JUDGEMENTS = ['dimension_ratings', 'garment_facts', 'key_facts', 'unverifiable_terms', 'views_same_garment', 'second_reviews', 'review_notes', 'reviewer', 'reviewed_on']
+  let data: string
+  let referencesPath: string
+  let templatePath: string
+  let out: string[]
+
+  /** A planning template: the stubs plus a group for the pair, and decoy judgements that must never be copied. */
+  function template(mutate: (template: Record<string, any>) => void = () => undefined) {
+    const { stubs: planned } = stubTool.plan(manifestJson(), { references: [] })
+    const value: Record<string, any> = {
+      format: 'verdict-reference-set/1',
+      dataset: 'synthetic-plan',
+      dataset_version: '0.3.0',
+      references: planned.map((stub) => ({
+        ...stub,
+        ...(stub.case_id === 'c-o01' ? {} : { comparison_group: 'pair-p1' }),
+        garment_description: 'DECOY description from the template.',
+        basis: 'image_review',
+        status: 'complete',
+        reviewer: { id: 'decoy' },
+        reviewed_on: '2026-01-01',
+        dimension_ratings: { occasion: { rating: 'Poor', note: 'DECOY note' } },
+        key_facts: [{ id: 'decoy', statement: 'DECOY fact.', attribute: 'other', importance: 'key', terms: ['decoy'] }],
+        review_notes: 'DECOY review notes',
+        expected: { acceptable_bands: ['DECOY'] },
+      })),
+    }
+    mutate(value)
+    writeJson(templatePath, value)
+  }
+
+  function stubs(extra: string[] = []) {
+    const before = existsSyncSafe(referencesPath) ? readFileSync(referencesPath, 'utf8') : null
+    out = []
+    jest.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => { out.push(`OUT ${String(chunk)}`); return true })
+    jest.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => { out.push(`ERR ${String(chunk)}`); return true })
+    const status = stubTool.main(['--manifest', path.join(data, 'cases.json'), '--references', referencesPath, '--images', imageDir, '--dataset', 'synthetic-consented', '--ledger', ledgerPath, ...extra], dir)
+    jest.mocked(process.stdout.write).mockRestore()
+    jest.mocked(process.stderr.write).mockRestore()
+    const after = existsSyncSafe(referencesPath) ? readFileSync(referencesPath, 'utf8') : null
+    return { status, printed: out.join(''), changed: after !== before, set: after ? JSON.parse(after) : null }
+  }
+
+  function existsSyncSafe(file: string) {
+    try { readFileSync(file); return true } catch { return false }
+  }
+
+  beforeEach(() => {
+    data = path.join(dir, 'benchmark', 'data', 'synthetic')
+    referencesPath = path.join(data, 'references.json')
+    templatePath = path.join(dir, 'plan', 'references.template.json')
+    writeJson(path.join(data, 'cases.json'), manifestJson())
+    writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR })
+    template()
+  })
+
+  it('gives new stubs the planned comparison group, keeps every image hash, and copies nothing else', () => {
+    const result = stubs(['--groups-from', templatePath, '--write'])
+    expect(result.status).toBe(0)
+    expect(result.printed).toContain('Comparison groups from the template: c-s01 pair-p1, c-v01 pair-p1; 1 new stub(s) without a group.')
+    const byId = Object.fromEntries(result.set.references.map((reference: Record<string, any>) => [reference.case_id, reference]))
+    expect(byId['c-s01'].comparison_group).toBe('pair-p1')
+    expect(byId['c-v01'].comparison_group).toBe('pair-p1')
+    expect(byId['c-o01']).not.toHaveProperty('comparison_group')
+    for (const reference of result.set.references) {
+      for (const image of reference.images) expect(image.sha256).toBe(sha(path.join(imageDir, image.path)))
+      expect(reference).toMatchObject({ basis: 'unreviewed', status: 'pending', provenance: { image_source: CONSENTED_SOURCE } })
+      expect(reference.garment_description).toMatch(/^TO DO/)
+      for (const field of [...JUDGEMENTS, 'expected']) expect(reference).not.toHaveProperty(field)
+    }
+    expect(JSON.stringify(result.set)).not.toMatch(/DECOY|decoy/)
+  })
+
+  it('without the flag writes exactly what it wrote before: the same stubs, no group', () => {
+    const plain = stubs(['--write'])
+    expect(plain.status).toBe(0)
+    expect(plain.printed).not.toMatch(/Comparison groups/)
+    for (const reference of plain.set.references) expect(reference).not.toHaveProperty('comparison_group')
+    // The grouped run differs only by the group.
+    rmSync(referencesPath)
+    const grouped = stubs(['--groups-from', templatePath, '--write'])
+    expect(grouped.set.references.map(({ comparison_group: _group, ...stub }: Record<string, any>) => stub)).toEqual(plain.set.references)
+  })
+
+  it('reproduces the committed golden-v1 template from its plan (the flag agrees with the plan generator)', () => {
+    const plan = JSON.parse(readFileSync(path.join(ROOT, 'evaluation', 'datasets', 'golden-v1', 'cases.template.json'), 'utf8'))
+    const committed = JSON.parse(readFileSync(path.join(ROOT, 'evaluation', 'datasets', 'golden-v1', 'references.template.json'), 'utf8'))
+    const { groups, problems } = stubTool.groupsFromTemplate(committed, plan, { references: [] })
+    expect(problems).toEqual([])
+    expect(stubTool.plan(plan, { references: [] }, undefined, groups).stubs).toEqual(committed.references)
+    // The pilot subset: the g01 pair is grouped, the outfit is not.
+    const pilot = { ...plan, cases: plan.cases.filter((planned: { id: string }) => ['gv-g01-single', 'gv-g01-views', 'gv-o01-outfit'].includes(planned.id)).map((planned: Record<string, unknown>) => ({ ...planned, source: CONSENTED_SOURCE })) }
+    expect([...stubTool.groupsFromTemplate(committed, pilot, { references: [] }).groups]).toEqual([['gv-g01-single', 'g01'], ['gv-g01-views', 'g01']])
+  })
+
+  const refusals: Array<[string, () => void, string]> = [
+    ['a case the template does not list', () => template((value) => { value.references = value.references.filter((entry: { case_id: string }) => entry.case_id !== 'c-o01') }), 'c-o01: not in the grouping template'],
+    ['a case listed twice', () => template((value) => { value.references.push({ ...value.references[0] }) }), 'c-s01: listed more than once in the grouping template'],
+    ['a template entry for other images under the same id', () => template((value) => { value.references[1].images[2].path = 'p1/side.jpg' }), 'c-v01: the grouping template describes other images or another occasion for this case'],
+    ['a template entry for another occasion', () => template((value) => { value.references[0].occasion = 'Wedding Guest' }), 'c-s01: the grouping template describes other images or another occasion for this case'],
+    ['a group joining cases of different photos', () => template((value) => { value.references[2].comparison_group = 'pair-p1' }), 'group pair-p1: its cases differ in photo, garment or occasion'],
+    ['an invalid group name', () => template((value) => { value.references[0].comparison_group = 'Pair P1!' }), 'c-s01: the grouping template gives an invalid comparison group'],
+    ['a file that is not a reference set', () => writeJson(templatePath, { format: 'something-else', references: [] }), 'the grouping template is not a verdict-reference-set/1 file'],
+    ['a file that is not JSON', () => writeFileSync(templatePath, 'not json'), 'the grouping template is not a verdict-reference-set/1 file'],
+  ]
+
+  it.each(refusals)('refuses %s and writes nothing', (_name, arrange, problem) => {
+    arrange()
+    for (const extra of [[], ['--write']]) {
+      const result = stubs(['--groups-from', templatePath, ...extra])
+      expect(result.status).toBe(1)
+      expect(result.changed).toBe(false)
+      expect(result.printed).toContain(`  - ${problem}\n`)
+      expect(result.printed).toMatch(/Comparison groups refused\. Nothing was written/)
+    }
+  })
+
+  it('never changes an existing reviewed reference, and refuses one whose group conflicts with the template', () => {
+    const reviewed = {
+      case_id: 'c-s01',
+      images: [{ id: 'photo', role: 'photo', path: 'p1/photo.jpg', sha256: sha(path.join(imageDir, 'p1/photo.jpg')) }, { id: 'garment-1', role: 'garment', path: 'p1/front.jpg', sha256: sha(path.join(imageDir, 'p1/front.jpg')) }],
+      garment_description: 'Synthetic reviewed garment.',
+      occasion: 'Office Work',
+      basis: 'image_review',
+      status: 'complete',
+      reviewer: { id: 'r1' },
+      reviewed_on: '2026-12-04',
+      provenance: { image_source: CONSENTED_SOURCE, rights: 'Synthetic fixture.' },
+      dimension_ratings: Object.fromEntries(['occasion', 'color', 'formality', 'seasonality', 'style', 'style_preference_match'].map((key) => [key, { rating: 'Good' }])),
+      comparison_group: 'pair-p1',
+    }
+    writeJson(referencesPath, { format: 'verdict-reference-set/1', dataset: 'synthetic-consented', dataset_version: '0.2.0', references: [reviewed] })
+    const result = stubs(['--groups-from', templatePath, '--write'])
+    expect(result.status).toBe(0)
+    expect(result.set.references[0]).toEqual(reviewed)
+    expect(result.set.references.slice(1).map((reference: Record<string, any>) => [reference.case_id, reference.comparison_group ?? null])).toEqual([['c-v01', 'pair-p1'], ['c-o01', null]])
+
+    writeJson(referencesPath, { format: 'verdict-reference-set/1', dataset: 'synthetic-consented', dataset_version: '0.2.0', references: [{ ...reviewed, comparison_group: 'other-pair' }] })
+    const conflict = stubs(['--groups-from', templatePath, '--write'])
+    expect(conflict).toMatchObject({ status: 1, changed: false })
+    expect(conflict.printed).toContain('  - c-s01: the existing reference has another comparison group than the grouping template\n')
+  })
+
+  it('keeps the consent checks mandatory: a template never stands in for an authorization', () => {
+    rmSync(ledgerPath)
+    const missing = stubs(['--groups-from', templatePath, '--write'])
+    expect(missing).toMatchObject({ status: 1, changed: false })
+    expect(missing.printed).toContain('  - dataset: ledger_missing\n')
+    writeLedger((ledger) => { ledger.retention_expires_on = FAR; for (const entry of ledger.authorizations) entry.review_by = FAR; ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = '2026-12-04' })
+    const revoked = stubs(['--groups-from', templatePath, '--write'])
+    expect(revoked).toMatchObject({ status: 1, changed: false })
+    expect(revoked.printed).toContain('  - c-s01: revoked\n')
+    expect(revoked.printed).not.toMatch(/Comparison groups/)
+  })
+
+  it('runs the whole synthetic pilot workflow: grouped stubs, reviews, a blind sheet without groups, an authorized merge', () => {
+    expect(stubs(['--groups-from', templatePath, '--write']).status).toBe(0)
+    // Synthetic first reviews of synthetic bytes, written by the test: not a human judgement of any real image.
+    const set = JSON.parse(readFileSync(referencesPath, 'utf8'))
+    for (const reference of set.references) Object.assign(reference, {
+      garment_description: 'Synthetic test garment.', basis: 'image_review', status: 'complete', reviewer: { id: 'synthetic-r1' }, reviewed_on: '2026-12-04',
+      provenance: { image_source: CONSENTED_SOURCE, rights: 'Synthetic test fixture, no real image.' },
+      dimension_ratings: Object.fromEntries(['occasion', 'color', 'formality', 'seasonality', 'style', 'style_preference_match'].map((key) => [key, { rating: 'Good' }])),
+    })
+    set.dataset_version = '0.2.0'
+    writeJson(referencesPath, set)
+    expect(() => parseReferenceSet(set, casesOf())).not.toThrow()
+
+    const sheetPath = path.join(data, 'review', 'second-review-synthetic-r2.json')
+    mkdirSync(path.dirname(sheetPath), { recursive: true })
+    const run =(argv: string[]) => {
+      jest.spyOn(process.stdout, 'write').mockImplementation(() => true)
+      jest.spyOn(process.stderr, 'write').mockImplementation(() => true)
+      const status = secondReview.main(argv, dir)
+      jest.mocked(process.stdout.write).mockRestore()
+      jest.mocked(process.stderr.write).mockRestore()
+      return status
+    }
+    expect(run(['sheet', '--manifest', path.join(data, 'cases.json'), '--references', referencesPath, '--out', sheetPath, '--ledger', ledgerPath])).toBe(0)
+    // The blind sheet carries no comparison group (nor anything else the first reviewer concluded).
+    const sheetText = readFileSync(sheetPath, 'utf8')
+    expect(sheetText).not.toMatch(/comparison_group|pair-p1|Synthetic test garment/)
+    const sheet = JSON.parse(sheetText)
+    sheet.reviewer = { id: 'synthetic-r2' }
+    sheet.reviewed_on = '2026-12-05'
+    for (const entry of sheet.cases) entry.dimension_ratings = Object.fromEntries(['occasion', 'color', 'formality', 'seasonality', 'style', 'style_preference_match'].map((key) => [key, { rating: 'Fair' }]))
+    writeJson(sheetPath, sheet)
+    expect(run(['merge', '--sheet', sheetPath, '--references', referencesPath, '--manifest', path.join(data, 'cases.json'), '--ledger', ledgerPath, '--images', imageDir, '--write'])).toBe(0)
+
+    const merged = JSON.parse(readFileSync(referencesPath, 'utf8'))
+    expect(merged.references.map((reference: Record<string, any>) => [reference.case_id, reference.comparison_group ?? null, reference.second_reviews.length, reference.images.every((image: { sha256?: string }) => /^[0-9a-f]{64}$/.test(image.sha256 ?? ''))]))
+      .toEqual([['c-s01', 'pair-p1', 1, true], ['c-v01', 'pair-p1', 1, true], ['c-o01', null, 1, true]])
+    expect(() => parseReferenceSet(merged, casesOf())).not.toThrow()
   })
 })
