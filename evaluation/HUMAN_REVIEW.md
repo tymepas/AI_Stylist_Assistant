@@ -482,9 +482,15 @@ garment for the same occasion twice, once as a single photo and once as
 `same_garment_views`, and give both references the same `comparison_group`.
 
 The plan already contains ten such pairs, `gv-g01-single` with `gv-g01-views`
-up to `g10`. The stub generator does not write a comparison group, so add
-`"comparison_group": "g01"` (and so on) to both references of each pair;
-`references.template.json` shows where it goes.
+up to `g10`. Give the stub generator the plan's template with
+`--groups-from evaluation/datasets/golden-v1/references.template.json` and it
+copies each planned `comparison_group` (and nothing else) into the new stubs. It
+matches cases by id, refuses a template that lists a case twice, does not list a
+case to be stubbed, describes other images or another occasion for a case, or
+disagrees with an existing reference's group, and never changes an existing
+reference. The consent checks run first and are unchanged. Without the flag no
+group is written; then add `"comparison_group": "g01"` (and so on) to both
+references of each pair by hand.
 
 ## Second reviews and disagreements
 
@@ -760,7 +766,7 @@ the files; it cannot verify that consent was genuinely given. That is the keeper
 | Action | Needs | Checked at |
 |---|---|---|
 | `load` | local_storage | Loading the manifest anywhere |
-| `human_review` | + human_review | `eval:references`, `review-stubs`, `eval:second-review sheet` |
+| `human_review` | + human_review | `eval:references`, `review-stubs`, `eval:second-review sheet`, `eval:second-review merge` (which also requires `--manifest`, `--ledger` and `--images`, and ties each consented case of the sheet to the files the first review recorded and the ledger authorized) |
 | `external_request` | local_storage + external_ai_processing, provider, purpose, provider review, files and records | Live benchmark preflight (whole batch, before anything is prepared), and again immediately before each request. The live benchmark also checks `record_output` at both points, because it writes per-case results: a case whose output may not be kept is not sent |
 | `record_output` | local_storage + output_retention | At preflight and before each request (live benchmark), when each output arrives, and once more immediately before the run's files are written |
 | `replay` | + output_retention + replay_evaluation | Replay and evaluation, readiness |

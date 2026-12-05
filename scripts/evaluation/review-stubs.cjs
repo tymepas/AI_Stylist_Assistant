@@ -5,6 +5,7 @@
  *
  *   node scripts/evaluation/review-stubs.cjs --manifest <cases.json> --references <references.json> --images <directory>
  *   node scripts/evaluation/review-stubs.cjs --manifest <cases.json> --references <references.json> --images <directory> --write
+ *   node scripts/evaluation/review-stubs.cjs --manifest <cases.json> --references <references.json> --images <directory> --groups-from evaluation/datasets/golden-v1/references.template.json [--write]
  *
  * Without --write nothing is changed: the script only prints what it would add.
  *
@@ -30,7 +31,66 @@ const path = require('node:path')
 const authorization = require('../../evaluation/authorizationCore.cjs')
 
 const FORMAT = 'verdict-reference-set/1'
-const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--images': 'images', '--dataset': 'dataset', '--ledger': 'ledger' }
+const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--images': 'images', '--dataset': 'dataset', '--ledger': 'ledger', '--groups-from': 'groupsFrom' }
+const GROUP = /^[a-z0-9][a-z0-9_-]{0,39}$/
+
+/**
+ * `--groups-from <reference template>` (backlog H1-A4): the comparison group of a planned pair is metadata of the
+ * plan (`references.template.json`), and the stubs a keeper writes for a copy of that plan should keep it. Only
+ * `comparison_group` is read; nothing a review concludes (ratings, notes, facts, descriptions, expectations) is ever
+ * copied. A template is not proof of image identity or consent: the consent checks run first and are unchanged.
+ *
+ * Refused, with nothing written: a file that is not a reference set; a case listed twice; a group that is not an
+ * identifier; a case to be stubbed that the template does not list; a template entry whose images or occasion differ
+ * from the manifest case (another case under the same id); cases of one group that differ in photo, first garment
+ * image or occasion; an existing reference whose comparison group differs from the template's.
+ *
+ * @returns {{ groups: Map<string, string>, problems: string[], notes: string[] }} groups for the cases to be stubbed
+ */
+function groupsFromTemplate(template, manifest, existing) {
+  const problems = []
+  const notes = []
+  const groups = new Map()
+  if (!template || template.format !== FORMAT || !Array.isArray(template.references)) return { groups, problems: [`the grouping template is not a ${FORMAT} file`], notes }
+  const byId = new Map()
+  for (const entry of template.references) {
+    if (!entry || typeof entry.case_id !== 'string') { problems.push('the grouping template has an entry without a case id'); continue }
+    if (byId.has(entry.case_id)) { problems.push(`${entry.case_id}: listed more than once in the grouping template`); continue }
+    if (entry.comparison_group !== undefined && (typeof entry.comparison_group !== 'string' || !GROUP.test(entry.comparison_group))) problems.push(`${entry.case_id}: the grouping template gives an invalid comparison group`)
+    byId.set(entry.case_id, entry)
+  }
+  const known = new Map(existing.references.map((reference) => [reference.case_id, reference]))
+  const members = new Map()
+  for (const manifestCase of manifest.cases) {
+    const entry = byId.get(manifestCase.id)
+    if (!entry) {
+      if (!known.has(manifestCase.id)) problems.push(`${manifestCase.id}: not in the grouping template`)
+      continue
+    }
+    const paths = imagesOf(manifestCase).map((image) => image.path)
+    const listed = Array.isArray(entry.images) ? entry.images.map((image) => image && image.path) : []
+    if (entry.occasion !== manifestCase.occasion || listed.length !== paths.length || listed.some((value, index) => value !== paths[index])) {
+      problems.push(`${manifestCase.id}: the grouping template describes other images or another occasion for this case`)
+      continue
+    }
+    const group = entry.comparison_group
+    const reference = known.get(manifestCase.id)
+    if (reference) {
+      if ((reference.comparison_group ?? null) !== (group ?? null)) problems.push(`${manifestCase.id}: the existing reference has another comparison group than the grouping template`)
+      if (group) members.set(group, [...(members.get(group) || []), manifestCase])
+      continue
+    }
+    if (!group) continue
+    groups.set(manifestCase.id, group)
+    members.set(group, [...(members.get(group) || []), manifestCase])
+  }
+  for (const [group, cases] of members) {
+    const [first] = cases
+    if (cases.some((other) => other.photo !== first.photo || other.garment !== first.garment || other.occasion !== first.occasion)) problems.push(`group ${group}: its cases differ in photo, garment or occasion`)
+    if (cases.length === 1) notes.push(`group ${group}: only ${first.id} is in the manifest, so the group has nothing to compare with yet`)
+  }
+  return problems.length > 0 ? { groups: new Map(), problems, notes } : { groups, problems, notes }
+}
 const REPO = path.resolve(__dirname, '..', '..')
 
 /**
@@ -84,8 +144,11 @@ function imagesOf(manifestCase) {
   ]
 }
 
-/** Builds the stubs to add and the problems found. Pure apart from reading image files to hash them. */
-function plan(manifest, existing, imagesDir) {
+/**
+ * Builds the stubs to add and the problems found. Pure apart from reading image files to hash them. `groups`
+ * (case id to comparison group, from `groupsFromTemplate`) adds a group to a new stub only.
+ */
+function plan(manifest, existing, imagesDir, groups) {
   const known = new Set(existing.references.map((reference) => reference.case_id))
   const stubs = []
   const notes = []
@@ -109,6 +172,7 @@ function plan(manifest, existing, imagesDir) {
       basis: 'unreviewed',
       status: 'pending',
       provenance: { image_source: manifestCase.source },
+      ...(groups && groups.has(manifestCase.id) ? { comparison_group: groups.get(manifestCase.id) } : {}),
     })
   }
 
@@ -126,10 +190,11 @@ function plan(manifest, existing, imagesDir) {
   return { stubs, notes }
 }
 
-function main() {
+/** `root` is the repository whose benchmark/data and benchmark/results are the private folders (a parameter for tests). */
+function main(argv = process.argv.slice(2), root = REPO) {
   let options
   try {
-    options = parse(process.argv.slice(2))
+    options = parse(argv)
   } catch (error) {
     process.stderr.write(`${error.message}\n`)
     return 2
@@ -140,7 +205,8 @@ function main() {
     process.stderr.write('The manifest has no "cases" array.\n')
     return 2
   }
-  const refusal = consentProblems(manifest, options)
+  // Consent first: a grouping template never replaces or weakens it.
+  const refusal = consentProblems(manifest, options, root)
   if (refusal.length > 0) {
     process.stderr.write('Consented evaluation authorization failed. Nothing was written:\n')
     for (const problem of refusal) process.stderr.write(`  - ${problem}\n`)
@@ -154,8 +220,28 @@ function main() {
     return 2
   }
 
-  const { stubs, notes } = plan(manifest, existing, options.images)
-  for (const note of notes) process.stdout.write(`NOTE ${note}\n`)
+  let groups
+  const groupNotes = []
+  if (options.groupsFrom) {
+    let template
+    try {
+      template = JSON.parse(readFileSync(options.groupsFrom, 'utf8'))
+    } catch {
+      template = null
+    }
+    const result = groupsFromTemplate(template, manifest, existing)
+    if (result.problems.length > 0) {
+      process.stderr.write('Comparison groups refused. Nothing was written:\n')
+      for (const problem of result.problems) process.stderr.write(`  - ${problem}\n`)
+      return 1
+    }
+    groups = result.groups
+    groupNotes.push(...result.notes)
+  }
+
+  const { stubs, notes } = plan(manifest, existing, options.images, groups)
+  for (const note of [...groupNotes, ...notes]) process.stdout.write(`NOTE ${note}\n`)
+  if (groups) process.stdout.write(`Comparison groups from the template: ${stubs.filter((stub) => stub.comparison_group).map((stub) => `${stub.case_id} ${stub.comparison_group}`).join(', ') || 'none'}; ${stubs.filter((stub) => !stub.comparison_group).length} new stub(s) without a group.\n`)
   process.stdout.write(`${manifest.cases.length} case(s) in the manifest, ${existing.references.length} reference(s) present, ${stubs.length} stub(s) to add${stubs.length > 0 ? `: ${stubs.map((stub) => stub.case_id).join(', ')}` : ''}.\n`)
   if (!options.images) process.stdout.write('No --images directory given: stubs carry no SHA-256. An image review needs one for every image.\n')
 
@@ -172,4 +258,4 @@ function main() {
 
 if (require.main === module) process.exit(main())
 
-module.exports = { imagesOf, plan, parse, consentProblems }
+module.exports = { imagesOf, plan, parse, main, consentProblems, groupsFromTemplate }

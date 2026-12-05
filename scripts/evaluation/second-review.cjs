@@ -15,6 +15,10 @@
  *      node scripts/evaluation/second-review.cjs merge --sheet <sheet.json> --references <references.json>
  *      node scripts/evaluation/second-review.cjs merge --sheet <sheet.json> --references <references.json> --write
  *
+ *   For a consented evaluation dataset (backlog H1-A3), `sheet` and `merge` also take the private ledger, and
+ *   `merge` the manifest and the image folder, which it then requires:
+ *      ... merge --sheet <sheet.json> --references <references.json> --manifest <cases.json> --ledger <AUTHORIZATIONS.json> --images <directory> [--write]
+ *
  * Without --write, `merge` changes nothing and only prints what it would add.
  * `merge` prints the first reviewer's rating wherever the two differ, so it is
  * run by the person who keeps the dataset, after the second reviewer has
@@ -45,7 +49,7 @@ const BAND = { Excellent: 4, Good: 3, Fair: 2, Poor: 1 }
 const TODO = 'TO DO'
 /** Limits of the reference format (evaluation/reference.ts). A test keeps them equal. */
 const LIMITS = { secondReviews: 4, dimensionNote: 300, reviewNotes: 500 }
-const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--out': 'out', '--sheet': 'sheet', '--cases': 'cases', '--ledger': 'ledger' }
+const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--out': 'out', '--sheet': 'sheet', '--cases': 'cases', '--ledger': 'ledger', '--images': 'images' }
 const authorization = require('../../evaluation/authorizationCore.cjs')
 const REPO = require('node:path').resolve(__dirname, '..', '..')
 
@@ -68,9 +72,73 @@ function consentProblems(command, input, root = REPO) {
     if (consented && ledgerPath && !authorization.isPrivatePath(root, ledgerPath)) problems.push('dataset: private_destination_required:ledger')
     return problems
   }
-  const { set, references } = input
-  const consented = (set.references || []).some((reference) => reference && reference.provenance && reference.provenance.image_source === 'consented_evaluation')
-  if (consented && !authorization.isPrivatePath(root, references)) problems.push('dataset: private_destination_required:references')
+  return mergeConsentProblems(input, root)
+}
+
+/**
+ * The merge of a sheet into a reference set that holds consented evaluation references (or is checked against a
+ * manifest that has consented cases) is authorized like every other human-review step: the manifest, the private
+ * ledger and the image folder are required; the ledger must authorize `human_review` for every consented case of the
+ * manifest, with the files on disk matching their authorized SHA-256; every file involved must lie in a private
+ * folder; and each consented case of the sheet must name exactly the case's images, each with the hash the first
+ * review recorded and the ledger authorized. Checked before any difference is printed or anything is written.
+ * Returns fixed codes and case ids only, never ledger contents, record names or hashes. Sets without consented
+ * references, merged without a consented manifest, are untouched.
+ */
+function mergeConsentProblems(input, root = REPO) {
+  const nodePath = require('node:path')
+  const { set, sheet, manifest, references, sheetPath, manifestPath, ledger, images, today } = input
+  const referenceList = Array.isArray(set && set.references) ? set.references : []
+  const consentedReference = (reference) => Boolean(reference && reference.provenance && reference.provenance.image_source === authorization.CONSENTED_SOURCE)
+  const consented = referenceList.some(consentedReference) || Boolean(manifest && authorization.hasConsentedCases(manifest.cases))
+  if (!consented) return []
+
+  const problems = []
+  if (!authorization.isPrivatePath(root, references)) problems.push('dataset: private_destination_required:references')
+  if (sheetPath !== undefined && !authorization.isPrivatePath(root, sheetPath)) problems.push('dataset: private_destination_required:sheet')
+  if (!manifest || !Array.isArray(manifest.cases)) problems.push('dataset: manifest_required')
+  else if (manifestPath !== undefined && !authorization.isPrivatePath(root, manifestPath)) problems.push('dataset: private_destination_required:manifest')
+  if (!ledger) problems.push('dataset: ledger_required')
+  else if (!authorization.isPrivatePath(root, ledger)) problems.push('dataset: private_destination_required:ledger')
+  if (!images) problems.push('dataset: images_required')
+  if (problems.length > 0) return problems
+
+  // The shared verifier: dataset, ledger validity, retention, revocation, scopes, records and files on disk.
+  const ledgerPath = nodePath.resolve(ledger)
+  const imageDir = nodePath.resolve(images)
+  const verified = authorization.verifyManifest({ cases: manifest.cases, manifestDataset: manifest.dataset, ledgerPath, action: 'human_review', imageDir, permissionsDir: nodePath.join(nodePath.dirname(ledgerPath), 'permissions'), ...(today ? { today } : {}) })
+  problems.push(...verified.problems.map((problem) => `${problem.case_id || 'dataset'}: ${problem.code}`))
+  if (set.dataset !== manifest.dataset) problems.push('dataset: reference_dataset_mismatch')
+  if (problems.length > 0) return problems
+
+  // Bind each consented case of the sheet to the authorized image identities.
+  const { ledger: parsedLedger } = authorization.readLedger(ledgerPath)
+  const byCase = new Map(manifest.cases.map((manifestCase) => [manifestCase.id, manifestCase]))
+  const byReference = new Map(referenceList.map((reference) => [reference && reference.case_id, reference]))
+  for (const reference of referenceList) {
+    if (!consentedReference(reference)) continue
+    const manifestCase = byCase.get(reference.case_id)
+    if (!manifestCase) problems.push(`${reference.case_id}: case_not_in_manifest`)
+    else if (manifestCase.source !== authorization.CONSENTED_SOURCE) problems.push(`${reference.case_id}: source_mismatch`)
+  }
+  for (const entry of (sheet && Array.isArray(sheet.cases)) ? sheet.cases : []) {
+    if (!entry || typeof entry.case_id !== 'string') continue
+    const manifestCase = byCase.get(entry.case_id)
+    const reference = byReference.get(entry.case_id)
+    if (!manifestCase) { problems.push(`${entry.case_id}: case_not_in_manifest`); continue }
+    const referenceSource = reference && reference.provenance ? reference.provenance.image_source : undefined
+    if ((manifestCase.source === authorization.CONSENTED_SOURCE || referenceSource === authorization.CONSENTED_SOURCE) && reference && referenceSource !== manifestCase.source) { problems.push(`${entry.case_id}: source_mismatch`); continue }
+    if (manifestCase.source !== authorization.CONSENTED_SOURCE || !reference) continue
+    const expected = [manifestCase.photo, manifestCase.garment, ...(manifestCase.extra_garments || [])]
+    const given = Array.isArray(entry.images) ? entry.images : []
+    if (given.length !== expected.length || given.some((image, index) => !image || image.path !== expected[index])) { problems.push(`${entry.case_id}: sheet_images_mismatch`); continue }
+    if (given.some((image) => typeof image.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(image.sha256))) { problems.push(`${entry.case_id}: image_hash_missing`); continue }
+    const recorded = new Map((reference.images || []).map((image) => [image.path, image.sha256]))
+    if (given.some((image) => recorded.get(image.path) !== image.sha256)) { problems.push(`${entry.case_id}: image_not_first_reviewed`); continue }
+    const authorized = parsedLedger.authorizations.find((candidate) => candidate.case_id === entry.case_id)
+    const authorizedHashes = new Map((authorized ? authorized.images : []).map((image) => [image.path, image.sha256]))
+    if (given.some((image) => authorizedHashes.get(image.path) !== image.sha256)) problems.push(`${entry.case_id}: image_not_authorized`)
+  }
   return problems
 }
 
@@ -263,10 +331,11 @@ function mergeSheet(set, sheet) {
   return { set: { ...set, references }, problems: [], differences, added: [...additions.keys()] }
 }
 
-function main() {
+/** `root` is the repository whose benchmark/data and benchmark/results are the private folders (a parameter for tests). */
+function main(argv = process.argv.slice(2), root = REPO) {
   let options
   try {
-    options = parse(process.argv.slice(2))
+    options = parse(argv)
   } catch (error) {
     process.stderr.write(`${error.message}\n`)
     return 2
@@ -283,7 +352,7 @@ function main() {
       return 2
     }
     const manifest = JSON.parse(readFileSync(options.manifest, 'utf8'))
-    const refusal = consentProblems('sheet', { manifest, ledger: options.ledger, out: options.out })
+    const refusal = consentProblems('sheet', { manifest, ledger: options.ledger, out: options.out }, root)
     if (refusal.length > 0) {
       process.stderr.write('Consented evaluation authorization failed. Nothing was written:\n')
       for (const problem of refusal) process.stderr.write(`  - ${problem}\n`)
@@ -301,13 +370,15 @@ function main() {
     return 0
   }
 
-  const mergeRefusal = consentProblems('merge', { set, references: options.references })
+  const sheet = JSON.parse(readFileSync(options.sheet, 'utf8'))
+  const manifest = options.manifest ? JSON.parse(readFileSync(options.manifest, 'utf8')) : undefined
+  // Checked before anything about the reviews is printed or written.
+  const mergeRefusal = consentProblems('merge', { set, sheet, manifest, references: options.references, sheetPath: options.sheet, manifestPath: options.manifest, ledger: options.ledger, images: options.images }, root)
   if (mergeRefusal.length > 0) {
-    process.stderr.write('Consented evaluation: the reference file must be in a private folder. Nothing was written:\n')
+    process.stderr.write('Consented evaluation authorization failed. Nothing was printed or written:\n')
     for (const problem of mergeRefusal) process.stderr.write(`  - ${problem}\n`)
     return 1
   }
-  const sheet = JSON.parse(readFileSync(options.sheet, 'utf8'))
   const { set: merged, problems, differences, added } = mergeSheet(set, sheet)
   if (problems.length > 0) {
     process.stderr.write('The sheet cannot be added:\n')
@@ -330,4 +401,4 @@ function main() {
 
 if (require.main === module) process.exit(main())
 
-module.exports = { buildSheet, mergeSheet, styleDnaContext, parse, consentProblems, SHEET_FORMAT, LIMITS }
+module.exports = { buildSheet, mergeSheet, styleDnaContext, parse, main, consentProblems, mergeConsentProblems, SHEET_FORMAT, LIMITS }
