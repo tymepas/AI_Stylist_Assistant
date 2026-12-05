@@ -26,6 +26,7 @@ import { isKnownOccasion, occasionContextOf } from '@/lib/constants/occasionProf
 import { applySpendRejectionHeaders, reserveSpend } from '@/lib/spend/spendGuard'
 import { ALLOWED_METHODS, applyCorsHeaders, evaluateOrigin, isStateChanging } from '@/lib/security/originPolicy'
 import { ANALYSIS_MODE_HEADER } from '@/lib/services/analysisProvenance'
+import { CURRENT_SCORING_VERSION, SCORING_VERSION_HEADER } from '@/lib/services/scoringVersion'
 
 // Vercel function limit. Must stay above every OpenAI timeout (lib/services/openai/modelConfig.ts)
 // and equal ROUTE_MAX_DURATION_S (lib/spend/spendConfig.ts), which sizes spend reservations.
@@ -284,7 +285,7 @@ async function handleRoute(request, { params }) {
           // No consistency check: a mock result describes no photo, and its fixed demo explanations would raise flags that mean nothing.
         }
         logMockCompleted('analysis', mockAnalysis.status)
-        return handleCORS(withAnalysisMode(NextResponse.json(mockAnalysis), analysisMode))
+        return handleCORS(withScoringVersion(withAnalysisMode(NextResponse.json(mockAnalysis), analysisMode), mockAnalysis))
       }
 
       if (analysisMode !== 'openai') {
@@ -342,7 +343,7 @@ async function handleRoute(request, { params }) {
           )
         }
 
-        return handleCORS(withAnalysisMode(NextResponse.json(result), analysisMode))
+        return handleCORS(withScoringVersion(withAnalysisMode(NextResponse.json(result), analysisMode), result))
       } catch (error) {
         analysisError = error
         if (error instanceof OpenAIAnalysisError) {
@@ -397,6 +398,20 @@ export const GET = handleRoute
  */
 function withAnalysisMode(response, analysisMode) {
   response.headers.set(ANALYSIS_MODE_HEADER, analysisMode)
+  return response
+}
+
+/**
+ * Marks a successful analysis response whose body is a complete result with the
+ * deterministic scoring contract its verdict was calculated under
+ * (lib/services/scoringVersion.ts). Mock and OpenAI complete results both come
+ * from computeVerdict, so both carry the same value. An `unable_to_analyze` body
+ * has no verdict and gets no scoring version. Called only next to
+ * withAnalysisMode, so error responses and other endpoints never carry it. Not
+ * exposed to other origins: the CORS policy is unchanged.
+ */
+function withScoringVersion(response, body) {
+  if (body?.status === 'complete') response.headers.set(SCORING_VERSION_HEADER, CURRENT_SCORING_VERSION)
   return response
 }
 

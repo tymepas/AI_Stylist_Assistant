@@ -47,10 +47,16 @@ describe('complete results', () => {
     expect(checked).toEqual({ ok: true, result })
   })
 
-  it('keeps the score and band exactly as received: it never recalculates or corrects them', () => {
+  // Until backlog E this test accepted a score and band that contradict the ratings (all Good, so 4.0
+  // Recommended, sent as 4.4 Highly Recommended) to show they were never corrected. The requirement is
+  // now both halves: a valid decision is kept exactly as received, and a contradictory one is refused,
+  // still never corrected.
+  it('keeps a valid score and band exactly as received, and refuses a contradictory pair instead of correcting it', () => {
+    const accepted = checkAnalysisResponse(clone(valid()))
+    expect(accepted.ok && accepted.result.status === 'complete' && [accepted.result.verdict_score, accepted.result.overall_recommendation]).toEqual([4, 'Recommended'])
+
     const body = { ...clone(valid()), verdict_score: 4.4, overall_recommendation: 'Highly Recommended' }
-    const checked = checkAnalysisResponse(body)
-    expect(checked.ok && checked.result.status === 'complete' && [checked.result.verdict_score, checked.result.overall_recommendation]).toEqual([4.4, 'Highly Recommended'])
+    expect(checkAnalysisResponse(body)).toEqual({ ok: false, problem: 'verdict_mismatch' })
   })
 
   it('accepts long text the server accepts: the browser is never stricter than the API about a paid result', () => {

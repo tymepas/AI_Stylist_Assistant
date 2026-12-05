@@ -62,17 +62,23 @@ export function setNavigatorOnline(online: boolean): void {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => online })
 }
 
+const dimension = (rating: string) => ({ rating, reason: `A ${rating.toLowerCase()} fit for the occasion.`, confidence: 'High' })
+
 /**
  * A complete analysis response with every core field the browser validates
  * (lib/services/analysisResponseValidation.ts). Page-flow tests that only care
- * about what was sent use it as the reply; the values are arbitrary but valid.
+ * about what was sent use it as the reply; the text is arbitrary but valid.
+ *
+ * The score and band are what computeVerdict gives for these ratings, because
+ * the browser now refuses any other (backlog E): (4·30 + 5·25 + 4·20 + 4·15 +
+ * 4·10) / 100 = 4.25, rounded half up to 4.3, Recommended. (Until backlog E
+ * the score here was an arbitrary 4.1, which the page accepted unchecked.)
  */
 export function completeResultBody(overrides: Record<string, unknown> = {}) {
-  const dimension = (rating: string) => ({ rating, reason: `A ${rating.toLowerCase()} fit for the occasion.`, confidence: 'High' })
   return {
     status: 'complete',
     overall_recommendation: 'Recommended',
-    verdict_score: 4.1,
+    verdict_score: 4.3,
     dimensions: {
       occasion: dimension('Good'),
       color: dimension('Good'),
@@ -87,4 +93,25 @@ export function completeResultBody(overrides: Record<string, unknown> = {}) {
     shopping_advisor: { availability: 'unavailable', recommendations: [] },
     ...overrides,
   }
+}
+
+/**
+ * A second, different complete response for tests that need two reports in a row: Highly
+ * Recommended, 4.6, which is what computeVerdict gives for these ratings ((5·30 + 4·25 + 5·20 +
+ * 4·15 + 5·10) / 100 = 4.6). Until backlog E those tests overrode only the band and score of
+ * completeResultBody(), a combination the application cannot produce.
+ */
+export function highlyRecommendedResultBody() {
+  return completeResultBody({
+    overall_recommendation: 'Highly Recommended',
+    verdict_score: 4.6,
+    dimensions: {
+      occasion: dimension('Excellent'),
+      color: dimension('Good'),
+      formality: dimension('Good'),
+      seasonality: dimension('Excellent'),
+      style: dimension('Good'),
+      style_preference_match: dimension('Excellent'),
+    },
+  })
 }

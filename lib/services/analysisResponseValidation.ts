@@ -13,6 +13,8 @@ import {
 import { EVIDENCE_DIMENSIONS, dimensionEvidenceSchema } from '@/lib/services/openai/ratingEvidenceSchema'
 import { OUTFIT_COMPONENT_ASSESSMENTS } from '@/lib/services/openai/outfitComponentsSchema'
 import { shoppingGarmentCategorySchema } from '@/lib/services/openai/shoppingRecommendationSchema'
+import { computeVerdict } from '@/lib/services/analysisService'
+import type { ScoringVersionStatus } from '@/lib/services/scoringVersion'
 import type {
   AnalysisResult,
   CompleteAnalysisResult,
@@ -40,9 +42,19 @@ import type {
  *
  * - CORE: the six ratings, the calculated verdict and score, the next step,
  *   the considerations and the "based on" lists. If any of it is missing or
- *   malformed the whole response is refused. Nothing is filled in, no score
- *   is invented, and the verdict is never recomputed here: the browser shows
- *   the application's verdict or none at all.
+ *   malformed the whole response is refused. Nothing is filled in and no
+ *   score is invented: the browser shows the application's verdict or none.
+ * - VERDICT INTEGRITY (backlog E), after the core is structurally valid: the
+ *   score and band must be exactly what the shared deterministic calculation,
+ *   computeVerdict() in lib/services/analysisService.ts, gives for the six
+ *   ratings received. If either differs the response is refused. The
+ *   calculation is only ever compared with: the score and band shown are the
+ *   ones received, never a replacement. A response whose
+ *   X-Verdict-Scoring-Version names a contract this browser does not support
+ *   is refused before any comparison (lib/services/scoringVersion.ts).
+ *   Passing means the result is internally consistent with its ratings; it
+ *   says nothing about whether the ratings are accurate or where the
+ *   response came from.
  * - OPTIONAL blocks (observations, evidence, outfit notes, occasion context,
  *   consistency flags, Shopping Advisor). Each is checked on its own. A
  *   malformed block is marked unavailable (or left out, where the report
@@ -97,7 +109,8 @@ const coreCompleteSchema = z.object({
   analysis_based_on: z.object({ considered: textList, not_considered: textList }),
   next_step: z.string(),
   overall_recommendation: z.enum(RECOMMENDATIONS),
-  // The score as the application calculated it, on its 0 to 5 scale. It is checked, never recalculated.
+  // The score as the application calculated it, on its 0 to 5 scale. It is compared with the shared
+  // calculation below, never replaced by it.
   verdict_score: z.number().finite().min(0).max(5),
 })
 
@@ -264,17 +277,28 @@ export function sanitizeConsistency(value: unknown): { flags: ConsistencyFlag[] 
   }
 }
 
+/** Structural problems: the body is not a result this browser can read. */
+export type StructuralProblem = 'not_an_object' | 'unknown_status' | 'invalid_complete_result' | 'invalid_unable_to_analyze'
+/** Verdict-integrity problems (backlog E): a structurally valid complete result whose verdict cannot be accepted. */
+export type VerdictIntegrityProblem = 'verdict_mismatch' | 'unsupported_scoring_version'
+
 export type AnalysisResponseCheck =
   | { ok: true; result: AnalysisResult }
-  /** `problem` is a fixed code, safe to show in tests or count. It never carries response text. */
-  | { ok: false; problem: 'not_an_object' | 'unknown_status' | 'invalid_complete_result' | 'invalid_unable_to_analyze' }
+  /** `problem` is a fixed code, safe to show in tests or count. It never carries response text, ratings or header values. */
+  | { ok: false; problem: StructuralProblem | VerdictIntegrityProblem }
 
 /**
  * Checks a parsed JSON body from `POST /api/analyze`. A complete result is
  * returned with its core exactly as received and each optional block
  * validated or marked unavailable. Anything else is refused.
+ *
+ * `scoringVersion` is what the same response's X-Verdict-Scoring-Version said
+ * (scoringVersionFromHeader). Without it the response is treated as
+ * unversioned: checked against the current calculation like any other.
+ * An `unable_to_analyze` answer has no verdict, so neither the version nor
+ * the calculation applies to it.
  */
-export function checkAnalysisResponse(value: unknown): AnalysisResponseCheck {
+export function checkAnalysisResponse(value: unknown, scoringVersion: ScoringVersionStatus = 'unversioned'): AnalysisResponseCheck {
   if (!isRecord(value)) return { ok: false, problem: 'not_an_object' }
 
   if (value.status === 'unable_to_analyze') {
@@ -286,6 +310,19 @@ export function checkAnalysisResponse(value: unknown): AnalysisResponseCheck {
 
   const core = coreCompleteSchema.safeParse(value)
   if (!core.success) return { ok: false, problem: 'invalid_complete_result' }
+
+  // A contract this browser cannot check is refused, never coerced to the current one.
+  if (scoringVersion === 'unsupported') return { ok: false, problem: 'unsupported_scoring_version' }
+  // Current and unversioned responses alike: the score and band must be exactly the shared
+  // calculation's for the ratings received. Exact comparison of the numbers, with no rounding
+  // of the received score first (4.49 is not 4.5). The expected score is integer tenths divided
+  // by ten, the same double that JSON gives for that one-decimal value, so a correct score
+  // always compares equal however it was serialised. Only the ratings are read; optional blocks
+  // never reach this comparison.
+  const expected = computeVerdict(core.data.dimensions)
+  if (core.data.verdict_score !== expected.verdict_score || core.data.overall_recommendation !== expected.overall_recommendation) {
+    return { ok: false, problem: 'verdict_mismatch' }
+  }
 
   const garmentMode = isGarmentMode(value.garment_mode) ? value.garment_mode : undefined
   const observations = sanitizeObservations(value.observations)

@@ -17,7 +17,7 @@ import StepTips from '@/components/fashion/StepTips'
 import OccasionPicker from '@/components/fashion/OccasionPicker'
 import AnalysisSelections from '@/components/fashion/AnalysisSelections'
 import { GARMENT_MODE_LABELS, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
-import { checkAnalysisResponse } from '@/lib/services/analysisResponseValidation'
+import { checkAnalysisResponse, type AnalysisResponseCheck } from '@/lib/services/analysisResponseValidation'
 import { createSummaryId } from '@/lib/services/savedSummaryService'
 import { validateImageMeta } from '@/lib/services/analysisService'
 import { utf8ByteLength } from '@/lib/services/requestLimits'
@@ -36,6 +36,9 @@ interface ErrorInfo {
   title: string
   message: string
   icon?: LucideIcon
+  /** The line under the message, when the default reassurance needs qualifying. */
+  note?: string
+  retryLabel?: string
 }
 
 /** The journey, in order. The analysis itself and the verdict follow the last step. */
@@ -74,6 +77,34 @@ function iconForFailure(kind: UploadFailureKind): LucideIcon | undefined {
 
 /** Shown for any response that is not a valid result. The inputs stay; nothing is sent again until the user asks. */
 const UNEXPECTED_RESPONSE: ErrorInfo = { title: 'Something Went Wrong', message: 'We received an unexpected response. Please try again.' }
+
+/**
+ * Backlog E. A complete result whose score or band is not what the shared calculation gives for its
+ * ratings. Neither the received verdict nor the calculated one is shown, and nothing is saved.
+ */
+const VERDICT_NOT_VERIFIED: ErrorInfo = {
+  title: 'Verdict Could Not Be Verified',
+  message: 'The analysis returned a score or recommendation that could not be verified against its ratings. No verdict has been displayed or saved.',
+}
+
+/**
+ * Backlog E. A complete result calculated under a scoring contract this page does not support, as
+ * when the page was loaded before a deployment. Only a fresh page can check it, and refreshing is
+ * left to the user: it would clear the inputs.
+ */
+const SCORING_VERSION_MISMATCH: ErrorInfo = {
+  title: 'Analysis Version Mismatch',
+  message: 'This analysis was produced using an incompatible scoring version. Refresh the page before starting another analysis. No verdict has been saved.',
+  note: 'Your photos and choices are still here, but refreshing the page will clear them.',
+  retryLabel: 'Back to Review',
+}
+
+/** Structural problems keep the existing "unexpected response" message; verdict-integrity problems get their own. */
+function errorForRefusedResponse(problem: Extract<AnalysisResponseCheck, { ok: false }>['problem']): ErrorInfo {
+  if (problem === 'verdict_mismatch') return VERDICT_NOT_VERIFIED
+  if (problem === 'unsupported_scoring_version') return SCORING_VERSION_MISMATCH
+  return UNEXPECTED_RESPONSE
+}
 
 // Before paint in the browser; a plain effect during the server render, where there is nothing to position.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -243,7 +274,10 @@ export default function AnalysisPage() {
 
     submittingRef.current = true
     setIsSubmitting(true)
+    // A new attempt starts with no report and no id: whatever this response turns out to be, nothing
+    // of the previous result (its verdict, source or save state) is left presented as the latest.
     setReport(null)
+    setAnalysisId(null)
     setStage('loading')
     const controller = new AbortController()
     requestRef.current = controller
@@ -272,10 +306,13 @@ export default function AnalysisPage() {
       }
 
       // The whole result is checked before anything is shown. A malformed one is never rendered as a verdict,
-      // never repaired with made-up values, and never retried automatically.
-      const checked = checkAnalysisResponse(outcome.data)
+      // never repaired with made-up values, and never retried automatically. A complete result's score and
+      // band must also be what the shared calculation gives for its ratings, under a scoring version this
+      // page supports (read from the same response). A refused one never reaches the report, so it gets no
+      // id and no Save Summary, and nothing is saved automatically.
+      const checked = checkAnalysisResponse(outcome.data, outcome.scoringVersion)
       if (!checked.ok) {
-        setErrorInfo(UNEXPECTED_RESPONSE)
+        setErrorInfo(errorForRefusedResponse(checked.problem))
         setStage('error')
         return
       }
@@ -349,7 +386,16 @@ export default function AnalysisPage() {
     return <DecisionReport ref={reportRef} result={report.result} analysisMode={report.analysisMode} onReset={handleReset} onCompare={handleCompare} occasion={occasion} analysisId={analysisId ?? undefined} garmentMode={garmentMode} />
   }
   if (stage === 'error' && errorInfo) {
-    return <ErrorState title={errorInfo.title} message={errorInfo.message} icon={errorInfo.icon} onRetry={handleRetryFromError} />
+    return (
+      <ErrorState
+        title={errorInfo.title}
+        message={errorInfo.message}
+        icon={errorInfo.icon}
+        onRetry={handleRetryFromError}
+        {...(errorInfo.retryLabel ? { retryLabel: errorInfo.retryLabel } : {})}
+        {...(errorInfo.note ? { note: errorInfo.note } : {})}
+      />
+    )
   }
 
   const back = (step: number) => (

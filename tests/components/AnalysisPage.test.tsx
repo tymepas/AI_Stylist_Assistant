@@ -14,7 +14,7 @@ import userEvent from '@testing-library/user-event'
 import AnalysisPage from '@/app/dashboard/analysis/page'
 import { OCCASION_GROUPS } from '@/lib/constants/options'
 import { prepareImageForUpload } from '@/lib/images/prepareImageForUpload'
-import { deferred, fakeResponse, installObjectUrlMocks, setNavigatorOnline, syntheticFile, type ObjectUrlMocks, completeResultBody } from '../helpers/uploadTestUtils'
+import { deferred, fakeResponse, installObjectUrlMocks, setNavigatorOnline, syntheticFile, type ObjectUrlMocks, completeResultBody, highlyRecommendedResultBody } from '../helpers/uploadTestUtils'
 
 jest.mock('@/lib/images/prepareImageForUpload', () => ({
   ...jest.requireActual('@/lib/images/prepareImageForUpload'),
@@ -65,12 +65,12 @@ jest.mock('@/components/fashion/OccasionPicker', () => {
 // exposes the report's two ways back to the form, and has local state of its own, like an opened disclosure.
 jest.mock('@/components/fashion/DecisionReport', () => {
   const React = jest.requireActual('react')
-  type Props = { result: { overall_recommendation: string }; analysisMode?: string; onReset: () => void; onCompare: () => void }
+  type Props = { result: { overall_recommendation: string }; analysisMode?: string; analysisId?: string; onReset: () => void; onCompare: () => void }
   const Report = React.forwardRef(function Report(props: Props, ref: unknown) {
     const [opened, setOpened] = React.useState(false)
     return React.createElement(
       'div',
-      { ref, tabIndex: -1, 'data-testid': 'decision-report', 'data-analysis-mode': props.analysisMode ?? 'not passed' },
+      { ref, tabIndex: -1, 'data-testid': 'decision-report', 'data-analysis-mode': props.analysisMode ?? 'not passed', 'data-analysis-id': props.analysisId ?? 'none' },
       props.result.overall_recommendation,
       React.createElement('button', { type: 'button', onClick: props.onReset }, 'Report: New Analysis'),
       React.createElement('button', { type: 'button', onClick: props.onCompare }, 'Report: Compare'),
@@ -495,7 +495,7 @@ describe('AnalysisPage report provenance (X-Verdict-Analysis-Mode)', () => {
   it('a mock report followed, after Compare, by an openai response shows openai', async () => {
     const user = userEvent.setup()
     fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 }), { [MODE]: 'openai' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, highlyRecommendedResultBody(), { [MODE]: 'openai' }))
     await user.click(await fillForm(user))
     await screen.findByTestId('decision-report')
     expect(reportMode()).toBe('mock')
@@ -512,7 +512,7 @@ describe('AnalysisPage report provenance (X-Verdict-Analysis-Mode)', () => {
   it('a mock report followed, after New Analysis, by a response without the header shows unknown', async () => {
     const user = userEvent.setup()
     fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 })))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, highlyRecommendedResultBody()))
     await user.click(await fillForm(user))
     await screen.findByTestId('decision-report')
     expect(reportMode()).toBe('mock')
@@ -529,7 +529,7 @@ describe('AnalysisPage report provenance (X-Verdict-Analysis-Mode)', () => {
     const user = userEvent.setup()
     fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
     fetchMock.mockResolvedValueOnce(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }))
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 }), { [MODE]: 'mock, openai' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, highlyRecommendedResultBody(), { [MODE]: 'mock, openai' }))
     await user.click(await fillForm(user))
     await screen.findByTestId('decision-report')
 
@@ -598,7 +598,7 @@ describe('AnalysisPage report entry: start of the page, focus on the report, onc
   it('moves once more for the report of a comparison, and not for leaving a report', async () => {
     const user = userEvent.setup()
     fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [MODE]: 'mock' }))
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, completeResultBody({ overall_recommendation: 'Highly Recommended', verdict_score: 4.6 }), { [MODE]: 'openai' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, highlyRecommendedResultBody(), { [MODE]: 'openai' }))
     await user.click(await fillForm(user))
     await screen.findByTestId('decision-report')
 
@@ -650,6 +650,9 @@ describe('AnalysisPage: no summary without a report (A2)', () => {
   it.each([
     ['a failed request', () => fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { 'X-Verdict-Analysis-Mode': 'mock' })],
     ['unable_to_analyze', () => fakeResponse(200, { status: 'unable_to_analyze', reason: 'No person is visible.', confidence: 'Low', next_step: 'Upload a clearer photo.' }, { 'X-Verdict-Analysis-Mode': 'openai' })],
+    // Backlog E: a refused verdict never reaches the report, so nothing can save it.
+    ['a contradictory verdict', () => fakeResponse(200, completeResultBody({ overall_recommendation: 'Not Recommended', verdict_score: 2.3 }), { 'X-Verdict-Analysis-Mode': 'openai', 'X-Verdict-Scoring-Version': 'verdict-score/2' })],
+    ['an unsupported scoring version', () => fakeResponse(200, COMPLETE_RESULT, { 'X-Verdict-Analysis-Mode': 'openai', 'X-Verdict-Scoring-Version': 'verdict-score/3' })],
   ] as const)('writes no saved summary for %s, even with automatic saving on', async (_label, response) => {
     const user = userEvent.setup()
     window.localStorage.setItem('verdict_saved_summaries_auto', 'true')
@@ -658,5 +661,138 @@ describe('AnalysisPage: no summary without a report (A2)', () => {
 
     await screen.findByRole('alert')
     expect(window.localStorage.getItem('verdict_saved_summaries')).toBeNull()
+  })
+})
+
+describe('AnalysisPage verdict integrity (backlog E)', () => {
+  const SCORING = 'X-Verdict-Scoring-Version'
+  const MODE = 'X-Verdict-Analysis-Mode'
+  const CURRENT = { [SCORING]: 'verdict-score/2', [MODE]: 'openai' }
+  // The ratings of COMPLETE_RESULT calculate to Recommended, 4.3.
+  const CONTRADICTORY = completeResultBody({ overall_recommendation: 'Not Recommended', verdict_score: 2.3 })
+  const NOT_VERIFIED = ['Verdict Could Not Be Verified', 'The analysis returned a score or recommendation that could not be verified against its ratings. No verdict has been displayed or saved.']
+  const VERSION = ['Analysis Version Mismatch', 'This analysis was produced using an incompatible scoring version. Refresh the page before starting another analysis. No verdict has been saved.']
+
+  /** After "Compare": the photo and the mode are kept; a new garment and occasion are needed. */
+  async function refillAfterCompare(user: ReturnType<typeof userEvent.setup>) {
+    await user.upload(screen.getByTestId('upload-gallery-input'), syntheticFile('garment-second.webp', 'image/webp', 60_000))
+    await screen.findByAltText('Clothing Image preview')
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.selectOptions(screen.getByTestId('occasion-select'), OCCASION)
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    return screen.getByRole('button', { name: /analyze/i })
+  }
+
+  it.each([
+    ['a current scoring version', CURRENT],
+    ['no scoring version (unversioned, still checked)', { [MODE]: 'openai' }],
+  ] as const)('shows a result whose verdict matches its ratings, exactly as received, with %s', async (_label, headers) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, COMPLETE_RESULT, headers))
+    await user.click(await fillForm(user))
+
+    const report = await screen.findByTestId('decision-report')
+    expect(report.textContent).toContain('Recommended')
+    expect(report.getAttribute('data-analysis-id')).not.toBe('none')
+  })
+
+  it.each([
+    ['a current scoring version', CURRENT],
+    ['no scoring version', { [MODE]: 'openai' }],
+  ] as const)('refuses a contradictory verdict with %s: its own message, no report, inputs kept, nothing sent again', async (_label, headers) => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, CONTRADICTORY, headers))
+    await user.click(await fillForm(user))
+
+    const alert = await screen.findByRole('alert')
+    expect(screen.getByRole('heading', { name: NOT_VERIFIED[0] })).toBeTruthy()
+    expect(alert.textContent).toContain(NOT_VERIFIED[1])
+    expect(alert.textContent).toContain('Your photos and choices are still here.')
+    // Neither the received verdict nor a calculated replacement is shown.
+    expect(alert.textContent).not.toMatch(/Not Recommended|Recommended,|2\.3|4\.3/)
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Try Again' }))
+    expect(screen.getByRole('heading', { name: 'Review and analyze' })).toBeTruthy()
+    expect(screen.getByText(OCCASION)).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['verdict-score/3', 'verdict-score/1', '', 'Verdict-Score/2', 'verdict-score/2, verdict-score/2'])(
+    'refuses a complete result whose scoring version is %j, even when its numbers match, and does not reload',
+    async (version) => {
+      const user = userEvent.setup()
+      fetchMock.mockResolvedValue(fakeResponse(200, COMPLETE_RESULT, { [SCORING]: version, [MODE]: 'openai' }))
+      await user.click(await fillForm(user))
+
+      const alert = await screen.findByRole('alert')
+      expect(screen.getByRole('heading', { name: VERSION[0] })).toBeTruthy()
+      expect(alert.textContent).toContain(VERSION[1])
+      expect(alert.textContent).toContain('Your photos and choices are still here, but refreshing the page will clear them.')
+      expect(screen.queryByTestId('decision-report')).toBeNull()
+
+      // The button only returns to the review step, with the inputs in place; it sends nothing.
+      await user.click(screen.getByRole('button', { name: 'Back to Review' }))
+      expect(screen.getByRole('heading', { name: 'Review and analyze' })).toBeTruthy()
+      expect(screen.getByAltText('Your photo, as it will be sent')).toBeTruthy()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('still shows unable_to_analyze as an abstention, whatever scoring version is sent with it', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'unable_to_analyze', reason: 'No person is visible.', confidence: 'Low', next_step: 'Upload a clearer photo.' }, { [SCORING]: 'verdict-score/9' }))
+    await user.click(await fillForm(user))
+
+    expect(await screen.findByRole('heading', { name: 'Unable to Analyze' })).toBeTruthy()
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+  })
+
+  it('keeps structural problems as unexpected responses, distinct from a verdict that cannot be verified', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(fakeResponse(200, completeResultBody({ verdict_score: 'high' }), CURRENT))
+    await user.click(await fillForm(user))
+
+    expect(await screen.findByRole('heading', { name: 'Something Went Wrong' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: NOT_VERIFIED[0] })).toBeNull()
+  })
+
+  it('a verified report, then a refused one, then a verified one: the refusal shows nothing of the first, the last gets its own id and source', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [SCORING]: 'verdict-score/2', [MODE]: 'mock' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, CONTRADICTORY, CURRENT))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, highlyRecommendedResultBody()))
+    await user.click(await fillForm(user))
+    const first = await screen.findByTestId('decision-report')
+    const firstId = first.getAttribute('data-analysis-id')
+    expect(first.getAttribute('data-analysis-mode')).toBe('mock')
+
+    await user.click(screen.getByRole('button', { name: 'Report: Compare' }))
+    await user.click(await refillAfterCompare(user))
+    await screen.findByRole('heading', { name: NOT_VERIFIED[0] })
+    expect(screen.queryByTestId('decision-report')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Try Again' }))
+    await user.click(screen.getByRole('button', { name: /analyze/i }))
+    const last = await screen.findByTestId('decision-report')
+    expect(last.textContent).toContain('Highly Recommended')
+    // Read from its own response, which had neither header: never the first report's mock source.
+    expect(last.getAttribute('data-analysis-mode')).toBe('unknown')
+    expect(last.getAttribute('data-analysis-id')).not.toBe('none')
+    expect(last.getAttribute('data-analysis-id')).not.toBe(firstId)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('accepts the legitimate no-score result: nothing weighted rated, Consider Alternatives, 0', async () => {
+    const user = userEvent.setup()
+    const unrated = { rating: 'Unable to Evaluate', reason: 'Not visible.', confidence: 'Low' }
+    const dimensions = { occasion: unrated, color: unrated, formality: unrated, seasonality: unrated, style: { rating: 'Good', reason: 'Consistent.', confidence: 'Low' }, style_preference_match: unrated }
+    fetchMock.mockResolvedValue(fakeResponse(200, completeResultBody({ dimensions, overall_recommendation: 'Consider Alternatives', verdict_score: 0 }), CURRENT))
+    await user.click(await fillForm(user))
+
+    expect((await screen.findByTestId('decision-report')).textContent).toContain('Consider Alternatives')
   })
 })

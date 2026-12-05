@@ -193,8 +193,13 @@ the score or the band.
 
 **In the browser** (PR #24), `lib/services/analysisResponseValidation.ts`
 checks the returned result again before the report is shown: the core is all or
-nothing, each informational block degrades on its own, and the verdict is never
-recalculated. See `memory/ARCHITECTURE.md`, "Browser response validation".
+nothing and each informational block degrades on its own. Since backlog E
+(pending review) the browser also compares `verdict_score` and
+`overall_recommendation` with `computeVerdict` over the six ratings and refuses
+the result if either differs; it never replaces them. Transport metadata, not
+part of this schema: a complete result's response carries
+`X-Verdict-Scoring-Version: verdict-score/2`. See `memory/ARCHITECTURE.md`,
+"Browser response validation" and "Browser verdict integrity".
 
 ## Occasion context (analysis-output/4, Phase 4 Milestone 2)
 

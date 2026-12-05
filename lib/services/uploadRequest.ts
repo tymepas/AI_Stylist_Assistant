@@ -7,6 +7,7 @@
  */
 
 import { ANALYSIS_MODE_HEADER, analysisModeFromHeader, type AnalysisMode } from '@/lib/services/analysisProvenance'
+import { SCORING_VERSION_HEADER, scoringVersionFromHeader, type ScoringVersionStatus } from '@/lib/services/scoringVersion'
 
 /** Above the route's 60 s maxDuration, so the server normally answers first. */
 export const UPLOAD_TIMEOUT_MS = 70_000
@@ -46,6 +47,13 @@ export interface UploadSuccess {
    * `POST /api/analyze`.
    */
   analysisMode: AnalysisMode
+  /**
+   * `X-Verdict-Scoring-Version` of this same response (lib/services/scoringVersion.ts), read
+   * together with the body so a value can never come from an earlier response. Compatibility
+   * metadata only: never part of `data`, never stored. `unversioned` when the header is absent,
+   * as on every response but a complete `POST /api/analyze` result.
+   */
+  scoringVersion: ScoringVersionStatus
 }
 
 export type UploadResult = UploadSuccess | UploadFailure
@@ -131,7 +139,12 @@ export async function postFormData(
 
     try {
       const data = await response.json()
-      return { ok: true, data, analysisMode: analysisModeFromHeader(response.headers.get(ANALYSIS_MODE_HEADER)) }
+      return {
+        ok: true,
+        data,
+        analysisMode: analysisModeFromHeader(response.headers.get(ANALYSIS_MODE_HEADER)),
+        scoringVersion: scoringVersionFromHeader(response.headers.get(SCORING_VERSION_HEADER)),
+      }
     } catch (error) {
       if (controller.signal.aborted) throw error
       return failure('invalid_response', 'Something Went Wrong', 'We received an unexpected response. Please try again.', { status: response.status })
