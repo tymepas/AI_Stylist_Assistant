@@ -27,14 +27,29 @@ const RATING_SCORES: Record<string, number> = {
 // Only 5 of the 6 dimensions are part of the weighted formula per PRD.md.
 // "style" (Style Consistency) is displayed but excluded from the calculation,
 // exactly as specified in the PRD's Verdict Calculation table.
+// The weights are whole percentages (30% is 30), so every sum below is an exact integer.
 const DIMENSION_WEIGHTS: Record<string, number> = {
-  occasion: 0.3,
-  formality: 0.25,
-  style_preference_match: 0.2,
-  color: 0.15,
-  seasonality: 0.1,
+  occasion: 30,
+  formality: 25,
+  style_preference_match: 20,
+  color: 15,
+  seasonality: 10,
 }
 
+/**
+ * The verdict, from the five weighted ratings and nothing else.
+ *
+ * score = Σ(rating score × weight) / Σ(weight), over the weighted dimensions that were
+ * rated; rounded half up to one decimal; the band is chosen from the rounded score.
+ *
+ * Integer arithmetic throughout (backlog D). With fractional weights the sum is a binary
+ * floating-point approximation, and a score exactly half-way between two tenths could
+ * land just below it and round down: 43 of the 3,125 weighted combinations were shown
+ * 0.1 too low, and two of them one band too low. Here the weighted sum S and the active
+ * weight W are integers (S ≤ 5 × 100 = 500, W ≤ 100), the score in tenths is the
+ * fraction 10·S / W, and it is rounded half up by quotient and remainder: exact for every
+ * input, with every intermediate value (≤ 5,000) far inside the safe integer range.
+ */
 export function computeVerdict(
   dimensions: Dimensions
 ): { overall_recommendation: OverallRecommendation; verdict_score: number } {
@@ -54,13 +69,17 @@ export function computeVerdict(
     return { overall_recommendation: 'Consider Alternatives', verdict_score: 0 }
   }
 
-  const rawScore = weightedSum / weightTotal
-  const verdict_score = Math.round(rawScore * 10) / 10
+  // Round half up to whole tenths: 10·S / W = quotient + remainder / W.
+  const numerator = 10 * weightedSum
+  const remainder = numerator % weightTotal
+  const quotient = (numerator - remainder) / weightTotal
+  const tenths = 2 * remainder >= weightTotal ? quotient + 1 : quotient
+  const verdict_score = tenths / 10
 
   let overall_recommendation: OverallRecommendation
-  if (verdict_score >= 4.5) overall_recommendation = 'Highly Recommended'
-  else if (verdict_score >= 3.5) overall_recommendation = 'Recommended'
-  else if (verdict_score >= 2.5) overall_recommendation = 'Consider Alternatives'
+  if (tenths >= 45) overall_recommendation = 'Highly Recommended'
+  else if (tenths >= 35) overall_recommendation = 'Recommended'
+  else if (tenths >= 25) overall_recommendation = 'Consider Alternatives'
   else overall_recommendation = 'Not Recommended'
 
   return { overall_recommendation, verdict_score }

@@ -48,6 +48,8 @@ Excellent = 5, Good = 4, Fair = 3, Poor = 2, Unable to Evaluate = excluded from 
 
 Weighted average -> verdict: >=4.5 Highly Recommended · 3.5-4.4 Recommended · 2.5-3.4 Consider Alternatives · <2.5 Not Recommended.
 
+The weighted average is rounded to one decimal, half up (4.45 is 4.5), before the band is chosen. The application computes this exactly with integer arithmetic (backlog D; it changes no rule above).
+
 ## Non Goals
 Virtual try on, wardrobe memory, authentication, payments, and saved history.
 

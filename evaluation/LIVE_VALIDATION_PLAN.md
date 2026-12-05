@@ -578,7 +578,10 @@ Neither is changed in Phase 4, and neither blocks it.
   round-half-up the tests describe, and for two of them the verdict is one
   band lower. The same code is on `main`. The verdict engine is deliberately
   left unchanged in Phase 4; a correction belongs in a separate pull request
-  against `main`, with its own review.
+  against `main`, with its own review. **Status 2026-12-05:** corrected by
+  backlog D (pending review): integer half-up rounding. None of the four
+  smoke-test rating sets is among the 43 affected combinations, so their
+  recorded verdicts and scores are also what the corrected engine gives.
 
 ### Historical replay results (backlog C, 2026-12-05 UTC)
 

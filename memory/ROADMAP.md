@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `a939834` (2026-12-05, after PR #34, which recorded the accepted backlog C historical replay evidence), plus backlog G (Zod 4 security remediation), implemented on branch `feat/zod4-security-remediation` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `fe541b7` (2026-12-05, after PR #35, the Zod 4 security remediation), plus backlog D (deterministic verdict rounding), implemented on branch `fix/deterministic-verdict-rounding` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -26,6 +26,7 @@ Status as of `main` at `a939834` (2026-12-05, after PR #34, which recorded the a
 | Report-level mock provenance (A1) | `X-Verdict-Analysis-Mode` on successful analyses; a fixed "Example result: mock mode. No photo was analysed." notice above the verdict of a mock report; a new report opens at its start with focus on it. Names the server's execution path, not model accuracy | PR #30 (2026-12-04) |
 | Saved-summary provenance (A2) | Saved summaries stored as version 2 with the analysis source (`mock`, `openai` or `unknown`), labelled in History and on the dashboard; version-1 summaries read as `unknown`, never classified after the fact. Production deployment of `c84f7f0` verified | PR #32 (2026-12-04) |
 | Block-level validity in benchmark and replay (B) | Observations, rating evidence, outfit components, outfit contributions and Shopping Advisor judged per run by the production builders: available, partial, unavailable, not applicable or unmeasurable, with refusal diagnostics; a companion evaluation report; `valid_output_rate` and baselines unchanged. Structural, not accuracy | PR #33 (2026-12-04) |
+| Zod 4 security remediation (G) | zod 4.6.7 (patched for GHSA-mrhx-c7xc-m3w5, verifiable provenance); string limits still counted in UTF-16 code units; the audit exception removed; schema fingerprints and validation contracts unchanged | PR #35 (2026-12-05) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -52,10 +53,9 @@ What a measured baseline still needs from a person: public-licence images for th
 
 Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEERING_BACKLOG.md`.
 
-- Deterministic rounding correction in `computeVerdict` (item D): direction set, a behaviour change whose implementation needs approval.
+- Deterministic rounding correction in `computeVerdict` (item D): implemented on branch `fix/deterministic-verdict-rounding`, pending review. See the change log below.
 - Browser verdict integrity, failing closed on contradictory results and keeping them out of History (item E), after item D.
 - `colour_not_observed` false positive for stated preferred colours (item F).
-- Zod 4 remediation (item G): implemented on branch `feat/zod4-security-remediation`, pending review. It upgrades zod to the patched 4.6.7 and removes the advisory exception; until it merges, `main` keeps the exception, which expires on 2027-02-14.
 - Prompt loaders keep a failed prompt read cached until the server instance restarts (item M); a recovery improvement, no failure observed.
 
 ## Known follow-ups (not scheduled)
@@ -80,4 +80,5 @@ Ideas only. None has a specification, an approval or code.
 
 Record any change to verdict weighting, rating enums, or evaluation dimensions here, with date and benchmark evidence. Shopping Advisor is advisory and does not change the deterministic verdict formula.
 
-- (none yet, v1 verdict formula frozen; the rounding finding in `memory/ARCHITECTURE.md` is recorded, not changed)
+- (none until 2026-12-05: v1 verdict formula frozen)
+- 2026-12-05, backlog D (pending review, branch `fix/deterministic-verdict-rounding`): rounding correction only, no change to weights, ratings, thresholds or dimensions. 43 weighted rating combinations whose score was exactly half-way between two tenths and was shown 0.1 too low now show the round-half-up score; for 2 of them the verdict moves up one band (Excellent, Excellent, Good, Good, Fair for occasion, formality, style preference, colour, seasonality: 4.4 Recommended → 4.5 Highly Recommended; Poor, Fair, Poor, Poor, Good: 2.4 Not Recommended → 2.5 Consider Alternatives). Rating values, weights, thresholds, the exclusion of style, the rescaling for Unable to Evaluate and the no-score case are unchanged. Evidence: an exhaustive comparison with an exact reference (all 3,125 weighted and 15,625 six-dimensional combinations); 8 of the 525 recorded complete runs of the evaluation datasets change score only, and no evaluation report, baseline or historical replay changes.
