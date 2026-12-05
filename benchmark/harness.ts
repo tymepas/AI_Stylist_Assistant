@@ -146,8 +146,14 @@ const caseSchema = z
     id: caseId,
     category: z.enum(CASE_CATEGORIES),
     description: z.string().check(utf16Min(1), utf16Max(300)),
-    /** Where the images come from. Real customer photos are never allowed. */
-    source: z.enum(['synthetic', 'owned', 'public_license', 'approved_volunteer']),
+    /**
+     * Where the images come from. Real customer photos are never allowed. `consented_evaluation` (backlog
+     * H1-A3) marks a private evaluation case whose images are used under explicit, recorded authorization
+     * (a consenting adult's photo, a garment photographed for the dataset, private written permission). Such
+     * a case is usable only with the dataset's private authorization ledger (evaluation/authorizationCore.cjs);
+     * ordinary `owned` and `approved_volunteer` cases are never treated as consented.
+     */
+    source: z.enum(['synthetic', 'owned', 'public_license', 'approved_volunteer', 'consented_evaluation']),
     photo: relativeImagePath,
     garment: relativeImagePath,
     occasion: z.string().check(utf16Min(1), utf16Max(64)),
@@ -234,10 +240,19 @@ const caseSchema = z
 export const manifestSchema = z
   .object({
     version: z.literal(1),
+    /**
+     * Names the dataset. Required when any case is `consented_evaluation`: the private authorization ledger
+     * must name the same dataset, so a ledger never applies to another manifest. Optional otherwise, and absent
+     * from every committed manifest, so their fingerprints are unchanged.
+     */
+    dataset: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).optional(),
     cases: z.array(caseSchema).min(1).max(200),
   })
   .strict()
   .superRefine((manifest, ctx) => {
+    if (manifest.dataset === undefined && manifest.cases.some((benchmarkCase) => benchmarkCase.source === 'consented_evaluation')) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'A manifest with consented_evaluation cases must name its dataset' })
+    }
     const seen = new Set<string>()
     for (const benchmarkCase of manifest.cases) {
       if (seen.has(benchmarkCase.id)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Duplicate case id ${benchmarkCase.id}` })
@@ -296,7 +311,8 @@ export const MIN_CASES_PER_MODE = 10
 export interface DatasetComposition {
   cases: number
   cases_by_mode: Record<GarmentMode, number>
-  cases_by_source: Record<BenchmarkCase['source'], number>
+  /** `consented_evaluation` appears only when the manifest has such cases, so every earlier report keeps its exact bytes. */
+  cases_by_source: Record<Exclude<BenchmarkCase['source'], 'consented_evaluation'>, number> & { consented_evaluation?: number }
   images: {
     /** One personal photo per case. */
     personal_photos: number
@@ -333,11 +349,15 @@ export function describeComposition(cases: BenchmarkCase[]): DatasetComposition 
   const files = new Set(cases.flatMap((benchmarkCase) => [benchmarkCase.photo, benchmarkCase.garment, ...(benchmarkCase.extra_garments ?? [])]))
   const shortBy = Object.fromEntries(GARMENT_MODES.map((mode) => [mode, Math.max(0, MIN_CASES_PER_MODE - casesByMode[mode])])) as Record<GarmentMode, number>
   const sources = ['synthetic', 'owned', 'public_license', 'approved_volunteer'] as const
+  const consented = cases.filter((benchmarkCase) => benchmarkCase.source === 'consented_evaluation').length
 
   return {
     cases: cases.length,
     cases_by_mode: casesByMode,
-    cases_by_source: Object.fromEntries(sources.map((source) => [source, cases.filter((benchmarkCase) => benchmarkCase.source === source).length])) as Record<BenchmarkCase['source'], number>,
+    cases_by_source: {
+      ...(Object.fromEntries(sources.map((source) => [source, cases.filter((benchmarkCase) => benchmarkCase.source === source).length])) as Record<(typeof sources)[number], number>),
+      ...(consented > 0 ? { consented_evaluation: consented } : {}),
+    },
     images: {
       personal_photos: cases.length,
       garment_images: garmentTotal,

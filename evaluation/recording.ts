@@ -11,6 +11,12 @@
  * - Model text is stored only for cases whose images are synthetic or publicly
  *   licensed. For photos of real people (`owned`, `approved_volunteer`) the
  *   output is withheld, because model text describes the person in the photo.
+ * - The one exception (backlog H1-A3): a `consented_evaluation` case whose
+ *   private authorization ledger authorizes retaining its output at the moment
+ *   the output arrives (`authorizeRecording`). Without that check, or when it
+ *   fails, the output is withheld. Such a recording is marked `private_dataset`,
+ *   so it can only be replayed with the same dataset's ledger. It never holds a
+ *   participant id, an authorization id, a file path or a permission record.
  */
 
 import { z } from 'zod'
@@ -73,6 +79,12 @@ export const recordingSchema = z
     dataset_fingerprint: z.string().regex(/^[0-9a-f]{12}$/),
     /** Informational only; never part of an evaluation report. */
     recorded_at: z.string().check(utf16Max(40)).optional(),
+    /**
+     * Set when any case of the run is `consented_evaluation` (backlog H1-A3): the recording may hold model text
+     * about privately authorized images, and replaying it needs the same dataset's authorization ledger. Absent
+     * from every earlier recording, which therefore reads and fingerprints exactly as before.
+     */
+    private_dataset: z.object({ dataset: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/) }).strict().optional(),
     entries: z.array(entrySchema).max(1000),
   })
   .strict()
@@ -121,12 +133,21 @@ export interface RecordingMeta {
   schemaVersion: string
   cases: BenchmarkCase[]
   recordedAt?: string
+  /** The manifest's dataset name; required for a run with `consented_evaluation` cases. */
+  dataset?: string
+  /**
+   * Called when a `consented_evaluation` case returns, before its output is kept: true only if the private ledger
+   * authorizes retaining it now. Absent means no consented output is ever kept.
+   */
+  authorizeRecording?: (caseId: string) => boolean
 }
 
 export interface Recorder {
   /** Wraps an analyze function so every call is captured. The wrapped function behaves identically. */
   wrap: (analyze: AnalyzeFn) => AnalyzeFn
   recording: () => Recording
+  /** Consented outputs withheld because their authorization no longer held when they arrived. Counts only. */
+  refusedAtRecording: () => number
 }
 
 /**
@@ -136,18 +157,29 @@ export interface Recorder {
 export function createRecorder(meta: RecordingMeta, now: () => number = Date.now): Recorder {
   const sources = new Map(meta.cases.map((benchmarkCase) => [benchmarkCase.id, benchmarkCase.source]))
   const entries: RecordingEntry[] = []
+  const consented = meta.cases.some((benchmarkCase) => benchmarkCase.source === 'consented_evaluation')
+  if (consented && !meta.dataset) throw new Error('A run with consented_evaluation cases needs the manifest dataset name.')
+  let refused = 0
+  /** Whether this case's output may be kept, decided at the moment it arrives. */
+  const keepOutput = (caseId: string): boolean => {
+    const source = sources.get(caseId)
+    if (RECORDABLE_SOURCES.includes(source as BenchmarkCase['source'])) return true
+    if (source !== 'consented_evaluation') return false
+    const allowed = meta.authorizeRecording?.(caseId) === true
+    if (!allowed) refused += 1
+    return allowed
+  }
 
   const wrap = (analyze: AnalyzeFn): AnalyzeFn => async (input) => {
     const started = now()
     let usage: NormalizedUsage | undefined
     const observed = { ...input, onUsage: (reported: NormalizedUsage) => { usage = reported; input.onUsage(reported) } }
-    const recordable = RECORDABLE_SOURCES.includes(sources.get(input.caseId) as BenchmarkCase['source'])
     // The version of the prompt this call is sent with: the one of its garment mode, exactly as the service selects it.
     const sentVersion = meta.promptVersionsByMode?.[input.garmentMode ?? 'single']
     const sent = sentVersion ? { prompt_version: sentVersion } : {}
     try {
       const output: RawOpenAIAnalysisResult = await analyze(observed)
-      entries.push(recordable
+      entries.push(keepOutput(input.caseId)
         ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage, ...sent }
         : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage, ...sent })
       return output
@@ -168,6 +200,7 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
 
   return {
     wrap,
+    refusedAtRecording: () => refused,
     recording: () => recordingSchema.parse({
       format: RECORDING_FORMAT,
       provenance: 'model',
@@ -178,6 +211,7 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
       schema_version: meta.schemaVersion,
       dataset_fingerprint: datasetFingerprint(meta.cases),
       recorded_at: meta.recordedAt,
+      ...(consented ? { private_dataset: { dataset: meta.dataset } } : {}),
       entries: [...entries].sort((a, b) => a.case_id.localeCompare(b.case_id) || a.run - b.run),
     }),
   }

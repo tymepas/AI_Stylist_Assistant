@@ -101,6 +101,16 @@ unchanged; a test checks that every v1 case and output is identical inside v2.
 - **No measured figures.** Synthetic runs have no latency, token usage or cost. The report shows these as `unavailable`; a value is never estimated.
 - Neither scenario dataset has a reference set, on purpose: their outputs are the expectations, so scoring them against themselves would measure nothing. Synthetic results therefore never appear in a section about agreement with a reviewer, and a synthetic expectation can never carry a reviewer or a second review.
 
+## Consented evaluation datasets (private)
+
+A manifest may mark cases `consented_evaluation` (backlog H1-A3): a private dataset whose images are used under a
+git-ignored authorization ledger (subject consent, copyright permission, scopes, dates, revocation, exact image
+hashes). One shared check (`evaluation/authorizationCore.cjs`) gates loading, human review, the live request (whole
+batch before anything is prepared, and each request), recording, replay and readiness; it fails closed and prints
+fixed codes only. Pass the ledger with `--ledger` (`EVAL_LEDGER`, `BENCHMARK_LEDGER`). Reports of such a dataset go
+to `benchmark/results/private-evaluation/`. Ordinary `owned` and `approved_volunteer` cases stay withheld exactly
+as before. Full rules: `HUMAN_REVIEW.md`, "Consented evaluation datasets".
+
 ## References and tiers
 
 A reference says what a case is expected to produce. It lives in a reference set

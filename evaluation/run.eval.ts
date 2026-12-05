@@ -40,6 +40,17 @@ import { REFERENCE_TIERS, ReferenceSetError, referenceSetFingerprint, summarizeR
 import { ACCEPT_WORSE_BASELINE, assessBaselineUpdate, classifyMetricChanges, classifyRegressions, describeMetricChanges, describeRegressions, type MetricRegressionReport, type RegressionReport } from './regression'
 import { buildRunRecord, serializeRunRecord, type RunOutcome } from './runRecord'
 import { selectionFromEnv } from './selection'
+import { assertPrivatePath, hasConsentedCases, isAuthorizationError, permissionsDirOf, verifyManifest, type AuthorizationContext } from './authorization'
+
+/** Where reports of a consented evaluation dataset go (backlog H1-A3): git-ignored, never evaluation/reports/. */
+const PRIVATE_REPORTS_DIR = path.join('benchmark', 'results', 'private-evaluation')
+
+/** Prints a refusal as fixed codes only; it never contains model text, record names or hashes. */
+function reportAuthorizationRefusal(error: unknown): void {
+  if (!isAuthorizationError(error)) return
+  out('Evaluation refused: consented evaluation authorization failed.')
+  for (const problem of error.problems) out(`  - ${problem.case_id ?? 'dataset'}: ${problem.code}`)
+}
 
 const ROOT = process.cwd()
 
@@ -57,13 +68,27 @@ function codeVersion(): string | null {
 }
 
 /** Validates a reference set and prints how ready it is. Evaluates nothing. */
-function checkReferences(plan: { casesPath: string; referencesPath: string; imagesDir?: string }): void {
+function checkReferences(plan: { casesPath: string; referencesPath: string; imagesDir?: string; ledgerPath?: string }): void {
   const casesPath = path.resolve(ROOT, plan.casesPath)
   const referencesPath = path.resolve(ROOT, plan.referencesPath)
   for (const file of [casesPath, referencesPath]) {
     if (!existsSync(file)) throw new Error(`File not found: ${path.relative(ROOT, file)}.`)
   }
-  const cases = loadCases(casesPath)
+  const authorization: AuthorizationContext | undefined = plan.ledgerPath ? { ledgerPath: path.resolve(ROOT, plan.ledgerPath), ...(plan.imagesDir ? { imageDir: path.resolve(ROOT, plan.imagesDir) } : {}) } : undefined
+  let cases
+  try {
+    // Reviewing a consented case needs `human_review` authorization; its references are private and stay outside Git.
+    cases = loadCases(casesPath, { action: 'human_review', authorization })
+    if (hasConsentedCases(cases)) {
+      assertPrivatePath(ROOT, referencesPath, 'references')
+      if (authorization) assertPrivatePath(ROOT, authorization.ledgerPath, 'ledger')
+    }
+  } catch (error) {
+    reportAuthorizationRefusal(error)
+    throw error
+  }
+  // Consented cases count as scorable only where their output may currently be kept and replayed.
+  const scoring = authorization ? verifyManifest({ cases, manifestDataset: loadManifestDataset(casesPath), ledgerPath: authorization.ledgerPath, action: 'replay', permissionsDir: permissionsDirOf(authorization.ledgerPath) }) : null
   let set
   try {
     // The same loader, with the same checks, that an evaluation uses: what is refused here is never scored there.
@@ -83,8 +108,13 @@ function checkReferences(plan: { casesPath: string; referencesPath: string; imag
   if (summary.image_reviewers.length > 0) out(`  image reviews by ${summary.image_reviewers.join(', ')} (${summary.image_reviews_from} to ${summary.image_reviews_to})`)
   out(plan.imagesDir ? '  images: every recorded SHA-256 was compared with the file on disk' : '  images: NOT checked (pass --images <directory> to compare each file with its recorded SHA-256)')
   if (summary.cases_by_tier.image_reviewed === 0) out('  Accuracy on real images will read: Unavailable: insufficient human-reviewed ground truth')
-  for (const line of readinessLines(describeReadiness(set, cases))) out(`  ${line}`)
+  for (const line of readinessLines(describeReadiness(set, cases, { authorizedForScoring: scoring?.authorized }))) out(`  ${line}`)
   out('Reference set is valid.')
+}
+
+function loadManifestDataset(casesPath: string): string | undefined {
+  const parsed = JSON.parse(readFileSync(casesPath, 'utf8')) as { dataset?: unknown }
+  return typeof parsed.dataset === 'string' ? parsed.dataset : undefined
 }
 
 /** Today as YYYY-MM-DD. Used only to refuse a review dated in the future; it never reaches a report. */
@@ -128,30 +158,40 @@ describe('Verdict evaluation', () => {
     const selection = selectionFromEnv(process.env)
     // A replay may be given the image directory; every reviewed image is then compared with its recorded hash.
     const imagesDir = plan.mode === 'replay' && plan.imagesDir ? path.resolve(ROOT, plan.imagesDir) : undefined
+    const authorization: AuthorizationContext | undefined = plan.mode === 'replay' && plan.ledgerPath ? { ledgerPath: path.resolve(ROOT, plan.ledgerPath), ...(imagesDir ? { imageDir: imagesDir } : {}) } : undefined
     let report: EvaluationReport
+    let cases
     try {
-      report = evaluateFiles({ casesPath, recordingPath, referencesPath, referenceChecks: { today: today(), imagesDir }, current, mode: plan.mode, options: { selection } })
+      // The same authorization as the evaluation itself (`replay`), checked once more for everything printed below.
+      cases = loadCases(casesPath, { action: 'replay', authorization })
+      if (hasConsentedCases(cases)) {
+        for (const [file, what] of [[casesPath, 'manifest'], [recordingPath, 'recording'], ...(referencesPath ? [[referencesPath, 'references']] : []), ...(authorization ? [[authorization.ledgerPath, 'ledger']] : [])] as Array<[string, string]>) assertPrivatePath(ROOT, file, what)
+      }
+      report = evaluateFiles({ casesPath, recordingPath, referencesPath, referenceChecks: { today: today(), imagesDir }, current, mode: plan.mode, options: { selection }, authorization })
     } catch (error) {
+      reportAuthorizationRefusal(error)
       if (error instanceof ReferenceSetError) {
         out('Evaluation refused: the reference set is not valid.')
         for (const problem of error.problems) out(`  - ${problem}`)
       }
       throw error
     }
+    const privateDataset = hasConsentedCases(cases)
     const datasetId = plan.mode === 'mock' ? datasetOptions.dataset : 'file'
-    out(`Mode: ${plan.mode}   dataset: ${datasetId} (${datasetFingerprint(loadCases(casesPath))})   current prompt: ${current.promptVersion}   schema: ${current.schemaVersion}`)
+    out(`Mode: ${plan.mode}   dataset: ${datasetId} (${datasetFingerprint(cases)})   current prompt: ${current.promptVersion}   schema: ${current.schemaVersion}`)
     out(renderMarkdown(report))
 
     if (!report.dataset.matches_recording) out('WARNING: the manifest differs from the one this recording was made with.')
     if (report.selection.partial) out(`PARTIAL RUN: ${report.selection.cases_evaluated} of ${report.dataset.cases} cases. A partial report cannot replace a baseline.`)
 
-    const reportsDir = path.join(ROOT, 'evaluation', 'reports')
+    const reportsDir = path.join(ROOT, privateDataset ? PRIVATE_REPORTS_DIR : path.join('evaluation', 'reports'))
     mkdirSync(reportsDir, { recursive: true })
     const recording = loadRecording(recordingPath)
     // Unchanged for every run except a replay of a recording made for another manifest, which gets
     // `-recording-<recording fingerprint>` so it cannot overwrite a matching replay (see reportName.ts).
     const name = reportStem(plan.mode, report, recording)
-    const artifacts = reportArtifacts(name)
+    const artifacts = privateDataset ? reportArtifacts(name, PRIVATE_REPORTS_DIR) : reportArtifacts(name)
+    if (privateDataset) assertPrivatePath(ROOT, artifacts.report, 'report')
     const reportText = serializeReport(report)
     const reportFile = artifacts.report
     writeFileSync(path.join(ROOT, reportFile), reportText)
@@ -159,7 +199,7 @@ describe('Verdict evaluation', () => {
 
     // Block-level validity (backlog B): a companion report with its own format, so the report above,
     // every committed baseline and the regression rules stay exactly as they were. Informational only.
-    const blockReport = evaluateBlockValidityOrFailure(recording, loadCases(casesPath), plan.mode, { selection })
+    const blockReport = evaluateBlockValidityOrFailure(recording, cases, plan.mode, { selection })
     const blockMarkdown = renderBlockValidityMarkdown(blockReport)
     writeFileSync(path.join(ROOT, artifacts.blocks), serializeBlockValidityReport(blockReport))
     out(blockMarkdown)

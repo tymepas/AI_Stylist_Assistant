@@ -48,10 +48,13 @@ real model outputs: hand-written fixture outputs are never scored against them.
 ## Rules before you start
 
 1. **Real images only, with documented rights for this use.** Your own photos
-   (`owned`), images whose licence or written permission covers AI model
-   evaluation (`public_license`; see
-   [Image rights and licences](#image-rights-and-licences)), or photos from
-   volunteers who agreed to this use (`approved_volunteer`). A copyright licence
+   (`owned`), images whose public licence covers AI model evaluation
+   (`public_license`; see [Image rights and licences](#image-rights-and-licences)),
+   photos from volunteers who agreed to this use (`approved_volunteer`), or a
+   private dataset used under recorded consent and permissions, including images
+   under private written permission (`consented_evaluation`; see
+   [Consented evaluation datasets](#consented-evaluation-datasets-private-backlog-h1-a3)).
+   A copyright licence
    alone never covers the identifiable person in a photo. Never customer photos.
    AI-generated images may be used to test the pipeline, but they cannot be
    image-reviewed ground truth.
@@ -713,6 +716,143 @@ If any check fails or is uncertain, do not use the image. Find another.
 The SHA-256 of each file is written by `review-stubs`; it ties the review and
 the ledger row to the exact file. Never replace a file under a finished review.
 
+## Consented evaluation datasets (private, backlog H1-A3)
+
+`consented_evaluation` is a fifth manifest `source`, for a **private** evaluation dataset whose images are used under
+explicit, recorded authorization instead of a public licence: a consenting adult volunteer photographed for the
+evaluation, a garment photographed for the dataset, or an image used under private written permission. It is never
+`public_license`, and ordinary `owned` and `approved_volunteer` cases are never treated as consented.
+
+Implemented as developer-evaluation tooling only (`evaluation/authorizationCore.cjs`, typed in
+`evaluation/authorization.ts`). The deployed application does not change. **No real participant data has been
+collected or processed.**
+
+### The private authorization ledger
+
+A consent statement inside a manifest proves nothing, so the manifest carries only `source: consented_evaluation`
+and a top-level `dataset` name. Authorization lives in a separate, git-ignored ledger kept by the dataset keeper
+(for example `benchmark/data/<dataset>/private/AUTHORIZATIONS.json`), with every record it references in
+`permissions/` next to it. Format `verdict-authorization-ledger/1`:
+
+| Field | Meaning |
+|---|---|
+| `dataset` | Must equal the manifest's `dataset` |
+| `retention_expires_on` | The dataset's retention end date. After it nothing is loaded, processed, recorded or replayed. Choose the shortest practical period; 24 months is the outer limit of the draft policy, not an entitlement |
+| `provider_review` | `provider`, `reviewed_on`, `record` (file), `approved_by`, `approved_on`: the dated review of the provider's data-handling terms, approved by the product owner. Required for any external request |
+| `authorizations[]` | One per case: `id` (pseudonymous, `AUTH-…`), `case_id`, `scopes`, `authorized_on`, `review_by`, `revoked` (+ `revoked_on`), `external_processing` (`provider`, `purpose: verdict-golden-dataset-evaluation`), `keeper_verification` (`verified_by`, `verified_on`), and `images[]` |
+| `images[]` | Every image of the case, each with its exact `sha256`, `basis` (`participant_consent`, `original_photograph`, `cc0_1_0`, `cc_by_4_0`, `institutional_cc0`, `written_permission`), `identifiable_person`, `copyright_record` (file) and, for an identifiable person, `subject_consent_record` (file) |
+
+No names, signatures, contact details or identity documents: unknown fields are refused. **The ledger is a
+human-verified record.** The code checks that it is complete, current, unrevoked, covers the action and matches
+the files; it cannot verify that consent was genuinely given. That is the keeper's verification.
+
+### Scopes and actions
+
+| Scope | Allows |
+|---|---|
+| `local_storage` | Keeping the images on the evaluator's computer |
+| `human_review` | Reviewers looking at them |
+| `external_ai_processing` | Sending them to the named provider for the named purpose |
+| `output_retention` | Keeping the model's output |
+| `replay_evaluation` | Re-scoring kept output locally |
+| `aggregate_sharing` | Sharing deliberately sanitised aggregate findings (counts and rates only). Removing names does not make them anonymous, and they are never described as anonymised |
+
+| Action | Needs | Checked at |
+|---|---|---|
+| `load` | local_storage | Loading the manifest anywhere |
+| `human_review` | + human_review | `eval:references`, `review-stubs`, `eval:second-review sheet` |
+| `external_request` | local_storage + external_ai_processing, provider, purpose, provider review, files and records | Live benchmark preflight (whole batch, before anything is prepared), and again immediately before each request |
+| `record_output` | local_storage + output_retention | At the moment each output arrives |
+| `replay` | + output_retention + replay_evaluation | Replay and evaluation, readiness |
+| `aggregate_export` | + aggregate_sharing | Before sharing any aggregate (no export command exists yet) |
+
+Processing never implies retention; local evaluation never implies sharing. Each scope is checked on its own: human
+review does not allow external processing, external processing does not allow keeping the output, and replay needs
+both `output_retention` and `replay_evaluation`. Every check reads the ledger from disk and takes today's date (UTC)
+at the moment it runs, so a revocation or an expiry takes effect at the next check, also in the middle of a batch
+that already passed its preflight, and between a model's answer and its recording.
+
+### What is refused (fail closed)
+
+Missing or malformed ledger; another dataset; no authorization for the case, or more than one; a missing scope;
+not yet valid, past `review_by`, past retention; revoked; an image of the case not listed (a case-level entry
+never covers an image it does not list); an image file missing or not matching its hash; a missing copyright,
+consent or provider-review record; no external-processing authorization for the provider and purpose; no provider
+review; image bytes prepared for a request that do not match the authorized hash; an image or record reached
+through a link or junction that leads outside its folder; a ledger outside the private folders (review scripts and
+replay). A ledger that names a case of any other source, or authorizes a file used by one, is refused as a
+relabelling. A refused live case is never sent; there is no fallback to another source class. Refusals print fixed
+codes and case ids only, never model text, record names, participant ids or hashes.
+
+### What exactly is sent
+
+The authorization covers the **original files**, each identified by its SHA-256 in the ledger. The live benchmark
+reads each file once, hashes exactly those bytes, and the gate in front of each request compares those hashes, in
+image order, with the authorized ones (and checks the files on disk again). A file swapped after the batch was
+validated, or swapped and put back, is refused. The request then carries the deterministic server-side
+normalisation of those bytes (`normalizeImage`, unchanged), as production sends: a derived representation of the
+authorized file, not separately hashed or recorded. Nothing else is derived from the image.
+
+### Mixed sources
+
+A case takes the most restrictive class of its images: a consented photo with CC0 or CC BY 4.0 garments, or any
+image under private written permission, makes the case `consented_evaluation`. Every image keeps its own `basis`
+and records in the ledger and is verified on its own. This resolves the earlier open decision on written-permission
+images: they are usable only in `consented_evaluation` cases, never described as `public_license`.
+
+### Recording, replay and private storage
+
+- The recorder keeps a consented output only if `record_output` is authorized when it arrives; otherwise it is
+  withheld and counted. Such a recording is marked `private_dataset` (dataset name only); it never holds an
+  authorization id, participant reference, file path, hash or record name. Earlier recordings read unchanged.
+- Replay of a `private_dataset` recording needs the same dataset's manifest, with the same fingerprint, and the
+  ledger (`replay`), checked again without contacting any provider. Copying it next to another manifest or
+  relabelling its cases is refused. A revoked or expired authorization stops further replay.
+- Everything private stays in git-ignored folders: images, ledger, permission records, participant mapping,
+  private manifest and references, recordings, results, review CSVs, reviewer sheets and reports. Consented
+  reports are written to `benchmark/results/private-evaluation/`, never `evaluation/reports/`; references and
+  reviewer sheets for consented cases are refused outside `benchmark/data/` and `benchmark/results/`. Removing names
+  does not make a report anonymous: model text can describe a photo. Only deliberately sanitised aggregates may ever
+  be considered for publication.
+- Three kinds of identifier, kept apart. The **dataset fingerprint** in reports and recordings is a hash of the
+  manifest's cases; it holds no image hash or identity, but it links a report to the private manifest, so a
+  consented report is still private. **Per-image SHA-256 hashes** identify an exact photograph: they live only in the
+  ledger, the private manifest's references and reviewer files, never in recordings, reports or console output.
+  **Authorization ids and record names** live only in the ledger and its `permissions/` folder.
+
+### Local access control (git-ignore is not access control)
+
+Git-ignore keeps private files out of commits. It does not stop anyone or anything with access to the computer from
+reading them. The tooling also refuses private paths that resolve, through a link or a junction, outside
+`benchmark/data/` or `benchmark/results/`. Before any real data exists the keeper should:
+
+- restrict the private folders to the keeper's own operating-system account (no inherited or shared access) on an
+  encrypted disk;
+- keep them out of synced storage: a repository under a synced Documents, Desktop, OneDrive, iCloud or Dropbox
+  folder copies every private file to that service, so move the private folders or the checkout out of it first;
+- keep backups only where access is equally restricted, record where they are, and include them in the deletion
+  window;
+- never paste private files, outputs or hashes into chats, issues, pull requests or shared documents.
+
+### Withdrawal
+
+`withdrawalImpact()` (in the shared module) is a dry run: given authorization ids, it lists every affected case,
+including cases that share a photo (comparison pairs), the image files, the recordings to rewrite or delete and the
+references to remove, and names what must be checked by hand (private reports and run records, results and review
+CSVs, reviewer sheets, backups). It deletes nothing, and nothing is deleted automatically. The procedure: mark the authorization `revoked` (immediately stops
+processing, recording and replay), run the impact check, then within 30 days remove the local files, references and
+recordings it lists, bump `dataset_version` and record the resulting invalidation. Earlier reports are not silently
+rewritten; they are marked superseded. Copies already processed by the provider cannot be recalled. Backups follow
+the same deletion window where they exist; document where they are and who can access them.
+
+### Provider boundary
+
+Requests set `store: false` (unchanged). That is a request, not proof of zero retention. Before any live run on
+consented data, a dated review of the provider's applicable terms is recorded in `provider_review` and approved by
+the product owner separately, covering API storage controls, abuse-monitoring retention, account-level data
+controls, endpoint- and feature-specific retention, and the limits of external deletion. Eligibility for special
+retention controls is not assumed. The live benchmark's opt-in and spend cap are unchanged.
+
 ## What your reviews make measurable
 
 | Reviewed cases | What a report can then say |
@@ -778,12 +918,9 @@ privacy change and needs its own decision:
   could not;
 - keep full outputs for your own photos, locally, by explicit choice.
 
-### Open: how an image used under written permission is recorded
+### Decided: images used under written permission (resolved by backlog H1-A3)
 
-Written permission from a creator is allowed for images that are not CC0 1.0
-or CC BY 4.0, but it is not a public licence, and the reference format has no
-value for it: `public_license` would misdescribe it, and `owned` or
-`approved_volunteer` withhold the model output, so the case could not be
-scored. Until this is decided, use written-permission images only in cases
-that do not need to be scored, or not at all, and source scored cases from
-CC0 1.0 and CC BY 4.0 images.
+Written permission from a creator is not a public licence and is never recorded as `public_license`. An image
+used under private written permission makes its case `consented_evaluation`, with the permission recorded per
+image (`basis: written_permission`) in the private authorization ledger. See
+[Consented evaluation datasets](#consented-evaluation-datasets-private-backlog-h1-a3).

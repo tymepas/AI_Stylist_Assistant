@@ -1,0 +1,712 @@
+/**
+ * Consented evaluation (engineering backlog H1-A3): the private authorization
+ * ledger and its fail-closed checks at every boundary.
+ *
+ * Everything here is synthetic: invented case ids, dummy image bytes, a ledger
+ * and "permission records" written to a temporary folder for the test. No real
+ * person, consent or permission record exists. Providers are mocked; any network
+ * access fails the test.
+ */
+
+import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+
+jest.mock('server-only', () => ({}), { virtual: true })
+
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { describeComposition, manifestSchema, runCases, type AnalyzeFn, type BenchmarkCase, type PreparedCase, type RunOptions } from '@/benchmark/harness'
+import {
+  ACTION_SCOPES,
+  AuthorizationError,
+  CONSENTED_SOURCE,
+  EVALUATION_PURPOSE,
+  LEDGER_FORMAT,
+  gateConsentedAnalyze,
+  isAuthorizationError,
+  isContained,
+  isPrivatePath,
+  ledgerProblems,
+  permissionsDirOf,
+  verifyManifest,
+  withdrawalImpact,
+  type AuthorizationAction,
+} from '@/evaluation/authorization'
+import { evaluateFiles, loadCases, loadRecording, recordingAccessProblems } from '@/evaluation/load'
+import { RECORDABLE_SOURCES, createRecorder, recordingSchema, stableStringify } from '@/evaluation/recording'
+import { describeReadiness } from '@/evaluation/readiness'
+import { parseReferenceSet, REAL_IMAGE_SOURCES } from '@/evaluation/reference'
+import { ANALYSIS_OUTPUT_SCHEMA_VERSION } from '@/lib/services/openai/openAIAnalysisSchema'
+import { allRated, makePng } from '../helpers/fixtures'
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const stubs = require('../../scripts/evaluation/review-stubs.cjs') as { consentProblems: (manifest: unknown, options: Record<string, unknown>, root?: string) => string[] }
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const secondReview = require('../../scripts/evaluation/second-review.cjs') as { consentProblems: (command: string, input: Record<string, unknown>, root?: string) => string[] }
+
+const ROOT = path.join(__dirname, '..', '..')
+const TODAY = '2026-12-06'
+const OPTIONS: RunOptions = { model: 'gpt-6.1-terra', reasoningEffort: 'low', maxOutputTokens: 4_000, runsPerCase: 1, maxUsd: 5 }
+const CURRENT = { promptVersion: 'aaaaaaaaaaaa', schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION }
+const PRIVATE_TEXT = 'SYNTHETIC-PRIVATE-MODEL-TEXT'
+
+let dir: string
+let imageDir: string
+let ledgerPath: string
+let fetchSpy: jest.SpiedFunction<typeof fetch>
+
+const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'verdict-consented-'))
+afterAll(() => rmSync(tmpRoot, { recursive: true, force: true }))
+
+/** Three synthetic consented cases: a comparison pair sharing one photo (s01, v01) and a mixed-source outfit (o01). */
+function manifestJson(overrides: { dataset?: string; sources?: Record<string, string> } = {}) {
+  const source = (id: string) => overrides.sources?.[id] ?? CONSENTED_SOURCE
+  return {
+    version: 1,
+    dataset: overrides.dataset ?? 'synthetic-consented',
+    cases: [
+      { id: 'c-s01', category: 'clear', description: 'Synthetic.', source: source('c-s01'), photo: 'p1/photo.jpg', garment: 'p1/front.jpg', occasion: 'Office Work', expected: {} },
+      { id: 'c-v01', category: 'clear', description: 'Synthetic.', source: source('c-v01'), photo: 'p1/photo.jpg', garment: 'p1/front.jpg', extra_garments: ['p1/back.jpg'], garment_mode: 'same_garment_views', occasion: 'Office Work', expected: {} },
+      { id: 'c-o01', category: 'clear', description: 'Synthetic.', source: source('c-o01'), photo: 'o1/photo.jpg', garment: 'o1/item-1.jpg', extra_garments: ['o1/item-2.jpg'], garment_mode: 'outfit_items', occasion: 'Office Work', expected: {} },
+    ],
+  }
+}
+
+function image(relative: string, basis: string, person: boolean) {
+  return { path: relative, sha256: sha(path.join(imageDir, relative)), basis, identifiable_person: person, copyright_record: `copyright-${relative.replace(/[/.]/g, '-')}.txt`, ...(person ? { subject_consent_record: 'consent-synthetic-participant.txt' } : {}) }
+}
+
+const ALL_SCOPES = ['local_storage', 'human_review', 'external_ai_processing', 'output_retention', 'replay_evaluation', 'aggregate_sharing']
+
+function authorization(id: string, caseId: string, images: unknown[], extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    case_id: caseId,
+    scopes: ALL_SCOPES,
+    authorized_on: '2026-12-01',
+    review_by: '2027-06-01',
+    revoked: false,
+    external_processing: { provider: 'openai', purpose: EVALUATION_PURPOSE },
+    keeper_verification: { verified_by: 'dk', verified_on: '2026-12-01' },
+    images,
+    ...extra,
+  }
+}
+
+function ledgerJson(): Record<string, any> {
+  return {
+    format: LEDGER_FORMAT,
+    dataset: 'synthetic-consented',
+    retention_expires_on: '2027-12-01',
+    provider_review: { provider: 'openai', reviewed_on: '2026-12-01', record: 'provider-review.txt', approved_by: 'po', approved_on: '2026-12-02' },
+    authorizations: [
+      authorization('AUTH-S01', 'c-s01', [image('p1/photo.jpg', 'participant_consent', true), image('p1/front.jpg', 'original_photograph', false)]),
+      authorization('AUTH-V01', 'c-v01', [image('p1/photo.jpg', 'participant_consent', true), image('p1/front.jpg', 'original_photograph', false), image('p1/back.jpg', 'original_photograph', false)]),
+      // Mixed sources: a consented photo with a CC0 garment and one used under written permission.
+      authorization('AUTH-O01', 'c-o01', [image('o1/photo.jpg', 'participant_consent', true), image('o1/item-1.jpg', 'institutional_cc0', false), image('o1/item-2.jpg', 'written_permission', false)]),
+    ],
+  }
+}
+
+function writeJson(file: string, value: unknown) {
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify(value, null, 2))
+}
+
+function writeLedger(mutate: (ledger: Record<string, any>) => void = () => undefined) {
+  const ledger = ledgerJson()
+  mutate(ledger)
+  writeJson(ledgerPath, ledger)
+}
+
+function casesOf(json = manifestJson()): BenchmarkCase[] {
+  return manifestSchema.parse(json).cases
+}
+
+function verify(action: AuthorizationAction, extra: Record<string, unknown> = {}) {
+  return verifyManifest({ cases: casesOf(), manifestDataset: 'synthetic-consented', ledgerPath, action, imageDir, permissionsDir: permissionsDirOf(ledgerPath), provider: 'openai', requireImages: true, today: TODAY, ...extra })
+}
+
+const codes = (result: { problems: Array<{ case_id: string | null; code: string }> }) => result.problems.map((problem) => `${problem.case_id ?? 'dataset'}:${problem.code}`)
+
+beforeEach(() => {
+  // A throwaway fake repository root: the private files sit under its benchmark/data, as they would in the real one.
+  dir = mkdtempSync(path.join(tmpRoot, 'case-'))
+  imageDir = path.join(dir, 'benchmark', 'data', 'synthetic', 'images')
+  for (const file of ['p1/photo.jpg', 'p1/front.jpg', 'p1/back.jpg', 'o1/photo.jpg', 'o1/item-1.jpg', 'o1/item-2.jpg']) {
+    mkdirSync(path.dirname(path.join(imageDir, file)), { recursive: true })
+    writeFileSync(path.join(imageDir, file), `synthetic bytes of ${file}`)
+  }
+  ledgerPath = path.join(dir, 'benchmark', 'data', 'synthetic', 'private', 'AUTHORIZATIONS.json')
+  writeLedger()
+  const records = permissionsDirOf(ledgerPath)
+  mkdirSync(records, { recursive: true })
+  for (const entry of ledgerJson().authorizations) for (const img of entry.images) {
+    writeFileSync(path.join(records, img.copyright_record), 'synthetic record')
+    if (img.subject_consent_record) writeFileSync(path.join(records, img.subject_consent_record), 'synthetic record')
+  }
+  writeFileSync(path.join(records, 'provider-review.txt'), 'synthetic record')
+  fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(() => {
+    throw new Error('Network access is not allowed in this test.')
+  })
+})
+
+afterEach(() => {
+  expect(fetchSpy).not.toHaveBeenCalled()
+  jest.restoreAllMocks()
+})
+
+describe('the ledger and the source class', () => {
+  it('authorizes every action its scopes cover for every consented case, including the mixed-source outfit', () => {
+    for (const action of Object.keys(ACTION_SCOPES) as AuthorizationAction[]) {
+      const result = verify(action)
+      expect({ action, problems: codes(result) }).toEqual({ action, problems: [] })
+      expect([...result.authorized].sort()).toEqual(['c-o01', 'c-s01', 'c-v01'])
+    }
+  })
+
+  it('refuses a manifest with consented cases and no dataset name', () => {
+    const json = manifestJson()
+    delete (json as Record<string, unknown>).dataset
+    expect(() => manifestSchema.parse(json)).toThrow(/must name its dataset/)
+  })
+
+  it('validates the ledger strictly: unknown scopes, missing keeper verification, no names or extra fields', () => {
+    const bad = ledgerJson()
+    bad.authorizations[0].scopes = ['local_storage', 'everything']
+    delete bad.authorizations[1].keeper_verification
+    bad.authorizations[2].participant_name = 'Someone'
+    bad.authorizations[2].images[0].subject_consent_record = undefined
+    const problems = ledgerProblems(JSON.parse(JSON.stringify(bad)))
+    expect(problems).toEqual(expect.arrayContaining([
+      expect.stringContaining('authorizations[0]: scopes'),
+      expect.stringContaining('authorizations[1]: keeper_verification'),
+      expect.stringContaining('unexpected field "participant_name"'),
+      expect.stringContaining('an identifiable person needs subject_consent_record'),
+    ]))
+    expect(ledgerProblems(ledgerJson())).toEqual([])
+  })
+
+  it.each<[string, (ledger: Record<string, any>) => void, string]>([
+    ['missing authorization for a case', (ledger) => { ledger.authorizations = ledger.authorizations.filter((entry: any) => entry.case_id !== 'c-o01') }, 'c-o01:authorization_missing'],
+    ['an authorization for another case', (ledger) => { ledger.authorizations[2].case_id = 'c-other' }, 'c-o01:authorization_missing'],
+    ['expired review date', (ledger) => { ledger.authorizations[0].review_by = '2026-12-05' }, 'c-s01:expired'],
+    ['not yet valid', (ledger) => { ledger.authorizations[0].authorized_on = '2026-12-07'; ledger.authorizations[0].review_by = '2027-01-01' }, 'c-s01:not_yet_valid'],
+    ['revoked', (ledger) => { ledger.authorizations[1].revoked = true; ledger.authorizations[1].revoked_on = '2026-12-05' }, 'c-v01:revoked'],
+    ['a scope the action needs is missing', (ledger) => { ledger.authorizations[0].scopes = ['local_storage', 'human_review', 'output_retention', 'replay_evaluation', 'aggregate_sharing'] }, 'c-s01:scope_missing'],
+    ['an image of the case is not authorized (mixed source)', (ledger) => { ledger.authorizations[2].images.pop() }, 'c-o01:image_not_authorized'],
+    ['no provider-specific external processing', (ledger) => { delete ledger.authorizations[0].external_processing; ledger.authorizations[0].scopes = ALL_SCOPES.filter((scope) => scope !== 'external_ai_processing') }, 'c-s01:scope_missing'],
+    ['no provider review', (ledger) => { delete ledger.provider_review }, 'c-s01:provider_review_missing'],
+  ])('refuses external processing with %s', (_label, mutate, expected) => {
+    writeLedger(mutate)
+    expect(codes(verify('external_request'))).toContain(expected)
+  })
+
+  it('refuses everything when the ledger is missing, malformed, for another dataset, or past its retention date', () => {
+    rmSync(ledgerPath)
+    expect(codes(verify('load'))).toEqual(['dataset:ledger_missing'])
+    writeFileSync(ledgerPath, '{ not json')
+    expect(codes(verify('load'))).toEqual(['dataset:ledger_invalid'])
+    writeLedger((ledger) => { ledger.dataset = 'another-dataset' })
+    expect(codes(verify('load'))).toContain('dataset:dataset_mismatch')
+    writeLedger((ledger) => { ledger.retention_expires_on = '2026-12-05' })
+    expect(codes(verify('replay'))).toEqual(['c-s01:retention_expired', 'c-v01:retention_expired', 'c-o01:retention_expired'])
+  })
+
+  it('processing does not imply retention, and local evaluation does not imply sharing', () => {
+    writeLedger((ledger) => { ledger.authorizations[0].scopes = ['local_storage', 'external_ai_processing'] })
+    expect(codes(verify('external_request'))).toEqual([])
+    expect(codes(verify('record_output'))).toContain('c-s01:scope_missing')
+    writeLedger((ledger) => { ledger.authorizations[0].scopes = ALL_SCOPES.filter((scope) => scope !== 'aggregate_sharing') })
+    expect(codes(verify('replay'))).toEqual([])
+    expect(codes(verify('aggregate_export'))).toContain('c-s01:scope_missing')
+  })
+
+  it('refuses an image that is not the authorized file, a missing file and a missing permission record', () => {
+    writeFileSync(path.join(imageDir, 'p1/back.jpg'), 'a different file')
+    expect(codes(verify('external_request'))).toContain('c-v01:image_hash_mismatch')
+    rmSync(path.join(imageDir, 'p1/back.jpg'))
+    expect(codes(verify('external_request'))).toContain('c-v01:image_missing')
+    writeFileSync(path.join(imageDir, 'p1/back.jpg'), 'synthetic bytes of p1/back.jpg')
+    rmSync(path.join(permissionsDirOf(ledgerPath), 'consent-synthetic-participant.txt'))
+    expect(codes(verify('external_request'))).toEqual(['c-s01:permission_record_missing', 'c-v01:permission_record_missing', 'c-o01:permission_record_missing'])
+  })
+
+  it('refuses attempted relabelling: a ledger naming an ordinary case, or authorizing a file used by one', () => {
+    const relabelled = manifestJson({ sources: { 'c-s01': 'approved_volunteer' } })
+    const result = verifyManifest({ cases: casesOf(relabelled), manifestDataset: 'synthetic-consented', ledgerPath, action: 'load', imageDir, today: TODAY })
+    expect(codes(result)).toContain('c-s01:source_relabelled')
+    // Without the image files, the ledger entry alone is enough to refuse it.
+    expect(codes(verifyManifest({ cases: casesOf(relabelled), manifestDataset: 'synthetic-consented', ledgerPath, action: 'load', today: TODAY }))).toContain('c-s01:source_relabelled')
+    const publicCopy = manifestJson({ sources: { 'c-o01': 'public_license' } })
+    expect(codes(verifyManifest({ cases: casesOf(publicCopy), manifestDataset: 'synthetic-consented', ledgerPath, action: 'load', imageDir, today: TODAY }))).toContain('c-o01:source_relabelled')
+  })
+
+  it('keeps the original classes as they were: the new class is added, nothing else is recordable', () => {
+    expect(RECORDABLE_SOURCES).toEqual(['synthetic', 'public_license'])
+    expect(REAL_IMAGE_SOURCES).toEqual(['owned', 'public_license', 'approved_volunteer', 'consented_evaluation'])
+    expect(Object.keys(describeComposition(casesOf(manifestJson({ sources: { 'c-s01': 'synthetic', 'c-v01': 'synthetic', 'c-o01': 'synthetic' } }))).cases_by_source)).toEqual(['synthetic', 'owned', 'public_license', 'approved_volunteer'])
+    expect(describeComposition(casesOf()).cases_by_source).toEqual({ synthetic: 0, owned: 0, public_license: 0, approved_volunteer: 0, consented_evaluation: 3 })
+  })
+})
+
+describe('the external request boundary (mocked provider, no network)', () => {
+  const prepared = (cases: BenchmarkCase[]): PreparedCase[] => cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] }))
+
+  it('sends an authorized case and never sends a refused one', async () => {
+    writeLedger((ledger) => { ledger.authorizations[1].revoked = true; ledger.authorizations[1].revoked_on = '2026-12-05' })
+    const cases = casesOf()
+    const sent: string[] = []
+    const provider: AnalyzeFn = async (call) => { sent.push(call.caseId); return { status: 'complete', dimensions: allRated('Good') } }
+    const gated = gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => TODAY })
+    const outcome = await runCases(prepared(cases), OPTIONS, gated)
+    expect(sent.sort()).toEqual(['c-o01', 'c-s01'])
+    expect(outcome.records.find((record) => record.case_id === 'c-v01')).toMatchObject({ outcome: 'error', error_code: 'authorization_refused' })
+  })
+
+  it('makes zero provider calls when the ledger is missing or a file changed', async () => {
+    const cases = casesOf()
+    const provider = jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+    await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath: undefined, imageDir, provider: 'openai', today: () => TODAY }))
+    writeFileSync(path.join(imageDir, 'p1/photo.jpg'), 'swapped')
+    writeFileSync(path.join(imageDir, 'o1/photo.jpg'), 'swapped')
+    await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => TODAY }))
+    expect(provider).not.toHaveBeenCalled()
+  })
+
+  it('lets every other source through unchanged', async () => {
+    const cases = casesOf(manifestJson({ sources: { 'c-s01': 'synthetic', 'c-v01': 'public_license', 'c-o01': 'owned' } }))
+    const provider = jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+    await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, ledgerPath: undefined, imageDir, provider: 'openai' }))
+    expect(provider).toHaveBeenCalledTimes(3)
+  })
+
+  it('the live benchmark checks the whole batch before preparing anything, gates each request and checks retention at recording time', () => {
+    const source = readFileSync(path.join(ROOT, 'benchmark', 'run.bench.ts'), 'utf8')
+    const preflight = source.indexOf("action: 'external_request' })")
+    const prepare = source.indexOf('await prepare(manifest.cases, dataDir)')
+    expect(preflight).toBeGreaterThan(0)
+    expect(preflight).toBeLessThan(prepare)
+    expect(source).toContain('recorder.wrap(gateConsentedAnalyze(')
+    expect(source).toContain("action: 'record_output' }).ok")
+  })
+})
+
+describe('recording', () => {
+  const run = async (authorizeRecording?: (caseId: string) => boolean, sources?: Record<string, string>) => {
+    const cases = casesOf(manifestJson({ sources }))
+    const recorder = createRecorder({ options: OPTIONS, promptVersion: 'bbbbbbbbbbbb', schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases, dataset: 'synthetic-consented', ...(authorizeRecording ? { authorizeRecording } : {}) })
+    const analyze: AnalyzeFn = async (call) => ({ status: 'complete', dimensions: { ...allRated('Good'), color: { rating: 'Good', reason: `${PRIVATE_TEXT}-${call.caseId}`, confidence: 'High' } } })
+    await runCases(cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] })), OPTIONS, recorder.wrap(analyze))
+    return recorder
+  }
+
+  it('keeps a consented output only when retention is authorized at the moment it arrives', async () => {
+    let revokedNow = false
+    const recorder = await run((caseId) => !(revokedNow = caseId === 'c-v01'))
+    const recording = recorder.recording()
+    expect(recording.entries.map((entry) => `${entry.case_id}:${entry.outcome}`)).toEqual(['c-o01:returned', 'c-s01:returned', 'c-v01:withheld'])
+    expect(recorder.refusedAtRecording()).toBe(1)
+    expect(revokedNow).toBe(false)
+    expect(recording.private_dataset).toEqual({ dataset: 'synthetic-consented' })
+  })
+
+  it('keeps no consented output without a record-time check', async () => {
+    const recorder = await run()
+    expect(recorder.recording().entries.every((entry) => entry.outcome === 'withheld')).toBe(true)
+  })
+
+  it('never makes owned or approved_volunteer outputs recordable, whatever the check says', async () => {
+    const recorder = await run(() => true, { 'c-s01': 'owned', 'c-v01': 'approved_volunteer' })
+    expect(recorder.recording().entries.map((entry) => `${entry.case_id}:${entry.outcome}`)).toEqual(['c-o01:returned', 'c-s01:withheld', 'c-v01:withheld'])
+  })
+
+  it('stores no authorization id, record name, image path, hash or participant reference', async () => {
+    const text = stableStringify((await run(() => true)).recording())
+    for (const secret of ['AUTH-', 'consent-synthetic', 'copyright-', 'provider-review', 'photo.jpg', 'item-1', sha(path.join(imageDir, 'p1/photo.jpg'))]) expect(text).not.toContain(secret)
+  })
+
+  it('reads every earlier recording unchanged: the marker is optional', () => {
+    const datasets = path.join(ROOT, 'evaluation', 'datasets')
+    const files = readdirSync(datasets).map((name) => path.join(datasets, name, 'recording.json')).filter((file) => { try { readFileSync(file); return true } catch { return false } })
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) expect(loadRecording(file).private_dataset).toBeUndefined()
+  })
+})
+
+describe('replay and evaluation', () => {
+  async function writeRun() {
+    const casesPath = path.join(dir, 'private', 'cases.json')
+    writeJson(casesPath, manifestJson())
+    const cases = casesOf()
+    const recorder = createRecorder({ options: OPTIONS, promptVersion: 'bbbbbbbbbbbb', schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases, dataset: 'synthetic-consented', authorizeRecording: () => true })
+    const analyze: AnalyzeFn = async () => ({ status: 'complete', dimensions: { ...allRated('Good'), color: { rating: 'Good', reason: PRIVATE_TEXT, confidence: 'High' } } })
+    await runCases(cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] })), OPTIONS, recorder.wrap(analyze))
+    const recordingPath = path.join(dir, 'private', 'recording.json')
+    writeFileSync(recordingPath, stableStringify(recorder.recording()))
+    return { casesPath, recordingPath }
+  }
+  const evaluate = (casesPath: string, recordingPath: string, authorization?: { ledgerPath: string; today: string }) =>
+    evaluateFiles({ casesPath, recordingPath, current: CURRENT, mode: 'replay', ...(authorization ? { authorization } : {}) })
+
+  it('replays an authorized private recording, with no model text, id or record name in the report', async () => {
+    const { casesPath, recordingPath } = await writeRun()
+    const text = JSON.stringify(evaluate(casesPath, recordingPath, { ledgerPath, today: TODAY }))
+    for (const secret of [PRIVATE_TEXT, 'AUTH-', 'consent-synthetic', 'copyright-']) expect(text).not.toContain(secret)
+  })
+
+  it('refuses to replay without the ledger, after revocation, or after retention ended, without contacting any provider', async () => {
+    const { casesPath, recordingPath } = await writeRun()
+    expect(() => evaluate(casesPath, recordingPath)).toThrow(AuthorizationError)
+    writeLedger((ledger) => { ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = '2026-12-05' })
+    expect(() => evaluate(casesPath, recordingPath, { ledgerPath, today: TODAY })).toThrow(/c-s01: revoked/)
+    writeLedger((ledger) => { ledger.retention_expires_on = '2026-12-01' })
+    expect(() => evaluate(casesPath, recordingPath, { ledgerPath, today: TODAY })).toThrow(/retention_expired/)
+  })
+
+  it('refuses a private recording copied next to an ordinary manifest, and a consented manifest with an unmarked recording', async () => {
+    const { recordingPath } = await writeRun()
+    const ordinaryPath = path.join(dir, 'ordinary.json')
+    writeJson(ordinaryPath, { version: 1, cases: manifestJson({ sources: { 'c-s01': 'public_license', 'c-v01': 'public_license', 'c-o01': 'public_license' } }).cases })
+    expect(() => evaluate(ordinaryPath, recordingPath)).toThrow(AuthorizationError)
+    const manifest = manifestSchema.parse(manifestJson())
+    const unmarked = { ...loadRecording(recordingPath), private_dataset: undefined }
+    expect(recordingAccessProblems(recordingSchema.parse(JSON.parse(JSON.stringify(unmarked))), manifest)).toEqual(['recording_not_private'])
+  })
+
+  it('loads a consented manifest only with an authorization, and an ordinary manifest exactly as before', async () => {
+    const { casesPath } = await writeRun()
+    expect(() => loadCases(casesPath)).toThrow(AuthorizationError)
+    expect(loadCases(casesPath, { action: 'human_review', authorization: { ledgerPath, today: TODAY } })).toHaveLength(3)
+    expect(loadCases(path.join(ROOT, 'evaluation', 'datasets', 'scenarios-v1', 'cases.json')).length).toBeGreaterThan(10)
+  })
+
+  it('counts a consented case as scorable only when its output may be kept and replayed', () => {
+    const cases = casesOf()
+    // A synthetic, complete image review of c-s01 (no real image or reviewer exists).
+    const ratings = Object.fromEntries(['occasion', 'color', 'formality', 'seasonality', 'style', 'style_preference_match'].map((key) => [key, { rating: 'Good' }]))
+    const reference = {
+      case_id: 'c-s01',
+      images: [{ id: 'photo', role: 'photo', path: 'p1/photo.jpg', sha256: 'a'.repeat(64) }, { id: 'garment-1', role: 'garment', path: 'p1/front.jpg', sha256: 'b'.repeat(64) }],
+      garment_description: 'Synthetic test reference.',
+      occasion: 'Office Work',
+      basis: 'image_review',
+      status: 'complete',
+      reviewer: { id: 'synthetic-reviewer' },
+      reviewed_on: '2026-12-01',
+      provenance: { image_source: 'consented_evaluation', rights: 'Synthetic test: no image exists.' },
+      dimension_ratings: ratings,
+    }
+    const set = parseReferenceSet({ format: 'verdict-reference-set/1', dataset: 'synthetic-consented', dataset_version: '0.1.0', references: [reference] }, cases)
+    // Reviewed, but not scorable until the ledger authorizes keeping and replaying its output.
+    expect(describeReadiness(set, cases).image_reviewed_scorable).toBe(0)
+    expect(describeReadiness(set, cases, { authorizedForScoring: new Set(['c-v01']) }).image_reviewed_scorable).toBe(0)
+    expect(describeReadiness(set, cases, { authorizedForScoring: new Set(['c-s01']) }).image_reviewed_scorable).toBe(1)
+    // A reference cannot claim a different source from its case.
+    expect(() => parseReferenceSet({ format: 'verdict-reference-set/1', dataset: 'synthetic-consented', dataset_version: '0.1.0', references: [{ ...reference, provenance: { image_source: 'public_license', rights: 'Synthetic.' } }] }, cases)).toThrow(/differs from the manifest source/)
+  })
+})
+
+describe('private artifacts and safe diagnostics', () => {
+  it('allows private artifacts only inside the git-ignored benchmark/data and benchmark/results', () => {
+    expect(isPrivatePath(ROOT, 'benchmark/data/golden-private/cases.json')).toBe(true)
+    expect(isPrivatePath(ROOT, path.join(ROOT, 'benchmark', 'results', 'private-evaluation', 'r.json'))).toBe(true)
+    for (const tracked of ['evaluation/reports/r.json', 'evaluation/datasets/golden-v1/references.json', 'benchmark/data', 'benchmark/datax/x.json', '../outside.json', 'README.md']) {
+      expect({ tracked, private: isPrivatePath(ROOT, tracked) }).toEqual({ tracked, private: false })
+    }
+  })
+
+  it('the review scripts refuse consented work without a ledger or with a tracked destination', () => {
+    const manifest = manifestJson()
+    const privateReferences = path.join(dir, 'benchmark', 'data', 'synthetic', 'references.json')
+    expect(stubs.consentProblems(manifest, { references: privateReferences }, dir)).toContain('dataset: ledger_missing')
+    expect(stubs.consentProblems(manifest, { references: path.join(dir, 'evaluation', 'references.json'), ledger: ledgerPath }, dir)).toContain('dataset: private_destination_required:references')
+    expect(stubs.consentProblems(manifest, { references: privateReferences, ledger: ledgerPath }, dir)).toEqual([])
+    // The ledger itself must be private too.
+    const publicLedger = path.join(dir, 'AUTHORIZATIONS.json')
+    writeFileSync(publicLedger, readFileSync(ledgerPath))
+    expect(stubs.consentProblems(manifest, { references: privateReferences, ledger: publicLedger }, dir)).toContain('dataset: private_destination_required:ledger')
+    expect(secondReview.consentProblems('sheet', { manifest, ledger: ledgerPath, out: path.join(dir, 'second-review.json') }, dir)).toContain('dataset: private_destination_required:sheet')
+    expect(secondReview.consentProblems('sheet', { manifest, ledger: ledgerPath, out: path.join(dir, 'benchmark', 'data', 'synthetic', 'sheet.json') }, dir)).toEqual([])
+    expect(secondReview.consentProblems('merge', { set: { references: [{ provenance: { image_source: 'consented_evaluation' } }] }, references: 'evaluation/x.json' })).toContain('dataset: private_destination_required:references')
+    expect(stubs.consentProblems({ cases: manifestJson({ sources: { 'c-s01': 'synthetic', 'c-v01': 'synthetic', 'c-o01': 'synthetic' } }).cases }, { references: 'anywhere.json' })).toEqual([])
+  })
+
+  it('reports refusals as fixed codes and case ids only', () => {
+    writeLedger((ledger) => { ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = '2026-12-05' })
+    let message = ''
+    try {
+      loadCases(path.join(dir, 'm.json'))
+    } catch {
+      // the manifest does not exist yet: write it and try with the ledger
+    }
+    writeJson(path.join(dir, 'm.json'), manifestJson())
+    try {
+      loadCases(path.join(dir, 'm.json'), { action: 'replay', authorization: { ledgerPath, today: TODAY } })
+    } catch (error) {
+      expect(isAuthorizationError(error)).toBe(true)
+      message = (error as Error).message
+    }
+    expect(message).toContain('c-s01: revoked')
+    for (const secret of ['consent-synthetic', 'copyright-', sha(path.join(imageDir, 'p1/photo.jpg')), 'AUTH-S01', PRIVATE_TEXT]) expect(message).not.toContain(secret)
+  })
+
+  it('writes consented reports to a private folder, never to evaluation/reports', () => {
+    const source = readFileSync(path.join(ROOT, 'evaluation', 'run.eval.ts'), 'utf8')
+    expect(source).toContain("const PRIVATE_REPORTS_DIR = path.join('benchmark', 'results', 'private-evaluation')")
+    expect(source).toContain('privateDataset ? reportArtifacts(name, PRIVATE_REPORTS_DIR)')
+    expect(isPrivatePath(ROOT, path.join('benchmark', 'results', 'private-evaluation', 'report.json'))).toBe(true)
+  })
+})
+
+describe('freshness: every boundary reads the ledger and the date as they are at that moment', () => {
+  const prepared = (cases: BenchmarkCase[]): PreparedCase[] => cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] }))
+  const okProvider = () => jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+
+  it('a batch that passed preflight is refused per request once an authorization is revoked', async () => {
+    const cases = casesOf()
+    expect(codes(verify('external_request'))).toEqual([])
+    writeLedger((ledger) => { ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = TODAY })
+    const provider = okProvider()
+    const outcome = await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => TODAY }))
+    expect(provider.mock.calls.map(([call]) => call.caseId).sort()).toEqual(['c-o01', 'c-v01'])
+    expect(outcome.records.find((record) => record.case_id === 'c-s01')).toMatchObject({ outcome: 'error', error_code: 'authorization_refused' })
+  })
+
+  it('a batch that passed preflight is refused once the date passes review_by or the retention date during the run', async () => {
+    const cases = casesOf()
+    writeLedger((ledger) => { ledger.authorizations[2].review_by = TODAY })
+    expect(codes(verify('external_request'))).toEqual([])
+    const provider = okProvider()
+    // The gate asks for the date at each request; the run crosses midnight before the requests are made.
+    await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => '2026-12-07' }))
+    expect(provider.mock.calls.map(([call]) => call.caseId).sort()).toEqual(['c-s01', 'c-v01'])
+    writeLedger((ledger) => { ledger.retention_expires_on = TODAY })
+    provider.mockClear()
+    await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => '2026-12-07' }))
+    expect(provider).not.toHaveBeenCalled()
+  })
+
+  it('a ledger that becomes malformed after preflight stops every request, with no fallback', async () => {
+    const cases = casesOf()
+    expect(codes(verify('external_request'))).toEqual([])
+    writeFileSync(ledgerPath, '{ "format": "verdict-authorization-ledger/1", ')
+    const provider = okProvider()
+    await runCases(prepared(cases), OPTIONS, gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => TODAY }))
+    expect(provider).not.toHaveBeenCalled()
+  })
+
+  it('withholds an output when the authorization is revoked after the model answered but before it is recorded', async () => {
+    const cases = casesOf()
+    // The record-time check the live benchmark uses: the ledger is read again when each output arrives.
+    const authorizeRecording = (caseId: string) => verifyManifest({ cases: cases.filter((benchmarkCase) => benchmarkCase.id === caseId), manifestDataset: 'synthetic-consented', ledgerPath, action: 'record_output', imageDir, permissionsDir: permissionsDirOf(ledgerPath), provider: 'openai', requireImages: true, today: TODAY }).ok
+    const recorder = createRecorder({ options: OPTIONS, promptVersion: 'bbbbbbbbbbbb', schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases, dataset: 'synthetic-consented', authorizeRecording })
+    const gated = gateConsentedAnalyze(async (call) => {
+      // The participant withdraws while c-v01's request is in flight: the response exists, the authorization does not.
+      if (call.caseId === 'c-v01') writeLedger((ledger) => { ledger.authorizations[1].revoked = true; ledger.authorizations[1].revoked_on = TODAY })
+      return { status: 'complete', dimensions: { ...allRated('Good'), color: { rating: 'Good', reason: `${PRIVATE_TEXT}-${call.caseId}`, confidence: 'High' } } }
+    }, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => TODAY })
+    const order = ['c-s01', 'c-v01', 'c-o01']
+    await runCases(prepared(order.map((id) => cases.find((benchmarkCase) => benchmarkCase.id === id)!)), { ...OPTIONS }, recorder.wrap(gated))
+    const recording = recorder.recording()
+    const outcomes = Object.fromEntries(recording.entries.map((entry) => [entry.case_id, entry.outcome]))
+    expect(outcomes['c-v01']).toBe('withheld')
+    expect(outcomes['c-s01']).toBe('returned')
+    expect(recorder.refusedAtRecording()).toBeGreaterThanOrEqual(1)
+    expect(stableStringify(recording)).not.toContain(`${PRIVATE_TEXT}-c-v01`)
+  })
+})
+
+describe('image integrity: the bytes sent are the bytes authorized', () => {
+  const prepared = (cases: BenchmarkCase[]): PreparedCase[] => cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] }))
+  const filesOf = (benchmarkCase: BenchmarkCase) => [benchmarkCase.photo, benchmarkCase.garment, ...(benchmarkCase.extra_garments ?? [])]
+  /** What prepare() in benchmark/run.bench.ts produces: the SHA-256 of the bytes it read, per case, in image order. */
+  const hashesNow = (cases: BenchmarkCase[]) => new Map(cases.map((benchmarkCase) => [benchmarkCase.id, filesOf(benchmarkCase).map((file) => sha(path.join(imageDir, file)))]))
+  const gate = (provider: AnalyzeFn, cases: BenchmarkCase[], suppliedHashes: ReadonlyMap<string, readonly string[]>) =>
+    gateConsentedAnalyze(provider, { cases, manifestDataset: 'synthetic-consented', ledgerPath, imageDir, provider: 'openai', today: () => TODAY, suppliedHashes })
+
+  it('sends a case whose prepared bytes are exactly the authorized files', async () => {
+    const cases = casesOf()
+    const provider = jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+    await runCases(prepared(cases), OPTIONS, gate(provider, cases, hashesNow(cases)))
+    expect(provider).toHaveBeenCalledTimes(3)
+  })
+
+  it('refuses a case whose image changed after batch validation and before it was read, even though preflight passed', async () => {
+    const cases = casesOf()
+    expect(codes(verify('external_request'))).toEqual([])
+    writeFileSync(path.join(imageDir, 'o1/item-2.jpg'), 'replaced after preflight')
+    const supplied = hashesNow(cases)
+    const provider = jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+    await runCases(prepared(cases), OPTIONS, gate(provider, cases, supplied))
+    expect(provider.mock.calls.map(([call]) => call.caseId).sort()).toEqual(['c-s01', 'c-v01'])
+  })
+
+  it('refuses bytes that differ from the authorized file even when the file on disk was put back', async () => {
+    const cases = casesOf()
+    const original = readFileSync(path.join(imageDir, 'p1/back.jpg'))
+    writeFileSync(path.join(imageDir, 'p1/back.jpg'), 'swapped while the batch was prepared')
+    const supplied = hashesNow(cases)
+    writeFileSync(path.join(imageDir, 'p1/back.jpg'), original)
+    expect(codes(verify('external_request'))).toEqual([])
+    const provider = jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+    const outcome = await runCases(prepared(cases), OPTIONS, gate(provider, cases, supplied))
+    expect(provider.mock.calls.map(([call]) => call.caseId).sort()).toEqual(['c-o01', 'c-s01'])
+    expect(outcome.records.find((record) => record.case_id === 'c-v01')).toMatchObject({ outcome: 'error', error_code: 'authorization_refused' })
+    expect(codes(verify('external_request', { suppliedHashes: supplied.get('c-v01') }))).toEqual(expect.arrayContaining(['c-v01:image_hash_mismatch']))
+  })
+
+  it('refuses a case whose prepared hashes are missing, short or out of order', async () => {
+    const cases = casesOf()
+    const good = hashesNow(cases)
+    const s01 = good.get('c-s01')!
+    for (const supplied of [new Map([...good].filter(([id]) => id !== 'c-s01')), new Map([...good, ['c-s01', s01.slice(0, 1)]]), new Map([...good, ['c-s01', [...s01].reverse()]])]) {
+      const provider = jest.fn<AnalyzeFn>(async () => ({ status: 'complete', dimensions: allRated('Good') }))
+      await runCases(prepared(cases), OPTIONS, gate(provider, cases, supplied))
+      expect(provider.mock.calls.map(([call]) => call.caseId).sort()).toEqual(['c-o01', 'c-v01'])
+    }
+    // Called directly: an external request that must carry its prepared hashes and carries none is refused.
+    expect(codes(verify('external_request', { requireSuppliedHashes: true }))).toEqual(['c-s01:image_hash_mismatch', 'c-v01:image_hash_mismatch', 'c-o01:image_hash_mismatch'])
+    expect(codes(verify('external_request'))).toEqual([])
+  })
+
+  it('the live benchmark hashes the bytes it read once and hands those hashes to the gate', () => {
+    const source = readFileSync(path.join(ROOT, 'benchmark', 'run.bench.ts'), 'utf8')
+    expect(source).toContain("createHash('sha256')")
+    expect(source).toContain('suppliedHashes: sourceHashes')
+  })
+})
+
+describe('the private filesystem boundary', () => {
+  const linkOrSkip = (target: string, link: string, type: 'junction' | 'file' | 'dir') => {
+    try {
+      symlinkSync(target, link, type)
+      return true
+    } catch {
+      return false // this platform or account cannot create the link: the case is covered where it can
+    }
+  }
+
+  it('rejects traversal, absolute paths outside the private roots, and look-alike folders', () => {
+    const outside = path.join(dir, '..', 'outside.json')
+    for (const target of ['benchmark/data/../../README.md', 'benchmark/data/x/../../../evaluation/r.json', 'benchmark/results/..', outside, path.resolve(os.tmpdir(), 'x.json'), 'benchmark/data-copy/x.json']) {
+      expect({ target, private: isPrivatePath(dir, target) }).toEqual({ target, private: false })
+    }
+    expect(isPrivatePath(dir, 'benchmark/data/x/../y/cases.json')).toBe(true)
+  })
+
+  it('rejects a dataset name with a path separator or traversal, in the manifest and in the ledger', () => {
+    for (const dataset of ['../x', 'a/b', 'a\\b', '.', 'A-Upper']) {
+      expect(() => manifestSchema.parse(manifestJson({ dataset }))).toThrow()
+      expect(ledgerProblems({ ...ledgerJson(), dataset })).toContain('ledger: dataset must be a short slug')
+    }
+  })
+
+  it('rejects ledger image paths and record names that point outside their folders', () => {
+    const bad = ledgerJson()
+    bad.authorizations[0].images[0].path = '../../outside.jpg'
+    bad.authorizations[0].images[1].path = path.resolve(dir, 'outside.jpg')
+    bad.authorizations[1].images[0].copyright_record = '../outside.txt'
+    bad.authorizations[1].images[1].copyright_record = 'sub/record.txt'
+    bad.authorizations[2].images[0].subject_consent_record = '..\\outside.txt'
+    const problems = ledgerProblems(bad)
+    expect(problems.filter((problem) => problem.includes('path must be relative to the image folder'))).toHaveLength(2)
+    expect(problems.filter((problem) => problem.includes('copyright_record must be a file name'))).toHaveLength(2)
+    expect(problems).toEqual(expect.arrayContaining([expect.stringContaining('authorizations[2].images[0]: an identifiable person needs subject_consent_record')]))
+    writeLedger((ledger) => { ledger.authorizations[0].images[0].path = '../../outside.jpg' })
+    expect(codes(verify('load'))).toContain('dataset:ledger_invalid')
+  })
+
+  it('rejects a manifest image path that escapes the image folder', () => {
+    const json = manifestJson()
+    json.cases[0].photo = '../../private/AUTHORIZATIONS.json'
+    expect(() => manifestSchema.parse(json)).toThrow()
+  })
+
+  it('a junction inside a private root that leads outside it is not private (Windows junction or directory link)', () => {
+    const outside = mkdtempSync(path.join(tmpRoot, 'outside-'))
+    mkdirSync(path.join(dir, 'benchmark', 'data'), { recursive: true })
+    const link = path.join(dir, 'benchmark', 'data', 'linked')
+    if (!linkOrSkip(outside, link, 'junction')) return
+    expect(isPrivatePath(dir, path.join('benchmark', 'data', 'linked', 'cases.json'))).toBe(false)
+    expect(isPrivatePath(dir, path.join('benchmark', 'data', 'linked'))).toBe(false)
+    // A link that stays inside the private root is still private.
+    const inside = path.join(dir, 'benchmark', 'data', 'inside-target')
+    mkdirSync(inside)
+    const innerLink = path.join(dir, 'benchmark', 'data', 'inner-link')
+    if (linkOrSkip(inside, innerLink, 'junction')) expect(isPrivatePath(dir, path.join('benchmark', 'data', 'inner-link', 'cases.json'))).toBe(true)
+  })
+
+  it('a ledger reached through a junction that leaves the private root is refused by the review scripts', () => {
+    const outside = mkdtempSync(path.join(tmpRoot, 'outside-'))
+    writeFileSync(path.join(outside, 'AUTHORIZATIONS.json'), readFileSync(ledgerPath))
+    mkdirSync(path.join(outside, 'permissions'))
+    for (const name of readdirSync(permissionsDirOf(ledgerPath))) writeFileSync(path.join(outside, 'permissions', name), 'synthetic record')
+    const link = path.join(dir, 'benchmark', 'data', 'escaped')
+    if (!linkOrSkip(outside, link, 'junction')) return
+    const references = path.join(dir, 'benchmark', 'data', 'synthetic', 'references.json')
+    expect(stubs.consentProblems(manifestJson(), { references, ledger: path.join(link, 'AUTHORIZATIONS.json') }, dir)).toContain('dataset: private_destination_required:ledger')
+  })
+
+  it('an image or permission record that is a link leading out of its folder is treated as missing', () => {
+    const outside = mkdtempSync(path.join(tmpRoot, 'outside-'))
+    // A permission "record" that is really a junction to a folder elsewhere.
+    const record = path.join(permissionsDirOf(ledgerPath), 'consent-synthetic-participant.txt')
+    rmSync(record)
+    if (!linkOrSkip(outside, record, 'junction')) return
+    expect(isContained(permissionsDirOf(ledgerPath), record)).toBe(false)
+    expect(codes(verify('external_request'))).toEqual(['c-s01:permission_record_missing', 'c-v01:permission_record_missing', 'c-o01:permission_record_missing'])
+    // An image folder entry that is a junction out of the image folder: the authorized file is not found inside it.
+    rmSync(record)
+    writeFileSync(record, 'synthetic record')
+    const o1 = path.join(imageDir, 'o1')
+    for (const name of readdirSync(o1)) writeFileSync(path.join(outside, name), readFileSync(path.join(o1, name)))
+    rmSync(o1, { recursive: true })
+    if (!linkOrSkip(outside, o1, 'junction')) return
+    expect(codes(verify('external_request'))).toEqual(['c-o01:image_missing'])
+  })
+})
+
+describe('older readers and mismatched replays', () => {
+  it('the recording and manifest schemas stay strict: a reader without the new fields refuses private files instead of ignoring the marker', () => {
+    // The pre-H1-A3 reader is the same schema without private_dataset/dataset/consented_evaluation. Strictness is what
+    // makes it fail closed; this proves the strictness is still in place for every other field.
+    expect(() => recordingSchema.parse({ ...JSON.parse(readFileSync(path.join(ROOT, 'evaluation', 'datasets', 'scenarios-v1', 'recording.json'), 'utf8')), unexpected_marker: true })).toThrow()
+    expect(() => manifestSchema.parse({ ...manifestJson(), unexpected_field: true })).toThrow()
+  })
+
+  it('refuses a private recording replayed against a consented manifest of another dataset, or with cases it does not have', async () => {
+    const cases = casesOf()
+    const recorder = createRecorder({ options: OPTIONS, promptVersion: 'bbbbbbbbbbbb', schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases, dataset: 'synthetic-consented', authorizeRecording: () => true })
+    await runCases(cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] })), OPTIONS, recorder.wrap(async () => ({ status: 'complete', dimensions: allRated('Good') })))
+    const recording = recordingSchema.parse(JSON.parse(stableStringify(recorder.recording())))
+    expect(recordingAccessProblems(recording, manifestSchema.parse(manifestJson()))).toEqual([])
+    expect(recordingAccessProblems(recording, manifestSchema.parse(manifestJson({ dataset: 'another-dataset' })))).toContain('dataset_mismatch')
+  })
+})
+
+describe('withdrawal impact (dry run, deletes nothing)', () => {
+  it('finds every case and recording touched by a withdrawal, including the pair that shares the photo', async () => {
+    const cases = casesOf()
+    const recorder = createRecorder({ options: OPTIONS, promptVersion: 'bbbbbbbbbbbb', schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases, dataset: 'synthetic-consented', authorizeRecording: () => true })
+    const analyze: AnalyzeFn = async () => ({ status: 'complete', dimensions: allRated('Good') })
+    await runCases(cases.map((benchmarkCase) => ({ benchmarkCase, photo: makePng(), garment: makePng(), extraGarments: benchmarkCase.extra_garments ? [makePng()] : [] })), OPTIONS, recorder.wrap(analyze))
+    const before = readdirSync(imageDir, { recursive: true }).length
+    const impact = withdrawalImpact({ ledger: ledgerJson(), authorizationIds: ['AUTH-S01', 'AUTH-NOPE'], recordings: [{ file: 'private/recording.json', recording: recorder.recording() }] })
+    expect(impact).toEqual({
+      authorizations_withdrawn: ['AUTH-S01'],
+      unknown_authorizations: ['AUTH-NOPE'],
+      also_affected_by_shared_images: ['AUTH-V01'],
+      affected_cases: ['c-s01', 'c-v01'],
+      image_files_to_remove: ['p1/front.jpg', 'p1/photo.jpg'],
+      recordings_to_rewrite_or_delete: ['private/recording.json'],
+      references_to_remove: ['c-s01', 'c-v01'],
+      also_check_by_hand: expect.arrayContaining([expect.stringContaining('private-evaluation'), expect.stringContaining('review CSV'), expect.stringContaining('second-review sheets'), expect.stringContaining('backups')]),
+      deletes_nothing: true,
+    })
+    expect(readdirSync(imageDir, { recursive: true }).length).toBe(before)
+    expect(JSON.stringify(impact)).not.toMatch(/[0-9a-f]{64}/)
+  })
+})

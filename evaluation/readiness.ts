@@ -46,12 +46,18 @@ export interface DatasetReadiness {
   ready_for_measured_figures: boolean
 }
 
-export function describeReadiness(set: ReferenceSet, cases: BenchmarkCase[]): DatasetReadiness {
+/**
+ * `authorizedForScoring` (backlog H1-A3): the `consented_evaluation` cases whose private ledger currently authorizes
+ * keeping and replaying their output. Only those are scorable; without it no consented case is. Every other source
+ * keeps its existing rule.
+ */
+export function describeReadiness(set: ReferenceSet, cases: BenchmarkCase[], options: { authorizedForScoring?: ReadonlySet<string> } = {}): DatasetReadiness {
   const resolved = resolveReferences(set, cases)
   const reviewed = cases.filter((benchmarkCase) => resolved.get(benchmarkCase.id)?.tier === 'image_reviewed')
   const perMode = (cases: BenchmarkCase[]) => Object.fromEntries(GARMENT_MODES.map((mode) => [mode, cases.filter((benchmarkCase) => (benchmarkCase.garment_mode ?? 'single') === mode).length])) as Record<GarmentMode, number>
   // The recorder withholds model text for photos that were not published under a licence, so those cases are never scored.
-  const scorable = reviewed.filter((benchmarkCase) => RECORDABLE_SOURCES.includes(benchmarkCase.source) && !benchmarkCase.expected.should_abstain)
+  const recordable = (benchmarkCase: BenchmarkCase) => RECORDABLE_SOURCES.includes(benchmarkCase.source) || (benchmarkCase.source === 'consented_evaluation' && options.authorizedForScoring?.has(benchmarkCase.id) === true)
+  const scorable = reviewed.filter((benchmarkCase) => recordable(benchmarkCase) && !benchmarkCase.expected.should_abstain)
   const byMode = perMode(reviewed)
   const scorableByMode = perMode(scorable)
   const shortBy = Object.fromEntries(GARMENT_MODES.map((mode) => [mode, Math.max(0, MIN_CASES_PER_MODE - scorableByMode[mode])])) as Record<GarmentMode, number>
@@ -114,7 +120,7 @@ export function readinessLines(readiness: DatasetReadiness): string[] {
   const lines = [
     ...compositionLines(readiness.composition),
     `Image-reviewed cases by mode: single ${byMode.single}, same_garment_views ${byMode.same_garment_views}, outfit_items ${byMode.outfit_items}`,
-    `Of those, cases that can give ratings to score (output recorded for public_license images only; a case that should abstain gives none): single ${scorable.single}, same_garment_views ${scorable.same_garment_views}, outfit_items ${scorable.outfit_items} (${readiness.image_reviewed_scorable} of ${reviewedTotal})`,
+    `Of those, cases that can give ratings to score (output recorded for public_license images, and for consented_evaluation images only where their private ledger authorizes it; a case that should abstain gives none): single ${scorable.single}, same_garment_views ${scorable.same_garment_views}, outfit_items ${scorable.outfit_items} (${readiness.image_reviewed_scorable} of ${reviewedTotal})`,
     readiness.ready_for_measured_figures
       ? `Reviews per mode: every garment mode has at least ${MIN_CASES_PER_MODE} such cases. A mode with exactly ${MIN_CASES_PER_MODE} has no margin: one case without a complete output puts its figures back to "too few to conclude".`
       : `Reviews per mode: NOT enough for measured figures (${MIN_CASES_PER_MODE} such cases per mode): ${short.join(', ')}.`,

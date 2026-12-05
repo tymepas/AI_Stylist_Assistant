@@ -45,7 +45,34 @@ const BAND = { Excellent: 4, Good: 3, Fair: 2, Poor: 1 }
 const TODO = 'TO DO'
 /** Limits of the reference format (evaluation/reference.ts). A test keeps them equal. */
 const LIMITS = { secondReviews: 4, dimensionNote: 300, reviewNotes: 500 }
-const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--out': 'out', '--sheet': 'sheet', '--cases': 'cases' }
+const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--out': 'out', '--sheet': 'sheet', '--cases': 'cases', '--ledger': 'ledger' }
+const authorization = require('../../evaluation/authorizationCore.cjs')
+const REPO = require('node:path').resolve(__dirname, '..', '..')
+
+/**
+ * Consented evaluation (backlog H1-A3). A blind sheet for a manifest with consented_evaluation cases needs the
+ * private ledger to authorize human review, and is written only to a private, git-ignored folder. A reference
+ * file holding consented references is merged into only where it lies in such a folder. Fixed codes only.
+ */
+function consentProblems(command, input, root = REPO) {
+  const nodePath = require('node:path')
+  const problems = []
+  if (command === 'sheet') {
+    const { manifest, ledger, out } = input
+    const consented = authorization.hasConsentedCases(manifest.cases)
+    if (!consented && !ledger) return problems
+    const ledgerPath = ledger ? nodePath.resolve(ledger) : undefined
+    const result = authorization.verifyManifest({ cases: manifest.cases, manifestDataset: manifest.dataset, ledgerPath, action: 'human_review', permissionsDir: ledgerPath ? nodePath.join(nodePath.dirname(ledgerPath), 'permissions') : undefined })
+    problems.push(...result.problems.map((problem) => `${problem.case_id || 'dataset'}: ${problem.code}`))
+    if (consented && !authorization.isPrivatePath(root, out)) problems.push('dataset: private_destination_required:sheet')
+    if (consented && ledgerPath && !authorization.isPrivatePath(root, ledgerPath)) problems.push('dataset: private_destination_required:ledger')
+    return problems
+  }
+  const { set, references } = input
+  const consented = (set.references || []).some((reference) => reference && reference.provenance && reference.provenance.image_source === 'consented_evaluation')
+  if (consented && !authorization.isPrivatePath(root, references)) problems.push('dataset: private_destination_required:references')
+  return problems
+}
 
 function parse(argv) {
   const [command, ...rest] = argv
@@ -256,6 +283,12 @@ function main() {
       return 2
     }
     const manifest = JSON.parse(readFileSync(options.manifest, 'utf8'))
+    const refusal = consentProblems('sheet', { manifest, ledger: options.ledger, out: options.out })
+    if (refusal.length > 0) {
+      process.stderr.write('Consented evaluation authorization failed. Nothing was written:\n')
+      for (const problem of refusal) process.stderr.write(`  - ${problem}\n`)
+      return 1
+    }
     const { sheet, skipped, unknown } = buildSheet(manifest, set, options.cases ? options.cases.split(',').map((id) => id.trim()).filter(Boolean) : null)
     for (const id of unknown) process.stdout.write(`NOTE ${id}: no such reference\n`)
     if (skipped.length > 0) process.stdout.write(`NOTE ${skipped.length} case(s) left out because their first review is not finished: ${skipped.join(', ')}\n`)
@@ -268,6 +301,12 @@ function main() {
     return 0
   }
 
+  const mergeRefusal = consentProblems('merge', { set, references: options.references })
+  if (mergeRefusal.length > 0) {
+    process.stderr.write('Consented evaluation: the reference file must be in a private folder. Nothing was written:\n')
+    for (const problem of mergeRefusal) process.stderr.write(`  - ${problem}\n`)
+    return 1
+  }
   const sheet = JSON.parse(readFileSync(options.sheet, 'utf8'))
   const { set: merged, problems, differences, added } = mergeSheet(set, sheet)
   if (problems.length > 0) {
@@ -291,4 +330,4 @@ function main() {
 
 if (require.main === module) process.exit(main())
 
-module.exports = { buildSheet, mergeSheet, styleDnaContext, parse, SHEET_FORMAT, LIMITS }
+module.exports = { buildSheet, mergeSheet, styleDnaContext, parse, consentProblems, SHEET_FORMAT, LIMITS }

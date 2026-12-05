@@ -559,6 +559,15 @@ re-scored.
   usable. (Since PR #33, 2026-12-04, the benchmark and every replay report
   block validity; see backlog item B.)
 
+### Prerequisites for a live run on a consented dataset (backlog H1-A3)
+
+Before any live run that sends consented images: a dated review of the provider's applicable data-handling terms
+(API storage controls, abuse-monitoring retention, account-level data controls, endpoint- and feature-specific
+retention, the limits of external deletion), recorded in the dataset's authorization ledger and approved by the
+product owner, separately from the run's own approval (model, effort, runs, cap, reservation). `store: false` is
+requested on every call; it is not proof of zero retention, and eligibility for special retention controls is not
+assumed. The benchmark refuses the whole batch before preparing anything if any consented case is not authorized.
+
 ### Findings recorded for later
 
 Neither is changed in Phase 4, and neither blocks it.
@@ -571,7 +580,7 @@ Neither is changed in Phase 4, and neither blocks it.
   stated preferences. A flag never changes a rating or the verdict; in the
   report it would show a caution that is not warranted. For investigation in
   `lib/services/consistencyService.ts`. **Status 2026-12-05:** corrected by
-  backlog F (pending review): a colour attributed to the request's stated
+  backlog F (PR #38): a colour attributed to the request's stated
   favourite colours is no longer counted; Case B now raises no flag.
 - **Rounding in `computeVerdict()`** (found while reviewing Case A, and not
   caused by it). The weighted score is summed in floating point and rounded to
@@ -674,7 +683,7 @@ command, mostly test-runner start-up; it is not a latency measurement.
   not an observed garment colour. The replay report shows the same as
   `uncertainty.consistency_flag_rate` 1 (one case, too few to conclude). It
   does not change the rating or the verdict. Not fixed here: backlog item F.
-  **Backlog F (2026-12-05, pending review):** with the correction, the same
+  **Backlog F (PR #38, merged 2026-12-05):** with the correction, the same
   strict replay of B raises no consistency flag (production assembly and
   evaluation agree), still Highly Recommended 4.6, and the replay report's
   `uncertainty.consistency_flag_rate` is 0 (n = 1, too few to conclude). A and

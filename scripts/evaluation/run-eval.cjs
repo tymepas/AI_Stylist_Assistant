@@ -25,6 +25,7 @@ const FLAGS = {
   '--recording': 'EVAL_RECORDING',
   '--references': 'EVAL_REFERENCES',
   '--images': 'EVAL_IMAGES',
+  '--ledger': 'EVAL_LEDGER',
   '--baseline': 'EVAL_BASELINE',
   '--cases': 'EVAL_CASE_IDS',
   '--categories': 'EVAL_CATEGORIES',

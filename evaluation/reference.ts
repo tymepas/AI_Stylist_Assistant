@@ -62,7 +62,8 @@ export const SCORED_TIERS = ['image_reviewed', 'brief_derived', 'synthetic'] as 
 export type ScoredTier = (typeof SCORED_TIERS)[number]
 
 /** Image sources that are real images, as opposed to generated or absent ones. */
-export const REAL_IMAGE_SOURCES = ['owned', 'public_license', 'approved_volunteer'] as const
+/** `consented_evaluation` (backlog H1-A3): real images used under a private authorization ledger; never `public_license`. */
+export const REAL_IMAGE_SOURCES = ['owned', 'public_license', 'approved_volunteer', 'consented_evaluation'] as const
 
 export const REFERENCE_RATINGS = ['Excellent', 'Good', 'Fair', 'Poor', 'Unable to Evaluate'] as const
 export type ReferenceRating = (typeof REFERENCE_RATINGS)[number]
@@ -251,7 +252,7 @@ export function referenceProblems(reference: CaseReference): string[] {
   }
 
   // An image review is a claim about a real image, whatever stage the review is at.
-  if (basis === 'image_review' && !realImage) problems.push('an image review needs a real image: provenance.image_source must be owned, public_license or approved_volunteer');
+  if (basis === 'image_review' && !realImage) problems.push('an image review needs a real image: provenance.image_source must be owned, public_license, approved_volunteer or consented_evaluation');
   // A synthetic expectation is not a judgement, so it may not look like one.
   if (basis === 'synthetic') {
     if (realImage) problems.push('a synthetic expectation cannot name a real image source')

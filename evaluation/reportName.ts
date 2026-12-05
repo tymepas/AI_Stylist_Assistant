@@ -40,7 +40,8 @@ export function reportStem(mode: EvaluationMode, report: Pick<EvaluationReport, 
 }
 
 /** The three files of a run, all from one stem, relative to the repository root. */
-export function reportArtifacts(stem: string): { report: string; markdown: string; blocks: string } {
-  const base = path.join('evaluation', 'reports', stem)
+export function reportArtifacts(stem: string, directory: string = path.join('evaluation', 'reports')): { report: string; markdown: string; blocks: string } {
+  // A consented evaluation dataset (backlog H1-A3) passes a private, git-ignored directory instead.
+  const base = path.join(directory, stem)
   return { report: `${base}.json`, markdown: `${base}.md`, blocks: `${base}.blocks.json` }
 }
