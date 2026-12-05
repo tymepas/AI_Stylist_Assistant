@@ -59,8 +59,8 @@ describe('the verdict formula is unchanged', () => {
 
     expect(combinations).toBe(15_625)
     expect([...seenBands].sort()).toEqual([...BANDS].sort())
-    // Recorded from the formula on main at 0e525f9. Any change to a weight, a threshold,
-    // a band, the rating scores or the rounding changes this digest.
+    // Any change to a weight, a threshold, a band, the rating scores or the rounding changes this digest.
+    // See VERDICT_TABLE_DIGEST below for its history.
     expect(hash.digest('hex')).toBe(VERDICT_TABLE_DIGEST)
   })
 
@@ -92,8 +92,13 @@ describe('the verdict formula is unchanged', () => {
   })
 })
 
-// See the first test in this file.
-const VERDICT_TABLE_DIGEST = '464f4cb0d9986d95d7dd53eeeaedfdd30fc7ae437c5e60a059c4be0c066fcb11'
+// See the first test in this file. Same table, order and serialization since it was introduced.
+// - 464f4cb0d9986d95d7dd53eeeaedfdd30fc7ae437c5e60a059c4be0c066fcb11: recorded on main at 0e525f9 (floating-point rounding).
+// - Backlog D, deliberately: integer half-up rounding (lib/services/analysisService.ts). 215 scores of the 15,625 rise by
+//   0.1 and 10 bands by one level: the 43 weighted combinations whose exact half-way score was rounded down (2 of them
+//   across a band floor), times the five style ratings. The new digest was produced both by computeVerdict and by an
+//   independent BigInt reference (tests/core/verdictRounding.test.ts), which pins the 43 combinations.
+const VERDICT_TABLE_DIGEST = 'ca13a4e6132dd51e7f133d9384a54ebd5b546680cd84e1ff7519d1308083f882'
 
 describe('only the ratings can move the verdict', () => {
   const sample = withRatings({ occasion: 'Excellent', formality: 'Fair', color: 'Poor' })

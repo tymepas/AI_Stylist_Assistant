@@ -572,9 +572,9 @@ Historical replay evidence accepted on 2026-12-05 UTC. Three matching historical
 
 ---
 
-## Zod 4 security remediation (G): pending review
+## Zod 4 security remediation (G): PR #35 (2026-12-05)
 
-Implemented on branch `feat/zod4-security-remediation`; not merged or deployed. Engineering backlog item G.
+Merge commit `fe541b7` (2026-12-05 07:43 UTC). All four post-merge CI jobs passed (Node 22 and 24: 1,937 passed, 3 skipped; Playwright 233 passed; dependency audit). GitHub records a successful Production deployment of `fe541b7`; the Production domain assignment was not independently verified here. Engineering backlog item G.
 
 ### Security
 
@@ -596,3 +596,20 @@ Implemented on branch `feat/zod4-security-remediation`; not merged or deployed. 
 - A collection above its bound is refused before its elements are parsed (the advisory's fix), so the logged issue paths of such a refusal are fewer; the refusal itself is unchanged
 - Intentional tightening of recording metadata: the `usage` token counts and `max_output_tokens` refuse integers beyond 2^53 (valid JSON, but not exactly representable in JavaScript), and `latency_ms` refuses `Infinity` (not valid JSON). Every committed and historical recording is still accepted
 - Zod's own issue codes and messages are worded differently; the application logs paths only, and every custom message is unchanged
+
+---
+
+## Deterministic verdict rounding (D): pending review
+
+Implemented on branch `fix/deterministic-verdict-rounding`; not merged or deployed. Engineering backlog item D. An explicitly authorised correction of the frozen verdict engine.
+
+### Fixed
+
+- `computeVerdict()` rounds exactly half up: integer weights (30, 25, 20, 15, 10), integer sums and quotient-and-remainder rounding on integer tenths, bands chosen from integer tenths (45, 35, 25). 43 of the 3,125 weighted rating combinations, all exact half-way scores, showed 0.1 too low under floating point and now show the correct score; 2 of them move up one band (4.4 Recommended → 4.5 Highly Recommended; 2.4 Not Recommended → 2.5 Consider Alternatives)
+- `VERDICT_TABLE_DIGEST` updated deliberately (`464f4cb0…` → `ca13a4e6…`)
+
+### Unchanged
+
+- Rating values, weights, thresholds and band names, the exclusion of style consistency, the rescaling for Unable to Evaluate, the no-score case, the response shape, prompts, schemas and their fingerprints
+- Saved summaries keep the score and verdict they were saved with; nothing is recalculated, relabelled or migrated. New reports are saved with their corrected result
+- Every committed evaluation report and baseline (byte-identical) and the three matching historical replays (A Highly Recommended 4.8, B Highly Recommended 4.6, corrected C Recommended 3.8)
