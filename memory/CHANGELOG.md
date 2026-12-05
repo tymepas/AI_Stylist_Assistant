@@ -574,7 +574,7 @@ Historical replay evidence accepted on 2026-12-05 UTC. Three matching historical
 
 ## Zod 4 security remediation (G): PR #35 (2026-12-05)
 
-Merge commit `fe541b7` (2026-12-05 07:43 UTC). All four post-merge CI jobs passed (Node 22 and 24: 1,937 passed, 3 skipped; Playwright 233 passed; dependency audit). GitHub records a successful Production deployment of `fe541b7`; the Production domain assignment was not independently verified here. Engineering backlog item G.
+Merge commit `fe541b7` (2026-12-05 07:43 UTC). All four post-merge CI jobs passed (Node 22 and 24: 1,937 passed, 3 skipped; Playwright 233 passed; dependency audit). The Production deployment of `fe541b7` was independently verified through Vercel on 2026-12-05: READY, with the Production domain assigned to it. G is fully released. Engineering backlog item G.
 
 ### Security
 
