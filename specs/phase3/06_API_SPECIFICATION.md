@@ -44,6 +44,10 @@ Content-Type: `multipart/form-data`
 #### Response
 Unchanged. See `AI_OUTPUT_SCHEMA.md`.
 
+#### Response headers (added after Phase 3)
+- `X-Verdict-Analysis-Mode: mock | openai` on every successful analysis (backlog A1, PR #30).
+- `X-Verdict-Scoring-Version: verdict-score/2` on a successful `complete` result only (backlog E, pending review): the deterministic scoring contract the verdict was calculated under, defined in `lib/services/scoringVersion.ts`. Omitted on `unable_to_analyze` (no verdict), on every error response and on every other endpoint. The browser refuses a complete result with any other value and checks one without the header against the current calculation. Compatibility metadata, not authentication; not exposed to other origins; the body is unchanged.
+
 ---
 
 ## New Endpoint

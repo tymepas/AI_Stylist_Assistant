@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `fe541b7` (2026-12-05, after PR #35, the Zod 4 security remediation), plus backlog D (deterministic verdict rounding), implemented on branch `fix/deterministic-verdict-rounding` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `5aa7d0e` (2026-12-05, after PR #36, the deterministic rounding correction), plus backlog E (browser verdict integrity), implemented on branch `feat/browser-verdict-integrity` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -27,6 +27,7 @@ Status as of `main` at `fe541b7` (2026-12-05, after PR #35, the Zod 4 security r
 | Saved-summary provenance (A2) | Saved summaries stored as version 2 with the analysis source (`mock`, `openai` or `unknown`), labelled in History and on the dashboard; version-1 summaries read as `unknown`, never classified after the fact. Production deployment of `c84f7f0` verified | PR #32 (2026-12-04) |
 | Block-level validity in benchmark and replay (B) | Observations, rating evidence, outfit components, outfit contributions and Shopping Advisor judged per run by the production builders: available, partial, unavailable, not applicable or unmeasurable, with refusal diagnostics; a companion evaluation report; `valid_output_rate` and baselines unchanged. Structural, not accuracy | PR #33 (2026-12-04) |
 | Zod 4 security remediation (G) | zod 4.6.7 (patched for GHSA-mrhx-c7xc-m3w5, verifiable provenance); string limits still counted in UTF-16 code units; the audit exception removed; schema fingerprints and validation contracts unchanged | PR #35 (2026-12-05) |
+| Deterministic verdict rounding (D) | `computeVerdict` rounds exactly half up with integer arithmetic: 43 weighted rating combinations show 0.1 higher, 2 of them one band higher; weights, thresholds and the no-score case unchanged; saved summaries keep the values they were saved with; no evaluation baseline replaced. Production deployment of `5aa7d0e` verified | PR #36 (2026-12-05) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -53,8 +54,7 @@ What a measured baseline still needs from a person: public-licence images for th
 
 Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEERING_BACKLOG.md`.
 
-- Deterministic rounding correction in `computeVerdict` (item D): implemented on branch `fix/deterministic-verdict-rounding`, pending review. See the change log below.
-- Browser verdict integrity, failing closed on contradictory results and keeping them out of History (item E), after item D.
+- Browser verdict integrity (item E): implemented on branch `feat/browser-verdict-integrity`, pending review. The browser checks a complete result's score and band against the shared `computeVerdict` and the response's `X-Verdict-Scoring-Version`, and refuses a contradictory or incompatibly versioned result without showing or saving it.
 - `colour_not_observed` false positive for stated preferred colours (item F).
 - Prompt loaders keep a failed prompt read cached until the server instance restarts (item M); a recovery improvement, no failure observed.
 
@@ -81,4 +81,5 @@ Ideas only. None has a specification, an approval or code.
 Record any change to verdict weighting, rating enums, or evaluation dimensions here, with date and benchmark evidence. Shopping Advisor is advisory and does not change the deterministic verdict formula.
 
 - (none until 2026-12-05: v1 verdict formula frozen)
-- 2026-12-05, backlog D (pending review, branch `fix/deterministic-verdict-rounding`): rounding correction only, no change to weights, ratings, thresholds or dimensions. 43 weighted rating combinations whose score was exactly half-way between two tenths and was shown 0.1 too low now show the round-half-up score; for 2 of them the verdict moves up one band (Excellent, Excellent, Good, Good, Fair for occasion, formality, style preference, colour, seasonality: 4.4 Recommended → 4.5 Highly Recommended; Poor, Fair, Poor, Poor, Good: 2.4 Not Recommended → 2.5 Consider Alternatives). Rating values, weights, thresholds, the exclusion of style, the rescaling for Unable to Evaluate and the no-score case are unchanged. Evidence: an exhaustive comparison with an exact reference (all 3,125 weighted and 15,625 six-dimensional combinations); 8 of the 525 recorded complete runs of the evaluation datasets change score only, and no evaluation report, baseline or historical replay changes.
+- 2026-12-05, backlog D (released in PR #36, merge `5aa7d0e`): rounding correction only, no change to weights, ratings, thresholds or dimensions. 43 weighted rating combinations whose score was exactly half-way between two tenths and was shown 0.1 too low now show the round-half-up score; for 2 of them the verdict moves up one band (Excellent, Excellent, Good, Good, Fair for occasion, formality, style preference, colour, seasonality: 4.4 Recommended → 4.5 Highly Recommended; Poor, Fair, Poor, Poor, Good: 2.4 Not Recommended → 2.5 Consider Alternatives). Rating values, weights, thresholds, the exclusion of style, the rescaling for Unable to Evaluate and the no-score case are unchanged. Evidence: an exhaustive comparison with an exact reference (all 3,125 weighted and 15,625 six-dimensional combinations); 8 of the 525 recorded complete runs of the evaluation datasets change score only, and no evaluation report, baseline or historical replay changes.
+- 2026-12-05, backlog E (pending review, branch `feat/browser-verdict-integrity`): no change to the formula, weights, ratings, thresholds or dimensions. The browser compares each complete result's score and band with the shared `computeVerdict` and refuses one that differs; the scoring contract after D is named `verdict-score/2`.

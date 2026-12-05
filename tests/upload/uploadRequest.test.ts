@@ -56,7 +56,7 @@ describe('postFormData', () => {
 
     const result = await postFormData('/api/analyze', formData)
 
-    expect(result).toEqual({ ok: true, data: { status: 'complete' }, analysisMode: 'unknown' })
+    expect(result).toEqual({ ok: true, data: { status: 'complete' }, analysisMode: 'unknown', scoringVersion: 'unversioned' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/analyze')
@@ -196,7 +196,7 @@ describe('postFormData', () => {
   it('works where navigator is unavailable', async () => {
     setOnline(undefined)
     fetchMock.mockResolvedValue(fakeResponse(200, { ok: 1 }))
-    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: { ok: 1 }, analysisMode: 'unknown' })
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: { ok: 1 }, analysisMode: 'unknown', scoringVersion: 'unversioned' })
   })
 })
 
@@ -224,7 +224,7 @@ describe('postFormData: analysis provenance (X-Verdict-Analysis-Mode)', () => {
     fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
     const result = await postFormData('/api/analyze', new FormData())
 
-    expect(result).toEqual({ ok: true, data: body, analysisMode: expected })
+    expect(result).toEqual({ ok: true, data: body, analysisMode: expected, scoringVersion: 'unversioned' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -238,7 +238,7 @@ describe('postFormData: analysis provenance (X-Verdict-Analysis-Mode)', () => {
     ['malformed', { 'X-Verdict-Analysis-Mode': 'mock; openai=1' }],
   ] as const)('treats a %s header as unknown', async (_label, headers) => {
     fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
-    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'unknown' })
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'unknown', scoringVersion: 'unversioned' })
   })
 
   it.each([
@@ -249,13 +249,13 @@ describe('postFormData: analysis provenance (X-Verdict-Analysis-Mode)', () => {
     for (const value of values) headers.append('X-Verdict-Analysis-Mode', value)
     fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
 
-    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'unknown' })
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'unknown', scoringVersion: 'unversioned' })
   })
 
   it('never takes the mode from the body', async () => {
     fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete', analysis_mode: 'mock', analysisMode: 'mock' }))
     const result = await postFormData('/api/analyze', new FormData())
-    expect(result).toMatchObject({ ok: true, analysisMode: 'unknown' })
+    expect(result).toMatchObject({ ok: true, analysisMode: 'unknown', scoringVersion: 'unversioned' })
   })
 
   it('leaves error responses as they were, even with a header', async () => {
@@ -285,6 +285,65 @@ describe('postFormData: analysis provenance (X-Verdict-Analysis-Mode)', () => {
 
   it('gives the Style DNA endpoint, which sends no such header, unknown and otherwise the same result', async () => {
     fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete' }))
-    expect(await postFormData('/api/generate-profile', new FormData())).toEqual({ ok: true, data: { status: 'complete' }, analysisMode: 'unknown' })
+    expect(await postFormData('/api/generate-profile', new FormData())).toEqual({ ok: true, data: { status: 'complete' }, analysisMode: 'unknown', scoringVersion: 'unversioned' })
+  })
+})
+
+describe('postFormData: scoring version (X-Verdict-Scoring-Version, backlog E)', () => {
+  const body = { status: 'complete' }
+
+  it('reads the current version from the response that carried the body, next to the analysis mode', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2', 'X-Verdict-Analysis-Mode': 'openai' } }))
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'openai', scoringVersion: 'current' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['empty', ''],
+    ['an earlier version', 'verdict-score/1'],
+    ['a later version', 'verdict-score/3'],
+    ['another case', 'Verdict-Score/2'],
+    ['a list', 'verdict-score/2,verdict-score/1'],
+  ])('reports %s as unsupported, never coerced', async (_label, value) => {
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': value } }))
+    expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'unsupported' })
+  })
+
+  it('surrounding whitespace is removed by the Headers API before the browser sees it, so it cannot be detected', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': ' verdict-score/2 ' } }))
+    expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'current' })
+  })
+
+  it('treats the header sent twice, read back combined, as unsupported', async () => {
+    const headers = new Headers()
+    headers.append('X-Verdict-Scoring-Version', 'verdict-score/2')
+    headers.append('X-Verdict-Scoring-Version', 'verdict-score/2')
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
+    expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'unsupported' })
+  })
+
+  it('never carries a version from one response to the next', async () => {
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2' } }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, body))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/3' } }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, body))
+    const versions = []
+    for (let i = 0; i < 4; i += 1) versions.push(((await postFormData('/api/analyze', new FormData())) as { scoringVersion: string }).scoringVersion)
+    expect(versions).toEqual(['current', 'unversioned', 'unsupported', 'unversioned'])
+  })
+
+  it('never takes the version from the body', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete', scoring_version: 'verdict-score/2', scoringVersion: 'verdict-score/2' }))
+    expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'unversioned' })
+  })
+
+  it('leaves error responses as they were, even with the header', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2' } }))
+    expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: false, kind: 'unavailable', status: 503, errorCode: 'service_unavailable', title: 'Service Unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' })
+  })
+
+  it('gives the Style DNA endpoint, which sends no such header, unversioned and otherwise the same result', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, { traits: [] }))
+    expect(await postFormData('/api/generate-profile', new FormData())).toEqual({ ok: true, data: { traits: [] }, analysisMode: 'unknown', scoringVersion: 'unversioned' })
   })
 })

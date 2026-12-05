@@ -280,6 +280,22 @@ Phase 3 does not change the error handling of the existing `/api/analyze` endpoi
 
 **Rationale:** A corrupted `localStorage` value should never block outfit analysis. The AI profile is additive context, not a required precondition.
 
+### FA-02 — Verdict Could Not Be Verified (backlog E, pending review)
+
+**When:** A structurally valid `complete` result whose `verdict_score` or `overall_recommendation` is not exactly what `computeVerdict` gives for its six ratings.
+
+**Behavior:** Refused in the browser (`verdict_mismatch`). No report, no verdict (received or calculated), no Save Summary, nothing saved automatically, no retry. Inputs kept.
+
+**User-facing message:** "Verdict Could Not Be Verified" — "The analysis returned a score or recommendation that could not be verified against its ratings. No verdict has been displayed or saved."
+
+### FA-03 — Analysis Version Mismatch (backlog E, pending review)
+
+**When:** A `complete` result whose `X-Verdict-Scoring-Version` is present but is not `verdict-score/2`.
+
+**Behavior:** Refused in the browser (`unsupported_scoring_version`), as FA-02. The page is not reloaded automatically; the button returns to the review step.
+
+**User-facing message:** "Analysis Version Mismatch" — "This analysis was produced using an incompatible scoring version. Refresh the page before starting another analysis. No verdict has been saved." with the note that refreshing the page clears the photos and choices.
+
 ---
 
 ## Retry Behavior

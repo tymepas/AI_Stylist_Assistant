@@ -599,9 +599,9 @@ Merge commit `fe541b7` (2026-12-05 07:43 UTC). All four post-merge CI jobs passe
 
 ---
 
-## Deterministic verdict rounding (D): pending review
+## Deterministic verdict rounding (D): PR #36 (2026-12-05)
 
-Implemented on branch `fix/deterministic-verdict-rounding`; not merged or deployed. Engineering backlog item D. An explicitly authorised correction of the frozen verdict engine.
+Merged to `main` on 2026-12-05 at 09:24:28 UTC as `5aa7d0e` (feature commits `7785cf9`, `87171f7`). Post-merge CI passed: type check, Jest and build on Node 22 and 24 (1,958 passed, 3 skipped, 96 suites; Redis integration passed), Playwright (233 passed) and the production dependency audit. Production deployment READY with the public domain assigned to the merge commit, independently verified through Vercel. Engineering backlog item D. An explicitly authorised correction of the frozen verdict engine. Corrected verdict-table digest `ca13a4e6132dd51e7f133d9384a54ebd5b546680cd84e1ff7519d1308083f882`; historical saved summaries preserved; no evaluation baseline replaced.
 
 ### Fixed
 
@@ -613,3 +613,31 @@ Implemented on branch `fix/deterministic-verdict-rounding`; not merged or deploy
 - Rating values, weights, thresholds and band names, the exclusion of style consistency, the rescaling for Unable to Evaluate, the no-score case, the response shape, prompts, schemas and their fingerprints
 - Saved summaries keep the score and verdict they were saved with; nothing is recalculated, relabelled or migrated. New reports are saved with their corrected result
 - Every committed evaluation report and baseline (byte-identical) and the three matching historical replays (A Highly Recommended 4.8, B Highly Recommended 4.6, corrected C Recommended 3.8)
+
+---
+
+## Browser verdict integrity (E): pending review
+
+Implemented on branch `feat/browser-verdict-integrity`; not merged or deployed. Engineering backlog item E. Defensive validation: no Production server has been observed sending a contradictory result; the gap was that the browser would have shown and saved one.
+
+### Added
+
+- The browser refuses a complete analysis result whose score or band is not exactly what the shared `computeVerdict()` gives for its six ratings (`checkAnalysisResponse`, new codes `verdict_mismatch` and `unsupported_scoring_version`). The received verdict is shown unchanged when it matches; a calculated verdict is never shown in its place
+- `X-Verdict-Scoring-Version: verdict-score/2` on successful complete results of `POST /api/analyze`, mock and OpenAI (`lib/services/scoringVersion.ts`); omitted on `unable_to_analyze`, errors and other endpoints. A missing header is checked against the current calculation; any other value refuses a complete result
+- Two error states in the existing design: "Verdict Could Not Be Verified" and "Analysis Version Mismatch" (refresh advised, never automatic). A refused result never reaches the report, gets no analysis id and is never saved, manually or automatically; nothing is retried
+- Tests: all 15,625 rating combinations built by the server and accepted by the browser unchanged; contradiction, compatibility, header, transport and page tests; `e2e/verdict-integrity.spec.ts`
+
+### Changed
+
+- `tests/core/analysisResponseValidation.test.ts`: the test that accepted a contradictory score and band now requires a valid decision to be kept and a contradictory one to be refused
+- `tests/helpers/uploadTestUtils.ts`: the page-test response claimed 4.1 for ratings that calculate to 4.3; corrected. A second helper gives a consistent Highly Recommended 4.6 body for tests that overrode only the band and score
+- The analysis page clears the previous report's analysis id when a new request starts
+
+### Unchanged
+
+- `computeVerdict()` and the verdict-table digest, response bodies, schemas and their fingerprints, prompts, `X-Verdict-Analysis-Mode`, CORS, spend protection, saved-summary keys, versions and stored values, optional-block degradation, evaluation reports and baselines
+
+### Known limits
+
+- A browser bundle loaded before this change cannot enforce the check
+- Passing means the verdict agrees with the ratings received; it says nothing about model accuracy, grounding or fashion quality, and the header is compatibility metadata, not authentication

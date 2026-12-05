@@ -1,6 +1,7 @@
 import { expect, test } from './support/test'
 import { computeVerdict } from '@/lib/services/analysisService'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
+import { checkAnalysisResponse } from '@/lib/services/analysisResponseValidation'
 import { buildOutfitComponents } from '@/lib/services/outfitComponentsService'
 import { buildShoppingAdvisor } from '@/lib/services/shoppingAdvisorService'
 import { buildVisualEvidence } from '@/lib/services/visualEvidenceService'
@@ -77,6 +78,14 @@ test.describe('successful analyses', () => {
     test(`${name} has the verdict the formula computes from its six ratings`, () => {
       const { body } = completeScenario(name)
       expect(computeVerdict(body.dimensions)).toEqual({ overall_recommendation: body.overall_recommendation, verdict_score: body.verdict_score })
+    })
+
+    test(`${name} is accepted by the browser with and without the current scoring version, unchanged`, () => {
+      const { body } = completeScenario(name)
+      for (const version of ['current', 'unversioned'] as const) {
+        const checked = checkAnalysisResponse(JSON.parse(JSON.stringify(body)), version)
+        expect(checked.ok && checked.result.status === 'complete' && [checked.result.overall_recommendation, checked.result.verdict_score], version).toEqual([body.overall_recommendation, body.verdict_score])
+      }
     })
   }
 })
