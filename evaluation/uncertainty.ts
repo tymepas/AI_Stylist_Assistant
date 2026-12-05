@@ -67,6 +67,8 @@ export function runConsistencyFlags(benchmarkCase: BenchmarkCase, run: CompleteR
     observations: inspection.validObservations ?? undefined,
     evidence: inspection.validEvidence,
     occasion: occasionProfile(benchmarkCase.occasion) ? benchmarkCase.occasion : undefined,
+    // The same favourite colours the application's route passes (backlog F), from the manifest's validated style profile.
+    favoriteColors: benchmarkCase.style_profile.favoriteColors,
   }).map((flag) => flag.code)
 }
 

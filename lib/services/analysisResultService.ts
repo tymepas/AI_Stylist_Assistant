@@ -40,6 +40,11 @@ export interface AnalysisResultExtras {
   evidence?: RatingEvidence
   /** The selected occasion and its profile. Display only. */
   occasionContext?: OccasionContext | null
+  /**
+   * The validated style preferences' favourite colours (backlog F). Read only by the consistency check, to recognise
+   * a colour attributed to them; never copied into the result, logged or stored.
+   */
+  favoriteColors?: readonly string[]
 }
 
 export function buildCompleteAnalysisResult(
@@ -58,7 +63,7 @@ export function buildCompleteAnalysisResult(
     ...(extras.evidence ? { evidence: extras.evidence } : {}),
     ...(extras.occasionContext ? { occasion_context: extras.occasionContext } : {}),
     // Consistency is checked after the verdict, from values already validated; it only flags.
-    ...(extras.observations || extras.evidence ? { consistency: { flags: checkConsistency({ dimensions, observations: extras.observations, evidence: extras.evidence, occasion: extras.occasionContext?.occasion }) } } : {}),
+    ...(extras.observations || extras.evidence ? { consistency: { flags: checkConsistency({ dimensions, observations: extras.observations, evidence: extras.evidence, occasion: extras.occasionContext?.occasion, favoriteColors: extras.favoriteColors }) } } : {}),
     status: 'complete',
     dimensions,
     things_to_consider: buildThingsToConsider(dimensions),

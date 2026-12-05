@@ -570,7 +570,9 @@ Neither is changed in Phase 4, and neither blocks it.
   preferred colour and not the garment's. The check has no exemption for
   stated preferences. A flag never changes a rating or the verdict; in the
   report it would show a caution that is not warranted. For investigation in
-  `lib/services/consistencyService.ts`.
+  `lib/services/consistencyService.ts`. **Status 2026-12-05:** corrected by
+  backlog F (pending review): a colour attributed to the request's stated
+  favourite colours is no longer counted; Case B now raises no flag.
 - **Rounding in `computeVerdict()`** (found while reviewing Case A, and not
   caused by it). The weighted score is summed in floating point and rounded to
   one decimal. For 43 of the 3,125 combinations of the five weighted ratings,
@@ -672,6 +674,11 @@ command, mostly test-runner start-up; it is not a latency measurement.
   not an observed garment colour. The replay report shows the same as
   `uncertainty.consistency_flag_rate` 1 (one case, too few to conclude). It
   does not change the rating or the verdict. Not fixed here: backlog item F.
+  **Backlog F (2026-12-05, pending review):** with the correction, the same
+  strict replay of B raises no consistency flag (production assembly and
+  evaluation agree), still Highly Recommended 4.6, and the replay report's
+  `uncertainty.consistency_flag_rate` is 0 (n = 1, too few to conclude). A and
+  corrected C are unchanged (no flags).
 - **Strict refusal is a procedure, not a runner feature.** The evaluation
   runner still replays a recording against a different manifest as a
   diagnostic: it warns, marks the reports, gives them their own name and

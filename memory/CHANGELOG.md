@@ -616,9 +616,9 @@ Merged to `main` on 2026-12-05 at 09:24:28 UTC as `5aa7d0e` (feature commits `77
 
 ---
 
-## Browser verdict integrity (E): pending review
+## Browser verdict integrity (E): PR #37 (2026-12-05)
 
-Implemented on branch `feat/browser-verdict-integrity`; not merged or deployed. Engineering backlog item E. Defensive validation: no Production server has been observed sending a contradictory result; the gap was that the browser would have shown and saved one.
+Merged to `main` on 2026-12-05 at 10:29:38 UTC as `35a9d48` (feature commit `4fca24f`). Post-merge CI passed: type check, Jest and build on Node 22 and 24 (2,091 passed, 3 skipped, 99 suites; Redis integration passed), Playwright (249 passed) and the production dependency audit. Production deployment READY with the public domain assigned to the merge commit, independently verified through Vercel. Engineering backlog item E. Defensive validation: no Production server has been observed sending a contradictory result; the gap was that the browser would have shown and saved one.
 
 ### Added
 
@@ -641,3 +641,27 @@ Implemented on branch `feat/browser-verdict-integrity`; not merged or deployed. 
 
 - A browser bundle loaded before this change cannot enforce the check
 - Passing means the verdict agrees with the ratings received; it says nothing about model accuracy, grounding or fashion quality, and the header is compatibility metadata, not authentication
+
+---
+
+## Colour consistency correction (F): pending review
+
+Implemented on branch `fix/colour-consistency-preference-context`; not merged or deployed. Engineering backlog item F. Advisory consistency flags only.
+
+### Fixed
+
+- `colour_not_observed` no longer fires on a colour the explanation explicitly attributes to the user's stated favourite colours ("its dominant white differs from the preferred black and grey"), when that colour is one of the favourites the request carried and the preference is set against the garment (the cue opens the sentence, follows a contrast word such as "from", "unlike" or "not", or is "you prefer"). Only that occurrence is exempt: the same colour named as the garment's colour, or preference wording that describes the garment ("the garment is in your preferred black"), is still flagged. Historical smoke-test Case B no longer shows the unwarranted flag
+
+### Changed
+
+- `checkConsistency()` accepts optional, transient `favoriteColors`; the API route passes the validated style preferences' favourite colours through `AnalysisResultExtras.favoriteColors`, and evaluation passes the manifest's, so both apply the same check to the same context. Nothing new is returned, stored, logged or sent in a header
+- Evaluation: the replay-B report's `uncertainty.consistency_flag_rate` falls from 1 to 0 (one case, too few to conclude); every other report is unchanged
+
+### Unchanged
+
+- `occasion_not_selected` and `confident_on_partial_evidence`; every existing colour exemption and true positive; flag codes and the fixed detail vocabulary; ratings, explanations, `computeVerdict()` and the verdict-table digest; prompts, schemas and fingerprints; Style DNA, personalisation, the Shopping Advisor; browser verdict integrity; saved summaries; committed baselines and scenario expectations
+
+### Known limits
+
+- Recognises a preference cue in a contrast or standalone position followed by a list of colours. Other positions, a colour named before the cue, "you said you like", multi-word favourites and Style DNA wording are still checked; Style DNA's `color_palette_notes` is not supplied to the analysis model, so there is no Style DNA colour preference to attribute
+- A heuristic over words, not semantic understanding; fixing one recorded case is not a measured accuracy gain

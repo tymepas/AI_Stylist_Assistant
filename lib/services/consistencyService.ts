@@ -20,7 +20,12 @@ import type { ConsistencyFlag, Dimensions, Observations, RatingEvidence } from '
  *   shoes or accessories that were not photographed); dress codes and idioms
  *   such as "black tie", "red carpet" and "off-white"; the occasion names; and
  *   a colour word right next to an observed one ("navy blue" when navy was
- *   observed).
+ *   observed). A colour explicitly attributed to the user's stated favourite
+ *   colours ("differs from the preferred black and grey") is not a claim about
+ *   the garment and is not counted, but only that occurrence, and only when the
+ *   colour is one of the favourites the request actually carried (backlog F;
+ *   see `preferenceAttributed`). The same colour named elsewhere as the
+ *   garment's colour is still checked.
  * - `occasion_not_selected`: the occasion explanation names a different
  *   occasion from the catalogue and never the selected one. Dress codes such
  *   as "cocktail" or "black tie" describe formality, not an occasion, and are
@@ -70,15 +75,104 @@ function sentences(text: string): string[] {
 const NON_COLOUR_PHRASES = ['black tie', 'white tie', 'red carpet', 'off white', ...OCCASION_PROFILES.map((profile) => profile.label.toLowerCase())]
 const FAMILY_SET = new Set<string>(COLOUR_FAMILIES)
 
-function garmentColoursNamed(reason: string, seen: ReadonlySet<string>): string[] {
+/**
+ * Backlog F: colours attributed to the user's stated favourite colours.
+ *
+ * A preference cue word, then up to MAX_FILLERS connecting words, then a list
+ * of colour families joined by "and", "or", commas or slashes:
+ *   "differs from the preferred black and grey", "your favourite colours are
+ *   black and grey", "you prefer black", "your preference for black, grey".
+ * Only the colours inside that list are attributed, and only those that are
+ * among the favourites the request carried. A colour repeated within one list
+ * is not attributed again. Everything else in the sentence is checked as
+ * before, so "the black garment matches your preferred black" still flags its
+ * first "black".
+ *
+ * The cue's position must also show that the preference is not describing the
+ * garment. Skipping "the", "your", "a" and "an" before the cue, it must either
+ * open the sentence ("Your preferred colours are black and grey"), follow a
+ * contrast word ("differs from the preferred black", "unlike your favourite
+ * black", "not your preferred black", "darker than"), or be "you prefer".
+ * So "the garment is in your preferred black", "features your favourite black
+ * colour" and "has your preferred black shade" are garment claims and are
+ * still checked. Not recognised, so still checked: a colour before the cue
+ * ("black, your favourite"), "you said you like black", Style DNA wording.
+ * Deterministic, linear in the number of words, no backtracking.
+ */
+const PREFERENCE_CUES = new Set(['prefer', 'prefers', 'preferred', 'preference', 'preferences', 'favourite', 'favourites', 'favorite', 'favorites'])
+/** Verb cues, attributed when their subject is the user ("you prefer black"). */
+const PREFERENCE_VERBS = new Set(['prefer', 'prefers'])
+/** Words before a cue that set the preference against the garment rather than describe it. */
+const CONTRAST_BEFORE_CUE = new Set(['from', 'unlike', 'than', 'not', 'versus', 'vs', 'against'])
+/** Skipped when looking back from a cue. */
+const CUE_DETERMINERS = new Set(['the', 'your', 'a', 'an'])
+const PREFERENCE_FILLERS = new Set(['colour', 'colours', 'color', 'colors', 'shade', 'shades', 'tone', 'tones', 'palette', 'is', 'are', 'include', 'includes', 'including', 'of', 'for', 'such', 'as', 'like', 'the', 'your', 'a', ',', ':'])
+const LIST_JOINERS = new Set(['and', 'or', ',', '/', '&'])
+const MAX_FILLERS = 4
+const MAX_JOINERS = 2
+/** The application's colour options use "Gray"; the colour family is "grey". */
+const FAMILY_ALIASES: Readonly<Record<string, string>> = { gray: 'grey' }
+/** More favourites than the preferences picker can produce are ignored, so the work stays bounded. */
+const MAX_FAVOURITES = 32
+
+/** The colour families among the stated favourite colours. Anything that is not exactly a family name (or "gray") is ignored. */
+export function favouriteColourFamilies(favoriteColors: readonly unknown[] | undefined): ReadonlySet<string> {
+  const families = new Set<string>()
+  if (!Array.isArray(favoriteColors)) return families
+  for (const value of favoriteColors.slice(0, MAX_FAVOURITES)) {
+    if (typeof value !== 'string') continue
+    const word = value.trim().toLowerCase()
+    const family = FAMILY_ALIASES[word] ?? word
+    if (FAMILY_SET.has(family)) families.add(family)
+  }
+  return families
+}
+
+/** Indexes of the colour words in `words` that a preference cue attributes to the stated favourites. */
+function preferenceAttributed(words: readonly string[], favourites: ReadonlySet<string>): Set<number> {
+  const attributed = new Set<number>()
+  if (favourites.size === 0) return attributed
+  words.forEach((word, cue) => {
+    if (!PREFERENCE_CUES.has(word)) return
+    // Where the preference sits: opening the sentence, after a contrast word, or "you prefer". Anything else may be
+    // the garment's own colour ("is in your preferred black"), so it is not attributed.
+    let before = cue - 1
+    while (before >= 0 && CUE_DETERMINERS.has(words[before])) before -= 1
+    const standalone = before < 0
+    const contrasted = before >= 0 && CONTRAST_BEFORE_CUE.has(words[before])
+    const userIsSubject = PREFERENCE_VERBS.has(word) && words[before] === 'you'
+    if (!standalone && !contrasted && !userIsSubject) return
+    let index = cue + 1
+    for (let fillers = 0; index < words.length && fillers < MAX_FILLERS && !FAMILY_SET.has(words[index]) && PREFERENCE_FILLERS.has(words[index]); fillers += 1) index += 1
+    const listed = new Set<string>()
+    for (let joiners = 0; index < words.length; index += 1) {
+      const current = words[index]
+      if (FAMILY_SET.has(current)) {
+        if (favourites.has(current) && !listed.has(current)) attributed.add(index)
+        listed.add(current)
+        joiners = 0
+      } else if (LIST_JOINERS.has(current) && joiners < MAX_JOINERS) {
+        joiners += 1
+      } else {
+        break
+      }
+    }
+  })
+  return attributed
+}
+
+function garmentColoursNamed(reason: string, seen: ReadonlySet<string>, favourites: ReadonlySet<string>): string[] {
   const named = new Set<string>()
   for (const sentence of sentences(reason)) {
     if (PERSON_WORDS.test(sentence) || SUGGESTION_WORDS.test(sentence)) continue
     let lower = sentence.toLowerCase().replace(/-/g, ' ')
     for (const phrase of NON_COLOUR_PHRASES) lower = lower.split(phrase).join(' . ')
     const words = lower.match(/[a-z]+|[^a-z\s]+/g) ?? []
+    const attributed = preferenceAttributed(words, favourites)
     words.forEach((word, index) => {
       if (!FAMILY_SET.has(word)) return
+      // A stated favourite named as such ("the preferred black"), not as the garment's colour.
+      if (attributed.has(index)) return
       // Part of a compound with an observed colour ("navy blue", "blue-grey" when grey was observed).
       if (seen.has(words[index - 1] ?? '') || seen.has(words[index + 1] ?? '')) return
       named.add(word)
@@ -92,9 +186,15 @@ export interface ConsistencyInput {
   observations?: Observations
   evidence?: RatingEvidence
   occasion?: string
+  /**
+   * The favourite colours of the validated style preferences sent with the request (`StyleProfile.favoriteColors`).
+   * Transient: read only to recognise a colour attributed to them, never stored, returned or logged. Without it
+   * nothing is treated as attributed. Style DNA has no stated colour preference to pass (see backlog F).
+   */
+  favoriteColors?: readonly string[]
 }
 
-export function checkConsistency({ dimensions, observations, evidence, occasion }: ConsistencyInput): ConsistencyFlag[] {
+export function checkConsistency({ dimensions, observations, evidence, occasion, favoriteColors }: ConsistencyInput): ConsistencyFlag[] {
   const flags: ConsistencyFlag[] = []
   const keys = Object.keys(dimensions) as Array<keyof Dimensions>
 
@@ -102,8 +202,9 @@ export function checkConsistency({ dimensions, observations, evidence, occasion 
   if (observations?.availability === 'available') {
     const seen = new Set<string>(observations.images.flatMap((entry) => (entry.colour_status === 'not_visible' ? [] : [...entry.colours.dominant, ...entry.colours.secondary])))
     if (seen.size > 0) {
+      const favourites = favouriteColourFamilies(favoriteColors)
       for (const key of keys) {
-        const unseen = garmentColoursNamed(dimensions[key].reason, seen).filter((family) => !seen.has(family))
+        const unseen = garmentColoursNamed(dimensions[key].reason, seen, favourites).filter((family) => !seen.has(family))
         if (unseen.length > 0) flags.push({ dimension: key, code: 'colour_not_observed', detail: unseen.join(', ') })
       }
     }
