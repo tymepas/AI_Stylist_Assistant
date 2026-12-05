@@ -650,7 +650,7 @@ Implemented on branch `fix/colour-consistency-preference-context`; not merged or
 
 ### Fixed
 
-- `colour_not_observed` no longer fires on a colour the explanation explicitly attributes to the user's stated favourite colours ("its dominant white differs from the preferred black and grey"), when that colour is one of the favourites the request carried and the preference is set against the garment (the cue opens the sentence, follows a contrast word such as "from", "unlike" or "not", or is "you prefer"). Only that occurrence is exempt: the same colour named as the garment's colour, or preference wording that describes the garment ("the garment is in your preferred black"), is still flagged. Historical smoke-test Case B no longer shows the unwarranted flag
+- `colour_not_observed` no longer fires on a colour the explanation explicitly attributes to the user's stated favourite colours ("its dominant white differs from the preferred black and grey"), when that colour is one of the favourites the request carried and the preference appears in an explicit context: after a contrast ("differs from", "unlike", "than", "not", "versus"; a bare "from" does not count), in a preference-only statement opening the sentence, or after "you prefer", with the colour list ending where the preference ends. Only that occurrence is exempt: the same colour named as the garment's colour, or preference wording that describes the garment ("the garment is in your preferred black", "your preferred black blazer", "made from your preferred black fabric"), is still flagged. Historical smoke-test Case B no longer shows the unwarranted flag
 
 ### Changed
 
@@ -663,5 +663,5 @@ Implemented on branch `fix/colour-consistency-preference-context`; not merged or
 
 ### Known limits
 
-- Recognises a preference cue in a contrast or standalone position followed by a list of colours. Other positions, a colour named before the cue, "you said you like", multi-word favourites and Style DNA wording are still checked; Style DNA's `color_palette_notes` is not supplied to the analysis model, so there is no Style DNA colour preference to attribute
+- A bounded word-level heuristic, not language understanding; it cannot guarantee that every unanticipated phrasing is read correctly. It recognises only the explicit contexts above. Other phrasings, a colour named before the cue, "you said you like", multi-word favourites and Style DNA wording are still checked; Style DNA's `color_palette_notes` is not supplied to the analysis model, so there is no Style DNA colour preference to attribute
 - A heuristic over words, not semantic understanding; fixing one recorded case is not a measured accuracy gain

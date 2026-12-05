@@ -21,11 +21,10 @@ import type { ConsistencyFlag, Dimensions, Observations, RatingEvidence } from '
  *   such as "black tie", "red carpet" and "off-white"; the occasion names; and
  *   a colour word right next to an observed one ("navy blue" when navy was
  *   observed). A colour explicitly attributed to the user's stated favourite
- *   colours ("differs from the preferred black and grey") is not a claim about
- *   the garment and is not counted, but only that occurrence, and only when the
- *   colour is one of the favourites the request actually carried (backlog F;
- *   see `preferenceAttributed`). The same colour named elsewhere as the
- *   garment's colour is still checked.
+ *   colours in a recognised context ("differs from the preferred black and
+ *   grey") is not counted as a garment claim, but only that occurrence, and
+ *   only when the colour is one of the favourites the request actually carried
+ *   (backlog F; see `preferenceAttributed`). Every other occurrence is checked.
  * - `occasion_not_selected`: the occasion explanation names a different
  *   occasion from the catalogue and never the selected one. Dress codes such
  *   as "cocktail" or "black tie" describe formality, not an occasion, and are
@@ -78,36 +77,50 @@ const FAMILY_SET = new Set<string>(COLOUR_FAMILIES)
 /**
  * Backlog F: colours attributed to the user's stated favourite colours.
  *
- * A preference cue word, then up to MAX_FILLERS connecting words, then a list
- * of colour families joined by "and", "or", commas or slashes:
- *   "differs from the preferred black and grey", "your favourite colours are
- *   black and grey", "you prefer black", "your preference for black, grey".
- * Only the colours inside that list are attributed, and only those that are
- * among the favourites the request carried. A colour repeated within one list
- * is not attributed again. Everything else in the sentence is checked as
- * before, so "the black garment matches your preferred black" still flags its
- * first "black".
+ * A conservative, bounded heuristic over words, not language understanding. A
+ * colour is attributed only in three explicit contexts, and only the colours of
+ * a list that ends where the preference ends:
  *
- * The cue's position must also show that the preference is not describing the
- * garment. Skipping "the", "your", "a" and "an" before the cue, it must either
- * open the sentence ("Your preferred colours are black and grey"), follow a
- * contrast word ("differs from the preferred black", "unlike your favourite
- * black", "not your preferred black", "darker than"), or be "you prefer".
- * So "the garment is in your preferred black", "features your favourite black
- * colour" and "has your preferred black shade" are garment claims and are
- * still checked. Not recognised, so still checked: a colour before the cue
- * ("black, your favourite"), "you said you like black", Style DNA wording.
+ * 1. Contrast: the cue follows "differs from" (or differ, different, departs,
+ *    depart, away from), "unlike", "than", "not", "versus" or "vs", skipping
+ *    "the", "your", "a" and "an": "its white differs from the preferred black
+ *    and grey". A bare "from" is not contrast ("made from your preferred black").
+ * 2. A preference-only statement opening the sentence: "Your preferred colours
+ *    are black and grey", "Your preferred black is not what this shows", or a
+ *    verbless "Your preferred black."
+ * 3. "you prefer black".
+ *
+ * After the cue, up to MAX_FILLERS connecting words, then colour families joined
+ * by "and", "or", commas or slashes. The word after the last colour must be the
+ * end of the sentence or punctuation (in the opening form without a copula: the
+ * end, a full stop, or "is not"/"are not"). So "your preferred black blazer",
+ * "made from your preferred black fabric" and "unlike your preferred black,
+ * grey trim runs along the hem" attribute nothing and every colour in them is
+ * checked. Only listed colours that are among the favourites the request
+ * carried are attributed, and a colour repeated within one list only once.
+ * Everything else in the sentence is checked as before.
+ *
+ * Not recognised, so still checked: other phrasings ("matches your preferred
+ * black", "set against your preferred black", "black, your favourite", "you
+ * said you like black"), multi-word favourites and Style DNA wording.
  * Deterministic, linear in the number of words, no backtracking.
  */
 const PREFERENCE_CUES = new Set(['prefer', 'prefers', 'preferred', 'preference', 'preferences', 'favourite', 'favourites', 'favorite', 'favorites'])
 /** Verb cues, attributed when their subject is the user ("you prefer black"). */
 const PREFERENCE_VERBS = new Set(['prefer', 'prefers'])
-/** Words before a cue that set the preference against the garment rather than describe it. */
-const CONTRAST_BEFORE_CUE = new Set(['from', 'unlike', 'than', 'not', 'versus', 'vs', 'against'])
+/** Contrast words that may stand directly before the cue (after determiners). */
+const CONTRAST_WORDS = new Set(['unlike', 'than', 'not', 'versus', 'vs'])
+/** "from" is contrast only after one of these ("differs from"); "made from" is not. */
+const CONTRAST_BEFORE_FROM = new Set(['differs', 'differ', 'different', 'departs', 'depart', 'away'])
 /** Skipped when looking back from a cue. */
 const CUE_DETERMINERS = new Set(['the', 'your', 'a', 'an'])
+/** In the opening form, these make it a statement about the preference itself ("your preferred colours are ..."). */
+const COPULAS = new Set(['is', 'are', 'include', 'includes', 'including', ':'])
 const PREFERENCE_FILLERS = new Set(['colour', 'colours', 'color', 'colors', 'shade', 'shades', 'tone', 'tones', 'palette', 'is', 'are', 'include', 'includes', 'including', 'of', 'for', 'such', 'as', 'like', 'the', 'your', 'a', ',', ':'])
 const LIST_JOINERS = new Set(['and', 'or', ',', '/', '&'])
+/** Punctuation that may end an attributed list, and the stricter set that ends a verbless opening fragment. */
+const LIST_END = /^[.,;:!?]+$/
+const FRAGMENT_END = /^[.;!?]+$/
 const MAX_FILLERS = 4
 const MAX_JOINERS = 2
 /** The application's colour options use "Gray"; the colour family is "grey". */
@@ -134,22 +147,29 @@ function preferenceAttributed(words: readonly string[], favourites: ReadonlySet<
   if (favourites.size === 0) return attributed
   words.forEach((word, cue) => {
     if (!PREFERENCE_CUES.has(word)) return
-    // Where the preference sits: opening the sentence, after a contrast word, or "you prefer". Anything else may be
-    // the garment's own colour ("is in your preferred black"), so it is not attributed.
+    // The context: contrast, a statement opening the sentence, or "you prefer". Anything else may describe the garment.
     let before = cue - 1
     while (before >= 0 && CUE_DETERMINERS.has(words[before])) before -= 1
-    const standalone = before < 0
-    const contrasted = before >= 0 && CONTRAST_BEFORE_CUE.has(words[before])
+    const opening = before < 0
+    const contrasted = before >= 0 && (CONTRAST_WORDS.has(words[before]) || (words[before] === 'from' && CONTRAST_BEFORE_FROM.has(words[before - 1])))
     const userIsSubject = PREFERENCE_VERBS.has(word) && words[before] === 'you'
-    if (!standalone && !contrasted && !userIsSubject) return
+    if (!opening && !contrasted && !userIsSubject) return
+
     let index = cue + 1
-    for (let fillers = 0; index < words.length && fillers < MAX_FILLERS && !FAMILY_SET.has(words[index]) && PREFERENCE_FILLERS.has(words[index]); fillers += 1) index += 1
+    let copula = false
+    for (let fillers = 0; index < words.length && fillers < MAX_FILLERS && !FAMILY_SET.has(words[index]) && PREFERENCE_FILLERS.has(words[index]); fillers += 1) {
+      if (COPULAS.has(words[index])) copula = true
+      index += 1
+    }
+    const candidates: number[] = []
     const listed = new Set<string>()
+    let last = -1
     for (let joiners = 0; index < words.length; index += 1) {
       const current = words[index]
       if (FAMILY_SET.has(current)) {
-        if (favourites.has(current) && !listed.has(current)) attributed.add(index)
+        if (favourites.has(current) && !listed.has(current)) candidates.push(index)
         listed.add(current)
+        last = index
         joiners = 0
       } else if (LIST_JOINERS.has(current) && joiners < MAX_JOINERS) {
         joiners += 1
@@ -157,6 +177,15 @@ function preferenceAttributed(words: readonly string[], favourites: ReadonlySet<
         break
       }
     }
+    if (last < 0) return
+
+    // The list must end where the preference ends; a colour followed by a noun ("black blazer") may be the garment's.
+    const next = words[last + 1]
+    const ended = next === undefined || LIST_END.test(next)
+    const closes = opening && !copula && !userIsSubject && !contrasted
+      ? next === undefined || FRAGMENT_END.test(next) || ((next === 'is' || next === 'are') && words[last + 2] === 'not')
+      : ended
+    if (closes) for (const position of candidates) attributed.add(position)
   })
   return attributed
 }

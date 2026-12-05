@@ -92,6 +92,8 @@ describe('preference wording that describes the garment is a garment claim (fina
     ['The garment has your preferred black shade.', [flag('black')]],
     ['It comes in a preferred black.', [flag('black')]],
     ['It matches your preferred black.', [flag('black')]],
+    // Until the boundary review "set against" counted as contrast; it is no longer recognised, so it is checked.
+    ['A white top, set against your preferred black.', [flag('black')]],
   ])('%j', (reason, expected) => {
     expect(colourFlags(reason, ['Black'])).toEqual(expected)
   })
@@ -100,11 +102,43 @@ describe('preference wording that describes the garment is a garment claim (fina
     'The white is unlike your preferred black.',
     'The garment is not your preferred black.',
     'It is lighter than your favourite black.',
-    'A white top, set against your preferred black.',
     'Your preferred black is not what this shows.',
     'You prefer black; this is white.',
   ])('a contrast or a standalone preference stays exempt: %j', (reason) => {
     expect(colourFlags(reason, ['Black'])).toEqual([])
+  })
+})
+
+describe('attribution boundaries (PR #38 boundary review)', () => {
+  // White observed. A preference is attributed only in an explicit context and only for a list that ends where the
+  // preference ends; otherwise every colour is checked.
+  it.each<[string, readonly string[], unknown[]]>([
+    ['The garment is made from your preferred black fabric.', ['Black'], [flag('black')]],
+    ['Your preferred black blazer looks formal.', ['Black'], [flag('black')]],
+    ['White differs from your preferred black.', ['Black'], []],
+    ['Your preferred colours are black.', ['Black'], []],
+    ['Your preferred black is not what this shows.', ['Black'], []],
+    ['Your preferred black.', ['Black'], []],
+    ['It is cut from your favourite black cloth.', ['Black'], [flag('black')]],
+    // A bare "from" is not contrast even when the list ends cleanly (isolates the "differs from" rule).
+    ['The garment is made from your preferred black.', ['Black'], [flag('black')]],
+    ['It comes from your favourite black, mostly.', ['Black'], [flag('black')]],
+    ['Its white is different from your favourite black.', ['Black'], []],
+    ['The white moves away from your preferred black.', ['Black'], []],
+  ])('%j', (reason, favourites, expected) => {
+    expect(colourFlags(reason, favourites)).toEqual(expected)
+  })
+
+  it.each<[string, unknown[]]>([
+    // A later garment claim joined to the preference list ends the list in a noun: nothing is attributed.
+    ['Unlike your preferred black, grey trim runs along the hem.', [flag('black, grey')]],
+    ['It differs from your preferred black, and grey panels cover the sleeves.', [flag('black, grey')]],
+    ['Your preferred colours are black and the hem is grey.', [flag('black, grey')]],
+    // A list that ends at punctuation, followed by a separate garment claim: only the claim is flagged.
+    ['Unlike your preferred black, the garment is grey.', [flag('grey')]],
+    ['It differs from your preferred black and grey.', []],
+  ])('a later garment claim is never absorbed into the preference list: %j', (reason, expected) => {
+    expect(colourFlags(reason, ['Black', 'Grey'])).toEqual(expected)
   })
 })
 
@@ -171,8 +205,9 @@ describe('what counts as attributed', () => {
   it('handles compound colour names as before, and only exempts the favourite inside them', () => {
     const navy = observed({ dominant: ['navy'] })
     expect(colourFlags('Your preferred navy blue is close to this.', ['Navy'], navy)).toEqual([])
-    // Blue is neither observed nor a favourite, and its neighbour navy was not observed: still checked.
-    expect(colourFlags('Your preferred navy blue differs from this white.', ['Navy'])).toEqual([flag('blue')])
+    // The list ("navy blue") is followed by a verb, not by the end of the preference, so since the boundary review
+    // nothing in it is attributed: navy and blue are both checked (conservative).
+    expect(colourFlags('Your preferred navy blue differs from this white.', ['Navy'])).toEqual([flag('blue, navy')])
   })
 
   it('applies to every dimension, not to the style preference dimension alone', () => {
@@ -182,7 +217,9 @@ describe('what counts as attributed', () => {
 
   it('works with several garment observations and colours that are uncertain or not visible', () => {
     const two = observed({ dominant: ['white'] }, { dominant: ['grey'] })
-    expect(colourFlags('White and grey here; your preferred black is absent.', ['Black'], two)).toEqual([])
+    expect(colourFlags('White and grey here; it differs from your preferred black.', ['Black'], two)).toEqual([])
+    // "is absent" is not a recognised preference-only form (only "is not" / "are not"), so it stays checked.
+    expect(colourFlags('White and grey here; your preferred black is absent.', ['Black'], two)).toEqual([flag('black')])
     const hidden = observed({ dominant: ['white'] }, { dominant: ['black'], status: 'not_visible' })
     expect(colourFlags('The black panel is striking.', ['Black'], hidden)).toEqual([flag('black')])
     expect(colourFlags('Your preferred black is not the white shown.', ['Black'], hidden)).toEqual([])
