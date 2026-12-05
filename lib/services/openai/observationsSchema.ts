@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import { MAX_GARMENT_IMAGES, type GarmentMode } from '@/lib/constants/garmentModes'
 import { shoppingGarmentCategorySchema } from '@/lib/services/openai/shoppingRecommendationSchema'
 import { screenClaims } from '@/lib/services/openai/claimScreening'
@@ -50,7 +51,7 @@ const colourSchema = z.enum(COLOUR_FAMILIES)
 const imageObservationSchema = z.object({
   /** Number of the garment image this entry describes, starting at 1. */
   image: z.number().int().min(1).max(MAX_GARMENT_IMAGES),
-  garment: z.string().trim().min(2).max(32).nullable(),
+  garment: z.string().trim().check(utf16Min(2), utf16Max(32)).nullable(),
   category: z.enum(OBSERVED_CATEGORIES),
   identification: statusSchema,
   colours: z.object({
@@ -59,14 +60,14 @@ const imageObservationSchema = z.object({
   }).strict(),
   colour_status: statusSchema,
   pattern: z.enum(PATTERNS),
-  details: z.array(z.string().trim().min(3).max(48)).max(MAX_DETAILS),
+  details: z.array(z.string().trim().check(utf16Min(3), utf16Max(48))).max(MAX_DETAILS),
   limits: z.array(z.enum(IMAGE_LIMITS)).max(4),
 }).strict()
 
 const viewsSchema = z.object({
   same_garment: z.enum(VIEW_AGREEMENT),
   differences: z.array(z.enum(VIEW_DIFFERENCES)).max(VIEW_DIFFERENCES.length).optional(),
-  conflicts: z.string().trim().max(100).optional(),
+  conflicts: z.string().trim().check(utf16Max(100)).optional(),
 }).strict()
 
 export const observationsPayloadSchema = z.object({

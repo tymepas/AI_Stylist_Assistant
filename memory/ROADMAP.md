@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `3394c62` (2026-12-04, after PR #33), plus the backlog C historical replay record (evidence accepted on 2026-12-05 UTC; recorded in the documentation pull request from `feat/historical-replay-evidence`). A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `a939834` (2026-12-05, after PR #34, which recorded the accepted backlog C historical replay evidence), plus backlog G (Zod 4 security remediation), implemented on branch `feat/zod4-security-remediation` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -55,7 +55,7 @@ Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEE
 - Deterministic rounding correction in `computeVerdict` (item D): direction set, a behaviour change whose implementation needs approval.
 - Browser verdict integrity, failing closed on contradictory results and keeping them out of History (item E), after item D.
 - `colour_not_observed` false positive for stated preferred colours (item F).
-- Zod 4 remediation before the advisory exception expires on 2027-02-14 (item G).
+- Zod 4 remediation (item G): implemented on branch `feat/zod4-security-remediation`, pending review. It upgrades zod to the patched 4.6.7 and removes the advisory exception; until it merges, `main` keeps the exception, which expires on 2027-02-14.
 - Prompt loaders keep a failed prompt read cached until the server instance restarts (item M); a recovery improvement, no failure observed.
 
 ## Known follow-ups (not scheduled)

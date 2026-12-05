@@ -14,6 +14,7 @@
  */
 
 import { z } from 'zod'
+import { utf16Max } from '@/lib/services/validation/utf16Length'
 import type { RawOpenAIAnalysisResult } from '@/types/openai'
 import { REASONING_EFFORTS, SUPPORTED_MODEL_IDS, type NormalizedUsage } from '@/lib/services/openai/modelConfig'
 import { fingerprint } from '@/lib/services/openai/promptVersion'
@@ -71,7 +72,7 @@ export const recordingSchema = z
     schema_version: z.string().regex(/^[a-z-]+\/[0-9.]+$/),
     dataset_fingerprint: z.string().regex(/^[0-9a-f]{12}$/),
     /** Informational only; never part of an evaluation report. */
-    recorded_at: z.string().max(40).optional(),
+    recorded_at: z.string().check(utf16Max(40)).optional(),
     entries: z.array(entrySchema).max(1000),
   })
   .strict()

@@ -552,6 +552,8 @@ Merge commit `3394c62` (2026-12-04 20:04 UTC). The Production deployment of `339
 
 ## Historical replay evidence (C): accepted 2026-12-05
 
+Merged in PR #34 (merge `a939834`, 2026-12-05 UTC).
+
 Historical replay evidence accepted on 2026-12-05 UTC. Three matching historical replays passed and reproduced their recorded verdicts and scores. The original Case C matching-manifest replay remains blocked because its original manifest is unavailable. This limitation is explicitly accepted for backlog C closure. Recorded in the documentation pull request from branch `feat/historical-replay-evidence`; the evidence acceptance does not depend on that pull request's merge. Documentation only. Engineering backlog item C.
 
 ### Added
@@ -567,3 +569,30 @@ Historical replay evidence accepted on 2026-12-05 UTC. Three matching historical
 - The first Case C recording cannot be replayed against its own manifest, which no longer exists; it remains diagnostic evidence only. This exception is explicitly accepted for closure; it is not four matching replays
 - Strict refusal of a mismatched recording was a task-level preflight; an opt-in strict replay mode is recorded as backlog item N, unscheduled
 - Synthetic images, one call per case and prompt version: no accuracy figure
+
+---
+
+## Zod 4 security remediation (G): pending review
+
+Implemented on branch `feat/zod4-security-remediation`; not merged or deployed. Engineering backlog item G.
+
+### Security
+
+- `zod` 3.25.67 → 4.6.7 (exact), patched for GHSA-mrhx-c7xc-m3w5 (high, memory exhaustion while validating oversized collections; first patched in 4.6.6). 4.6.7 has the same code as 4.6.6 and, unlike 4.6.6, provenance that verifies against the official repository history. Only the Zod entry of `package-lock.json` changes
+- The exception for that advisory is removed from `security/audit-exceptions.json`, which now lists none. The raw production audit reports no advisory; the policy check passes without any exception
+
+### Changed
+
+- String length bounds are written with `utf16Min`/`utf16Max` (`lib/services/validation/utf16Length.ts`), so they keep counting UTF-16 code units as under Zod 3; Zod 4 alone would count code points
+- `dimension_ratings` in the benchmark manifest uses `z.partialRecord`, so any subset of the six dimensions is still accepted
+- `tests/helpers/zodFingerprint.ts` reads Zod 4 schema definitions and writes the same canonical description
+
+### Unchanged
+
+- `analysis-output/4` (`4883ec6a125d`) and `profile-output/1.0` (`92ade7f4ea84`) fingerprints, prompt versions, response bodies, storage keys and versions, the verdict engine, the evaluation metrics, reports and baselines, and every historical replay (verdicts and scores reproduced exactly)
+
+### Known differences (Zod 4 behaviour)
+
+- A collection above its bound is refused before its elements are parsed (the advisory's fix), so the logged issue paths of such a refusal are fewer; the refusal itself is unchanged
+- Intentional tightening of recording metadata: the `usage` token counts and `max_output_tokens` refuse integers beyond 2^53 (valid JSON, but not exactly representable in JavaScript), and `latency_ms` refuses `Infinity` (not valid JSON). Every committed and historical recording is still accepted
+- Zod's own issue codes and messages are worded differently; the application logs paths only, and every custom message is unchanged

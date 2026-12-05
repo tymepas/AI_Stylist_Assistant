@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import { MAX_GARMENT_IMAGES } from '@/lib/constants/garmentModes'
 import { shoppingGarmentCategorySchema } from '@/lib/services/openai/shoppingRecommendationSchema'
 import { CITE_PATTERN, IMAGE_LIMITS, resolveCite } from '@/lib/services/openai/observationsSchema'
@@ -47,7 +48,7 @@ const outfitComponentSchema = z.object({
   item: z.number().int().min(1).max(MAX_GARMENT_IMAGES),
   garment_type: shoppingGarmentCategorySchema,
   assessment: z.enum(OUTFIT_COMPONENT_ASSESSMENTS),
-  note: z.string().trim().min(8).max(240),
+  note: z.string().trim().check(utf16Min(8), utf16Max(240)),
   supports: z.unknown().optional(),
   tension: z.unknown().optional(),
   unclear: z.unknown().optional(),

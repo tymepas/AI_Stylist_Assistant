@@ -1,16 +1,4 @@
 {
   "description": "Advisories that the dependency audit check tolerates for a limited time. Each entry names individual advisories, gives a reason and expires. An entry is a decision made by the person who merges the change that adds it. See memory/ARCHITECTURE.md, 'Dependency audit'.",
-  "exceptions": [
-    {
-      "package": "zod",
-      "advisories": [
-        "GHSA-mrhx-c7xc-m3w5"
-      ],
-      "decision": "accepted_with_mitigation",
-      "reason": "No patched 3.x release exists; the fix requires the Zod 4 major upgrade. The advisory needs a very large array to reach an array schema. Every untrusted input validated with Zod here is size-capped first: the client-supplied AI style profile is rejected above 8,192 bytes before parsing (lib/services/requestLimits.ts), and model output is bounded by the output token cap.",
-      "plan": "Migrate to Zod 4 as its own task, with the schema version tests as the safety net.",
-      "reviewed": "2026-11-16",
-      "expires": "2027-02-14"
-    }
-  ]
+  "exceptions": []
 }

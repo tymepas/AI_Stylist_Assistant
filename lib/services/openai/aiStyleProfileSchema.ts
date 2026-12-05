@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import type { AIStyleProfile, AIStyleProfileFailure } from '@/types/schema'
 
 // ---------------------------------------------------------------------------
@@ -25,9 +26,9 @@ const coloringSchema = z
       .enum(['very light', 'light', 'medium light', 'medium', 'medium deep', 'deep'])
       .nullable(),
     skin_tone_undertone: z.enum(['cool', 'warm', 'neutral']).nullable(),
-    hair_color: z.string().max(40).nullable(),
+    hair_color: z.string().check(utf16Max(40)).nullable(),
     hair_color_family: z.enum(['light', 'medium', 'dark', 'vivid']).nullable(),
-    eye_color: z.string().max(30).nullable(),
+    eye_color: z.string().check(utf16Max(30)).nullable(),
     high_contrast: z.boolean().nullable(),
     confidence: confidenceSchema,
   })
@@ -42,7 +43,7 @@ const proportionsSchema = z
     frame_width: z.enum(['narrow', 'medium', 'broad']).nullable(),
     torso_length: z.enum(['short', 'average', 'long']).nullable(),
     shoulder_breadth: z.enum(['narrow', 'medium', 'broad']).nullable(),
-    visible_posture_notes: z.string().max(100).nullable(),
+    visible_posture_notes: z.string().check(utf16Max(100)).nullable(),
     confidence: confidenceSchema,
   })
   .strict()
@@ -109,8 +110,8 @@ const styleKeywordItemSchema = z
 
 const wardrobeContextSchema = z
   .object({
-    visible_garment_notes: z.string().max(200).nullable(),
-    color_palette_notes: z.string().max(200).nullable(),
+    visible_garment_notes: z.string().check(utf16Max(200)).nullable(),
+    color_palette_notes: z.string().check(utf16Max(200)).nullable(),
   })
   .strict()
 
@@ -122,7 +123,7 @@ const analysisNotesSchema = z
   .object({
     photo_quality: z.enum(['excellent', 'good', 'acceptable', 'poor']),
     visibility_limitations: z.array(z.string()).max(5),
-    confidence_summary: z.string().max(300),
+    confidence_summary: z.string().check(utf16Max(300)),
   })
   .strict()
 
@@ -152,8 +153,8 @@ const aiStyleProfileFailureSchema = z
   .object({
     schema_version: z.literal('1.0'),
     status: z.literal('unable_to_generate'),
-    reason: z.string().trim().min(1),
-    next_step: z.string().trim().min(1),
+    reason: z.string().trim().check(utf16Min(1)),
+    next_step: z.string().trim().check(utf16Min(1)),
     confidence: z.literal('Low'),
   })
   .strict()

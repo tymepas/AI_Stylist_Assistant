@@ -38,6 +38,7 @@
  */
 
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import { DIMENSION_KEYS, type BenchmarkCase, type DimensionKey } from '@/benchmark/harness'
 import { fingerprint } from '@/lib/services/openai/promptVersion'
 import { shoppingGarmentCategorySchema } from '@/lib/services/openai/shoppingRecommendationSchema'
@@ -72,7 +73,7 @@ export type KeyFactAttribute = (typeof KEY_FACT_ATTRIBUTES)[number]
 const identifier = (max: number) => z.string().regex(new RegExp(`^[a-z0-9][a-z0-9_-]{0,${max - 1}}$`))
 const caseId = z.string().regex(/^[a-z0-9_-]{1,40}$/)
 /** A word or short phrase looked for in explanation text. */
-const term = z.string().trim().min(2).max(40)
+const term = z.string().trim().check(utf16Min(2), utf16Max(40))
 
 function isCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -84,8 +85,7 @@ function isCalendarDate(value: string): boolean {
 
 const relativeImagePath = z
   .string()
-  .min(1)
-  .max(200)
+  .check(utf16Min(1), utf16Max(200))
   .refine((value) => !value.startsWith('/') && !/^[A-Za-z]:/.test(value) && !value.split(/[\\/]/).includes('..'), 'Image paths must be relative to the data directory')
   .refine((value) => /\.(jpe?g|png|webp)$/i.test(value), 'Images must be .jpg, .jpeg, .png or .webp')
 
@@ -104,7 +104,7 @@ const dimensionReferenceSchema = z
   .object({
     rating: z.enum(REFERENCE_RATINGS),
     /** Why the reviewer chose it. For people; never scored. */
-    note: z.string().max(300).optional(),
+    note: z.string().check(utf16Max(300)).optional(),
   })
   .strict()
 
@@ -132,7 +132,7 @@ const secondReviewSchema = z
     reviewed_on: z.string().refine(isCalendarDate, 'reviewed_on must be a real date written as YYYY-MM-DD'),
     dimension_ratings: dimensionRatingsSchema,
     /** What the reviewers concluded when they discussed a difference. The ratings above stay as they were given. */
-    notes: z.string().max(500).optional(),
+    notes: z.string().check(utf16Max(500)).optional(),
   })
   .strict()
 
@@ -145,8 +145,8 @@ const garmentItemSchema = z
     /** False when the garment cannot be identified from this image: the model is then expected to abstain. Absent means identifiable. */
     identifiable: z.boolean().optional(),
     /** Free-text notes kept from the first reference format. Never scored: the structured fields below are. */
-    colour_family: z.string().trim().min(1).max(40).optional(),
-    pattern: z.string().trim().min(1).max(40).optional(),
+    colour_family: z.string().trim().check(utf16Min(1), utf16Max(40)).optional(),
+    pattern: z.string().trim().check(utf16Min(1), utf16Max(40)).optional(),
     /** The colour families a reviewer sees, in the same broad families the model must use (analysis-output/3). */
     colours: z
       .object({
@@ -172,7 +172,7 @@ const keyFactSchema = z
   .object({
     id: identifier(24),
     /** The fact in plain words, about the garment or the setting, never about the person. */
-    statement: z.string().trim().min(3).max(200),
+    statement: z.string().trim().check(utf16Min(3), utf16Max(200)),
     attribute: z.enum(KEY_FACT_ATTRIBUTES),
     /** `key`: an explanation that leaves it out has missed something important. */
     importance: z.enum(['key', 'supporting']),
@@ -189,8 +189,8 @@ const referenceSchema = z
     /** The images the expectation is about, in manifest order. Empty when there is no image. */
     images: z.array(imageSchema).max(4),
     /** The garment or outfit in plain words. Garments only: never describe the person. */
-    garment_description: z.string().trim().min(1).max(300),
-    occasion: z.string().min(1).max(64),
+    garment_description: z.string().trim().check(utf16Min(1), utf16Max(300)),
+    occasion: z.string().check(utf16Min(1), utf16Max(64)),
     basis: z.enum(REVIEW_BASES),
     status: z.enum(REVIEW_STATUSES),
     /** A short identifier chosen by the reviewer. Not a name or an email address. */
@@ -201,8 +201,8 @@ const referenceSchema = z
       .object({
         image_source: z.enum([...REAL_IMAGE_SOURCES, 'synthetic', 'none']),
         /** The licence, or the consent or ownership statement, that allows this use of the image. */
-        rights: z.string().trim().min(3).max(200).optional(),
-        notes: z.string().max(300).optional(),
+        rights: z.string().trim().check(utf16Min(3), utf16Max(200)).optional(),
+        notes: z.string().check(utf16Max(300)).optional(),
       })
       .strict(),
     dimension_ratings: dimensionRatingsSchema.optional(),
@@ -216,7 +216,7 @@ const referenceSchema = z
     views_same_garment: z.enum(['yes', 'no']).optional(),
     /** Independent reviews of the same case by other people. See secondReviewSchema. */
     second_reviews: z.array(secondReviewSchema).min(1).max(4).optional(),
-    review_notes: z.string().max(500).optional(),
+    review_notes: z.string().check(utf16Max(500)).optional(),
   })
   .strict()
 

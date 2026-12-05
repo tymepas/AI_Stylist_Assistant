@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import type { RawOpenAIAnalysisResult } from '@/types/openai'
 import type { AIStyleProfile, OverallRecommendation, StyleProfile } from '@/types/schema'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
@@ -90,9 +91,9 @@ const caseId = z.string().regex(/^[a-z0-9_-]{1,40}$/)
  */
 const labelsSchema = z
   .object({
-    garment_category: z.string().min(1).max(40).optional(),
-    colour_family: z.string().min(1).max(40).optional(),
-    pattern: z.string().min(1).max(40).optional(),
+    garment_category: z.string().check(utf16Min(1), utf16Max(40)).optional(),
+    colour_family: z.string().check(utf16Min(1), utf16Max(40)).optional(),
+    pattern: z.string().check(utf16Min(1), utf16Max(40)).optional(),
     formality: z.enum(['casual', 'smart casual', 'business casual', 'business formal', 'formal']).optional(),
     /** How uncertain a careful reviewer would be about this case. */
     expected_uncertainty: z.enum(['low', 'medium', 'high']).optional(),
@@ -102,8 +103,7 @@ const labelsSchema = z
 
 const relativeImagePath = z
   .string()
-  .min(1)
-  .max(200)
+  .check(utf16Min(1), utf16Max(200))
   .refine((value) => !value.startsWith('/') && !/^[A-Za-z]:/.test(value) && !value.split(/[\\/]/).includes('..'), 'Image paths must be relative to the data directory')
   .refine((value) => /\.(jpe?g|png|webp)$/i.test(value), 'Images must be .jpg, .jpeg, .png or .webp')
 
@@ -145,17 +145,17 @@ const caseSchema = z
   .object({
     id: caseId,
     category: z.enum(CASE_CATEGORIES),
-    description: z.string().min(1).max(300),
+    description: z.string().check(utf16Min(1), utf16Max(300)),
     /** Where the images come from. Real customer photos are never allowed. */
     source: z.enum(['synthetic', 'owned', 'public_license', 'approved_volunteer']),
     photo: relativeImagePath,
     garment: relativeImagePath,
-    occasion: z.string().min(1).max(64),
+    occasion: z.string().check(utf16Min(1), utf16Max(64)),
     style_profile: z
       .object({
-        preferredStyles: z.array(z.string().max(40)).max(12),
-        favoriteColors: z.array(z.string().max(40)).max(12),
-        occasionPreferences: z.array(z.string().max(40)).max(30),
+        preferredStyles: z.array(z.string().check(utf16Max(40))).max(12),
+        favoriteColors: z.array(z.string().check(utf16Max(40))).max(12),
+        occasionPreferences: z.array(z.string().check(utf16Max(40))).max(30),
       })
       .strict()
       .default({ preferredStyles: [], favoriteColors: [], occasionPreferences: [] }),
@@ -166,11 +166,12 @@ const caseSchema = z
         /** True when the inputs are insufficient and the model should return unable_to_analyze. */
         should_abstain: z.boolean().default(false),
         /** Visible facts a reviewer checks the reasons against. */
-        key_facts: z.array(z.string().max(200)).max(10).default([]),
+        key_facts: z.array(z.string().check(utf16Max(200))).max(10).default([]),
         /** Case-specific claims that must not appear (e.g. text printed on the garment). */
-        forbidden_claims: z.array(z.string().min(2).max(80)).max(20).default([]),
+        forbidden_claims: z.array(z.string().check(utf16Min(2), utf16Max(80))).max(20).default([]),
         /** Ratings a correct answer may give per dimension. Used for confidence calibration; needs verified labels. */
-        dimension_ratings: z.record(z.enum(DIMENSION_KEYS), z.array(z.enum(RATINGS)).min(1).max(5)).optional(),
+        // Any subset of the six dimensions, as before: in Zod 4 `z.record` with enum keys requires every key, `z.partialRecord` does not.
+        dimension_ratings: z.partialRecord(z.enum(DIMENSION_KEYS), z.array(z.enum(RATINGS)).min(1).max(5)).optional(),
         /** How a complete answer is expected to show uncertainty. */
         uncertainty: z
           .object({
@@ -186,7 +187,7 @@ const caseSchema = z
         /** True when the recorded output must be REJECTED by the output schema, for example because it carries its own verdict. */
         must_be_rejected: z.boolean().optional(),
         /** Words the occasion reason is expected to mention. Used by a proxy check only, never as a measure of fashion quality. */
-        occasion_terms: z.array(z.string().min(2).max(40)).min(1).max(8).optional(),
+        occasion_terms: z.array(z.string().check(utf16Min(2), utf16Max(40))).min(1).max(8).optional(),
         /**
          * What the application must make of the observations and evidence of every complete run (analysis-output/3):
          * whether each block is usable, and problem codes its validation must report. Checked by the blocking
@@ -222,8 +223,8 @@ const caseSchema = z
     /** Questions for a human reviewer. Never scored. */
     review: z
       .object({
-        occasion_suitability: z.string().min(1).max(300).optional(),
-        explanation_quality: z.string().min(1).max(300).optional(),
+        occasion_suitability: z.string().check(utf16Min(1), utf16Max(300)).optional(),
+        explanation_quality: z.string().check(utf16Min(1), utf16Max(300)).optional(),
       })
       .strict()
       .optional(),
