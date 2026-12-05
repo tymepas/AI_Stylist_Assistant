@@ -280,7 +280,7 @@ Phase 3 does not change the error handling of the existing `/api/analyze` endpoi
 
 **Rationale:** A corrupted `localStorage` value should never block outfit analysis. The AI profile is additive context, not a required precondition.
 
-### FA-02 — Verdict Could Not Be Verified (backlog E, pending review)
+### FA-02 — Verdict Could Not Be Verified (backlog E, PR #37)
 
 **When:** A structurally valid `complete` result whose `verdict_score` or `overall_recommendation` is not exactly what `computeVerdict` gives for its six ratings.
 
@@ -288,7 +288,7 @@ Phase 3 does not change the error handling of the existing `/api/analyze` endpoi
 
 **User-facing message:** "Verdict Could Not Be Verified" — "The analysis returned a score or recommendation that could not be verified against its ratings. No verdict has been displayed or saved."
 
-### FA-03 — Analysis Version Mismatch (backlog E, pending review)
+### FA-03 — Analysis Version Mismatch (backlog E, PR #37)
 
 **When:** A `complete` result whose `X-Verdict-Scoring-Version` is present but is not `verdict-score/2`.
 

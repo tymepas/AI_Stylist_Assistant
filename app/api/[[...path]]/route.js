@@ -339,6 +339,9 @@ async function handleRoute(request, { params }) {
               observations: visual.observations,
               evidence: visual.evidence,
               occasionContext: occasionContextOf(occasion),
+              // For the consistency check only (backlog F): the validated favourite colours, so a colour the
+              // explanation attributes to them is not read as a garment colour. Not part of the result.
+              favoriteColors: styleProfileCheck.profile.favoriteColors,
             }
           )
         }
