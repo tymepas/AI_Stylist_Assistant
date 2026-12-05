@@ -27,8 +27,34 @@ const { createHash } = require('node:crypto')
 const { existsSync, readFileSync, writeFileSync } = require('node:fs')
 const path = require('node:path')
 
+const authorization = require('../../evaluation/authorizationCore.cjs')
+
 const FORMAT = 'verdict-reference-set/1'
-const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--images': 'images', '--dataset': 'dataset' }
+const FLAGS = { '--manifest': 'manifest', '--references': 'references', '--images': 'images', '--dataset': 'dataset', '--ledger': 'ledger' }
+const REPO = path.resolve(__dirname, '..', '..')
+
+/**
+ * Consented evaluation (backlog H1-A3): a manifest with consented_evaluation cases gets stubs only when its
+ * private ledger authorizes human review of every such case (and, with --images, the exact files), and only into
+ * a reference file in a private, git-ignored folder. Returns fixed problem codes; never ledger contents.
+ */
+function consentProblems(manifest, options, root = REPO) {
+  const consented = authorization.hasConsentedCases(manifest.cases)
+  if (!consented && !options.ledger) return []
+  const ledgerPath = options.ledger ? path.resolve(options.ledger) : undefined
+  const result = authorization.verifyManifest({
+    cases: manifest.cases,
+    manifestDataset: manifest.dataset,
+    ledgerPath,
+    action: 'human_review',
+    imageDir: options.images ? path.resolve(options.images) : undefined,
+    permissionsDir: ledgerPath ? path.join(path.dirname(ledgerPath), 'permissions') : undefined,
+  })
+  const problems = result.problems.map((problem) => `${problem.case_id || 'dataset'}: ${problem.code}`)
+  if (consented && !authorization.isPrivatePath(root, options.references)) problems.push('dataset: private_destination_required:references')
+  if (consented && ledgerPath && !authorization.isPrivatePath(root, ledgerPath)) problems.push('dataset: private_destination_required:ledger')
+  return problems
+}
 
 function parse(argv) {
   const options = { write: false }
@@ -114,6 +140,12 @@ function main() {
     process.stderr.write('The manifest has no "cases" array.\n')
     return 2
   }
+  const refusal = consentProblems(manifest, options)
+  if (refusal.length > 0) {
+    process.stderr.write('Consented evaluation authorization failed. Nothing was written:\n')
+    for (const problem of refusal) process.stderr.write(`  - ${problem}\n`)
+    return 1
+  }
   const existing = existsSync(options.references)
     ? JSON.parse(readFileSync(options.references, 'utf8'))
     : { format: FORMAT, dataset: options.dataset || 'golden-v1', dataset_version: '0.1.0', references: [] }
@@ -140,4 +172,4 @@ function main() {
 
 if (require.main === module) process.exit(main())
 
-module.exports = { imagesOf, plan, parse }
+module.exports = { imagesOf, plan, parse, consentProblems }

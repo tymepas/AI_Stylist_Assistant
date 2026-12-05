@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `35a9d48` (2026-12-05, after PR #37, browser verdict integrity), plus backlog F (colour consistency correction), implemented on branch `fix/colour-consistency-preference-context` and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `5750dbd` (2026-12-05, after PR #38, the colour consistency correction). Backlog H1-A (golden dataset sourcing pilot and human-review preparation) is in progress on branch `feat/golden-v1-human-review`; no golden image has been sourced and no case reviewed. H1-A3 (private `consented_evaluation` source with a git-ignored authorization ledger, developer tooling only) is implemented on the same branch and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -29,6 +29,7 @@ Status as of `main` at `35a9d48` (2026-12-05, after PR #37, browser verdict inte
 | Zod 4 security remediation (G) | zod 4.6.7 (patched for GHSA-mrhx-c7xc-m3w5, verifiable provenance); string limits still counted in UTF-16 code units; the audit exception removed; schema fingerprints and validation contracts unchanged | PR #35 (2026-12-05) |
 | Deterministic verdict rounding (D) | `computeVerdict` rounds exactly half up with integer arithmetic: 43 weighted rating combinations show 0.1 higher, 2 of them one band higher; weights, thresholds and the no-score case unchanged; saved summaries keep the values they were saved with; no evaluation baseline replaced. Production deployment of `5aa7d0e` verified | PR #36 (2026-12-05) |
 | Browser verdict integrity (E) | The browser compares each complete result's score and band with the shared `computeVerdict` and refuses a contradictory one ("Verdict Could Not Be Verified"); `X-Verdict-Scoring-Version: verdict-score/2` on complete results, unsupported versions refused ("Analysis Version Mismatch"); a refused result is never shown or saved, nothing retried. Consistency, not model accuracy or authentication. Production deployment of `35a9d48` verified | PR #37 (2026-12-05) |
+| Colour consistency correction (F) | `colour_not_observed` no longer fires on a colour the explanation attributes to the request's stated favourite colours in explicit contexts (contrast, a preference-only statement, "you prefer"); garment-colour claims stay checked; advisory flags only. A bounded word-level heuristic. Production deployment of `5750dbd` verified | PR #38 (2026-12-05) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -55,7 +56,6 @@ What a measured baseline still needs from a person: public-licence images for th
 
 Recorded, not scheduled; each needs its own decision. Details in `memory/ENGINEERING_BACKLOG.md`.
 
-- `colour_not_observed` false positive for stated preferred colours (item F): implemented on branch `fix/colour-consistency-preference-context`, pending review. A colour explicitly attributed to the request's stated favourite colours is no longer read as a garment colour; garment-colour claims are still checked. Advisory flags only.
 - Prompt loaders keep a failed prompt read cached until the server instance restarts (item M); a recovery improvement, no failure observed.
 
 ## Known follow-ups (not scheduled)

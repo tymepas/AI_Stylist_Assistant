@@ -77,6 +77,14 @@ What it would take to go further is costed in
 `evaluation/LIVE_VALIDATION_PLAN.md` ("Options that cost more"). None of it is
 part of the plan as committed.
 
+## Consented evaluation (backlog H1-A3)
+
+The committed plan stays `public_license`. Because personal photos cannot be sourced from public licences, a
+private copy of the dataset may use `consented_evaluation` cases (consenting adult volunteers, original garment
+photographs, private written permission) under a git-ignored authorization ledger. That copy, its references,
+images, consent records and outputs never enter Git. See `evaluation/HUMAN_REVIEW.md`, "Consented evaluation
+datasets". No such data exists yet.
+
 ## Why the images are kept out of Git
 
 A photo of a person, once pushed, cannot be taken back: it stays in the history

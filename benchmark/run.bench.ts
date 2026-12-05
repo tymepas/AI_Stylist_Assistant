@@ -13,11 +13,13 @@ import { describe, expect, it, jest } from '@jest/globals'
 
 jest.mock('server-only', () => ({}), { virtual: true })
 
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { analyzeWithOpenAI, getAnalysisPromptVersion } from '@/lib/services/openai/openAIAnalysisService'
 import { ANALYSIS_OUTPUT_SCHEMA_VERSION } from '@/lib/services/openai/openAIAnalysisSchema'
-import { createRecorder, stableStringify } from '@/evaluation/recording'
+import { createRecorder, stableStringify, withholdRecording } from '@/evaluation/recording'
+import { artifactWriter, assertActionsAuthorized, assertPrivatePath, gateConsentedAnalyze, hasConsentedCases, isAuthorizationError, permissionsDirOf, verifyManifest } from '@/evaluation/authorization'
 import { validateImageFile } from '@/lib/services/analysisService'
 import { ImageNormalizationError, normalizeImage } from '@/lib/images/normalizeImage'
 import { resolveModelConfig } from '@/lib/services/openai/modelConfig'
@@ -35,6 +37,7 @@ import {
   resultsFileContent,
   runCases,
   summarize,
+  withholdRecords,
   benchmarkBlockValidityOrFailure,
   type BenchmarkCase,
   type PreparedCase,
@@ -63,16 +66,22 @@ function loadApiKey(): boolean {
   return false
 }
 
-async function prepare(cases: BenchmarkCase[], dataDir: string): Promise<{ prepared: PreparedCase[]; problems: string[] }> {
+async function prepare(cases: BenchmarkCase[], dataDir: string): Promise<{ prepared: PreparedCase[]; problems: string[]; sourceHashes: Map<string, string[]> }> {
   const prepared: PreparedCase[] = []
   const problems: string[] = []
+  // SHA-256 of the exact bytes each image is prepared (and sent) from, in case-image order. A consented case is
+  // sent only if these equal its authorized hashes (backlog H1-A3), so a file changed after the batch check is refused.
+  const sourceHashes = new Map<string, string[]>()
   for (const benchmarkCase of cases) {
     const files: File[] = []
+    const hashes: string[] = []
     const relatives = [benchmarkCase.photo, benchmarkCase.garment, ...(benchmarkCase.extra_garments ?? [])]
     for (const relative of relatives) {
       const full = path.join(dataDir, relative)
       if (!existsSync(full)) { problems.push(`${benchmarkCase.id}: missing ${relative}`); continue }
-      const file = new File([readFileSync(full)], path.basename(full), { type: MIME[path.extname(full).toLowerCase()] })
+      const bytes = readFileSync(full)
+      hashes.push(createHash('sha256').update(bytes).digest('hex'))
+      const file = new File([bytes], path.basename(full), { type: MIME[path.extname(full).toLowerCase()] })
       const check = await validateImageFile(file)
       if (!check.valid) { problems.push(`${benchmarkCase.id}: ${relative} rejected (${check.message})`); continue }
       // The same server-side normalisation as the API route, so the model receives exactly what production sends.
@@ -83,8 +92,9 @@ async function prepare(cases: BenchmarkCase[], dataDir: string): Promise<{ prepa
       }
     }
     if (files.length === relatives.length) prepared.push({ benchmarkCase, photo: files[0], garment: files[1], extraGarments: files.slice(2) })
+    sourceHashes.set(benchmarkCase.id, hashes)
   }
-  return { prepared, problems }
+  return { prepared, problems, sourceHashes }
 }
 
 describe('Verdict model benchmark', () => {
@@ -105,7 +115,29 @@ describe('Verdict model benchmark', () => {
     const dataDir = path.resolve(ROOT, process.env.BENCHMARK_DATA_DIR ?? 'benchmark/data')
     if (!existsSync(casesPath)) throw new Error(`Manifest not found: ${path.relative(ROOT, casesPath)}. Copy benchmark/cases.example.json to start.`)
     const manifest = manifestSchema.parse(JSON.parse(readFileSync(casesPath, 'utf8')))
-    const { prepared, problems } = await prepare(manifest.cases, dataDir)
+    // Consented evaluation (backlog H1-A3). Before any image is prepared or any request could be sent, every
+    // consented case of the whole batch must be authorized by the private ledger for external processing (the
+    // exact image files, the permission records, the provider and the provider review) AND for keeping the output,
+    // because this run writes per-case results. Neither scope implies the other. One refusal stops the run.
+    const ledgerPath = process.env.BENCHMARK_LEDGER?.trim() ? path.resolve(ROOT, process.env.BENCHMARK_LEDGER.trim()) : undefined
+    const authorizationInput = { manifestDataset: manifest.dataset, ledgerPath, imageDir: dataDir, permissionsDir: ledgerPath ? permissionsDirOf(ledgerPath) : undefined, provider: 'openai', requireImages: true }
+    if (hasConsentedCases(manifest.cases) || ledgerPath) {
+      try {
+        if (hasConsentedCases(manifest.cases)) {
+          assertPrivatePath(ROOT, casesPath, 'manifest')
+          assertPrivatePath(ROOT, dataDir, 'images')
+          if (ledgerPath) assertPrivatePath(ROOT, ledgerPath, 'ledger')
+        }
+        assertActionsAuthorized({ ...authorizationInput, cases: manifest.cases }, ['external_request', 'record_output'])
+      } catch (error) {
+        if (isAuthorizationError(error)) {
+          out('Benchmark refused: consented evaluation authorization failed. Nothing was prepared or sent.')
+          for (const problem of error.problems) out(`  - ${problem.case_id ?? 'dataset'}: ${problem.code}`)
+        }
+        throw error
+      }
+    }
+    const { prepared, problems, sourceHashes } = await prepare(manifest.cases, dataDir)
 
     const plannedCalls = prepared.length * options.runsPerCase
     out(`Model: ${options.model}  reasoning: ${options.reasoningEffort ?? 'n/a'}  max_output_tokens: ${options.maxOutputTokens}  runs/case: ${options.runsPerCase}`)
@@ -141,9 +173,20 @@ describe('Verdict model benchmark', () => {
     // computed by the same function the service uses when it builds the request.
     const promptVersionsByMode = await promptVersionsFor(manifest.cases, getAnalysisPromptVersion)
     out(promptVersionsLine(promptVersionsByMode))
-    const recorder = createRecorder({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, cases: manifest.cases, recordedAt: new Date().toISOString() })
+    const recorder = createRecorder({
+      options,
+      promptVersion,
+      promptVersionsByMode,
+      schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION,
+      cases: manifest.cases,
+      recordedAt: new Date().toISOString(),
+      dataset: manifest.dataset,
+      // A consented output is kept only if retaining it is still authorized when it arrives.
+      authorizeRecording: (caseId) => verifyManifest({ ...authorizationInput, cases: manifest.cases.filter((benchmarkCase) => benchmarkCase.id === caseId), action: 'record_output' }).ok,
+    })
 
-    const outcome = await runCases(prepared, options, recorder.wrap((input) => analyzeWithOpenAI({
+    // Each consented case is checked again immediately before its request; a refused case is never sent.
+    const outcome = await runCases(prepared, options, recorder.wrap(gateConsentedAnalyze((input) => analyzeWithOpenAI({
       photo: input.photo,
       garment: input.garment,
       extraGarments: input.extraGarments,
@@ -155,19 +198,33 @@ describe('Verdict model benchmark', () => {
       onUsage: input.onUsage,
       runOverrides: { model: input.options.model, reasoningEffort: input.options.reasoningEffort, maxOutputTokens: input.options.maxOutputTokens },
       analysisMode: 'benchmark',
-    })))
+    }), { ...authorizationInput, cases: manifest.cases, suppliedHashes: sourceHashes, alsoRequire: ['record_output'] })))
+    if (recorder.refusedAtRecording() > 0) out(`WARNING: ${recorder.refusedAtRecording()} consented output(s) were discarded: their authorization no longer covered retention when they arrived. Only usage and cost were kept.`)
 
-    const summary = summarize(outcome.records, manifest.cases)
+    // Immediately before anything is written, the ledger is read once more. A consented case whose output may no
+    // longer be kept loses its output and everything derived from it, in every file; only usage and cost remain.
+    const consentedRun = hasConsentedCases(manifest.cases)
+    const retained = consentedRun ? verifyManifest({ ...authorizationInput, cases: manifest.cases, action: 'record_output' }).authorized : new Set<string>()
+    const keep = (caseId: string) => manifest.cases.find((benchmarkCase) => benchmarkCase.id === caseId)?.source !== 'consented_evaluation' || retained.has(caseId)
+    const records = withholdRecords(outcome.records, manifest.cases, options, keep)
+    const recording = withholdRecording(recorder.recording(), keep)
+    const discardedAtWrite = records.filter((record, index) => record !== outcome.records[index]).length
+    if (discardedAtWrite > 0) out(`WARNING: ${discardedAtWrite} consented run record(s) were reduced to usage and cost before writing: retention is no longer authorized.`)
+    const kept = { ...outcome, records }
+
+    const summary = summarize(records, manifest.cases)
     // Block-level validity of the same runs (backlog B): reported next to the summary, never part of it or of the acceptance criteria.
     // It can never stop the results of paid calls from being written: if it fails, the results file says so explicitly.
-    const blockValidity = benchmarkBlockValidityOrFailure(outcome.records)
+    const blockValidity = benchmarkBlockValidityOrFailure(records)
     const resultsDir = path.join(ROOT, 'benchmark', 'results')
-    mkdirSync(resultsDir, { recursive: true })
+    // For a consented run every destination is checked before it is created or written (no link may lead outside).
+    const writer = artifactWriter(ROOT, consentedRun)
+    writer.mkdir(resultsDir, 'results')
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     const base = path.join(resultsDir, `${stamp}-${options.model}-${options.reasoningEffort ?? 'default'}`)
-    writeFileSync(`${base}.json`, JSON.stringify(resultsFileContent({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, outcome, blockValidity }), null, 2))
-    writeFileSync(`${base}.review.csv`, reviewSheet(outcome.records))
-    writeFileSync(`${base}.recording.json`, stableStringify(recorder.recording()))
+    writer.write(`${base}.json`, JSON.stringify(resultsFileContent({ options, promptVersion, promptVersionsByMode, schemaVersion: ANALYSIS_OUTPUT_SCHEMA_VERSION, summary, outcome: kept, blockValidity }), null, 2), 'results')
+    writer.write(`${base}.review.csv`, reviewSheet(records), 'review_sheet')
+    writer.write(`${base}.recording.json`, stableStringify(recording), 'recording')
 
     out(JSON.stringify(summary, null, 2))
     if (isBlockValidityFailure(blockValidity)) out(`WARNING: block validity measurement failed. ${blockValidity.detail}`)

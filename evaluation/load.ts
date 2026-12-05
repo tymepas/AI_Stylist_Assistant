@@ -6,15 +6,62 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { manifestSchema, type BenchmarkCase } from '@/benchmark/harness'
+import { manifestSchema, type BenchmarkCase, type BenchmarkManifest } from '@/benchmark/harness'
 import { evaluateRecording, type CurrentVersions, type EvaluationMode, type EvaluationOptions, type EvaluationReport } from './evaluate'
-import { recordingSchema, type Recording } from './recording'
+import { datasetFingerprint, recordingSchema, type Recording } from './recording'
+import { AuthorizationError, CONSENTED_SOURCE, assertManifestAuthorized, hasConsentedCases, permissionsDirOf, type AuthorizationAction, type AuthorizationContext } from './authorization'
 import { ReferenceSetError, futureDatedProblems, parseReferenceSet, type ReferenceSet } from './reference'
 
 export const MOCK_FIXTURE_DIR = path.join('evaluation', 'fixtures', 'mock')
 
-export function loadCases(file: string): BenchmarkCase[] {
-  return manifestSchema.parse(JSON.parse(readFileSync(file, 'utf8'))).cases
+/** What a caller is about to do with a manifest, and the private ledger that may authorize it (backlog H1-A3). */
+export interface ManifestAccess {
+  action: AuthorizationAction
+  authorization?: AuthorizationContext
+}
+
+/**
+ * Reads a manifest. A manifest with `consented_evaluation` cases is refused unless its private authorization
+ * ledger authorizes `access.action` for every such case (default action: `load`); one without them reads exactly
+ * as before. When a ledger is given it is checked even for a manifest without consented cases, so that a ledger
+ * naming an ordinary case (an attempted relabelling) is refused.
+ */
+export function loadManifest(file: string, access: ManifestAccess = { action: 'load' }): BenchmarkManifest {
+  const manifest = manifestSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+  const context = access.authorization
+  if (hasConsentedCases(manifest.cases) || context) {
+    assertManifestAuthorized({
+      cases: manifest.cases,
+      manifestDataset: manifest.dataset,
+      ledgerPath: context?.ledgerPath,
+      action: access.action,
+      ...(context?.today ? { today: context.today } : {}),
+      ...(context?.imageDir ? { imageDir: context.imageDir } : {}),
+      ...(context?.ledgerPath ? { permissionsDir: permissionsDirOf(context.ledgerPath) } : {}),
+    })
+  }
+  return manifest
+}
+
+export function loadCases(file: string, access?: ManifestAccess): BenchmarkCase[] {
+  return loadManifest(file, access).cases
+}
+
+/**
+ * A recording that holds output for consented cases (`private_dataset`) is replayed only with the manifest of the
+ * same dataset, made for exactly those cases, every one of which is consented and was authorized when the
+ * manifest was loaded. Copying it next to another manifest, or relabelling its cases, is refused. A manifest
+ * with consented cases is never replayed against a recording without the marker.
+ */
+export function recordingAccessProblems(recording: Recording, manifest: BenchmarkManifest): string[] {
+  const consentedManifest = hasConsentedCases(manifest.cases)
+  if (!recording.private_dataset) return consentedManifest ? ['recording_not_private'] : []
+  const problems: string[] = []
+  if (manifest.dataset !== recording.private_dataset.dataset) problems.push('dataset_mismatch')
+  if (datasetFingerprint(manifest.cases) !== recording.dataset_fingerprint) problems.push('recording_manifest_mismatch')
+  const sources = new Map(manifest.cases.map((benchmarkCase) => [benchmarkCase.id, benchmarkCase.source]))
+  if (recording.entries.some((entry) => entry.outcome === 'returned' && sources.get(entry.case_id) !== CONSENTED_SOURCE && sources.get(entry.case_id) !== 'synthetic' && sources.get(entry.case_id) !== 'public_license')) problems.push('recording_case_not_consented')
+  return problems
 }
 
 export function loadRecording(file: string): Recording {
@@ -70,10 +117,14 @@ export function referenceImageProblems(set: ReferenceSet, imageDir: string): str
   return problems
 }
 
-export function evaluateFiles(input: { casesPath: string; recordingPath: string; referencesPath?: string | null; referenceChecks?: ReferenceChecks; current: CurrentVersions; mode: EvaluationMode; options?: EvaluationOptions }): EvaluationReport {
-  const cases = loadCases(input.casesPath)
-  const references = input.referencesPath ? loadReferenceSet(input.referencesPath, cases, input.referenceChecks) : undefined
-  return evaluateRecording(loadRecording(input.recordingPath), cases, input.current, input.mode, { ...input.options, references })
+export function evaluateFiles(input: { casesPath: string; recordingPath: string; referencesPath?: string | null; referenceChecks?: ReferenceChecks; current: CurrentVersions; mode: EvaluationMode; options?: EvaluationOptions; authorization?: AuthorizationContext }): EvaluationReport {
+  // Replaying stored output is its own action: it needs `replay` (output retention and replay), checked again now.
+  const manifest = loadManifest(input.casesPath, { action: 'replay', authorization: input.authorization })
+  const recording = loadRecording(input.recordingPath)
+  const problems = recordingAccessProblems(recording, manifest)
+  if (problems.length > 0) throw new AuthorizationError(problems.map((code) => ({ case_id: null, code })))
+  const references = input.referencesPath ? loadReferenceSet(input.referencesPath, manifest.cases, input.referenceChecks) : undefined
+  return evaluateRecording(recording, manifest.cases, input.current, input.mode, { ...input.options, references })
 }
 
 /** The committed mock fixtures, relative to the repository root. */

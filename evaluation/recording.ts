@@ -11,6 +11,13 @@
  * - Model text is stored only for cases whose images are synthetic or publicly
  *   licensed. For photos of real people (`owned`, `approved_volunteer`) the
  *   output is withheld, because model text describes the person in the photo.
+ * - The one exception (backlog H1-A3): a `consented_evaluation` case whose
+ *   private authorization ledger authorizes retaining its output at the moment
+ *   the output arrives (`authorizeRecording`). Without that check, or when it
+ *   fails, the output is withheld and is not returned to the run either (the call fails with
+ *   `output_not_retained`), so no verdict, score, rating or block detail is derived from it. Such a recording is marked `private_dataset`,
+ *   so it can only be replayed with the same dataset's ledger. It never holds a
+ *   participant id, an authorization id, a file path or a permission record.
  */
 
 import { z } from 'zod'
@@ -73,6 +80,12 @@ export const recordingSchema = z
     dataset_fingerprint: z.string().regex(/^[0-9a-f]{12}$/),
     /** Informational only; never part of an evaluation report. */
     recorded_at: z.string().check(utf16Max(40)).optional(),
+    /**
+     * Set when any case of the run is `consented_evaluation` (backlog H1-A3): the recording may hold model text
+     * about privately authorized images, and replaying it needs the same dataset's authorization ledger. Absent
+     * from every earlier recording, which therefore reads and fingerprints exactly as before.
+     */
+    private_dataset: z.object({ dataset: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/) }).strict().optional(),
     entries: z.array(entrySchema).max(1000),
   })
   .strict()
@@ -121,12 +134,48 @@ export interface RecordingMeta {
   schemaVersion: string
   cases: BenchmarkCase[]
   recordedAt?: string
+  /** The manifest's dataset name; required for a run with `consented_evaluation` cases. */
+  dataset?: string
+  /**
+   * Called when a `consented_evaluation` case returns, before its output is kept: true only if the private ledger
+   * authorizes retaining it now. Absent means no consented output is ever kept.
+   */
+  authorizeRecording?: (caseId: string) => boolean
+}
+
+/** Error code of a consented call whose output arrived but may not be kept: only usage and cost survive it. */
+export const OUTPUT_NOT_RETAINED = 'output_not_retained'
+
+class OutputNotRetainedError extends Error {
+  readonly code = OUTPUT_NOT_RETAINED
+  constructor() {
+    super('The output of a consented case was discarded: retaining it is not authorized.')
+    this.name = 'OutputNotRetainedError'
+  }
+}
+
+/**
+ * The same recording with every returned output of a case that `keep` rejects turned into `withheld` (no output).
+ * Used immediately before a consented run's files are written, after the ledger has been read once more.
+ */
+export function withholdRecording(recording: Recording, keep: (caseId: string) => boolean): Recording {
+  return recordingSchema.parse({
+    ...recording,
+    entries: recording.entries.map((entry) => {
+      if (keep(entry.case_id) || entry.outcome !== 'returned') return entry
+      const { output: _discarded, ...rest } = entry
+      void _discarded
+      return { ...rest, outcome: 'withheld' as const }
+    }),
+  })
 }
 
 export interface Recorder {
   /** Wraps an analyze function so every call is captured. The wrapped function behaves identically. */
   wrap: (analyze: AnalyzeFn) => AnalyzeFn
   recording: () => Recording
+  /** Consented outputs withheld because their authorization no longer held when they arrived. Counts only. */
+  refusedAtRecording: () => number
 }
 
 /**
@@ -136,21 +185,29 @@ export interface Recorder {
 export function createRecorder(meta: RecordingMeta, now: () => number = Date.now): Recorder {
   const sources = new Map(meta.cases.map((benchmarkCase) => [benchmarkCase.id, benchmarkCase.source]))
   const entries: RecordingEntry[] = []
+  const consented = meta.cases.some((benchmarkCase) => benchmarkCase.source === 'consented_evaluation')
+  if (consented && !meta.dataset) throw new Error('A run with consented_evaluation cases needs the manifest dataset name.')
+  let refused = 0
+  /** Whether this case's output may be kept, decided at the moment it arrives. */
+  const keepOutput = (caseId: string): boolean => {
+    const source = sources.get(caseId)
+    if (RECORDABLE_SOURCES.includes(source as BenchmarkCase['source'])) return true
+    if (source !== 'consented_evaluation') return false
+    const allowed = meta.authorizeRecording?.(caseId) === true
+    if (!allowed) refused += 1
+    return allowed
+  }
 
   const wrap = (analyze: AnalyzeFn): AnalyzeFn => async (input) => {
     const started = now()
     let usage: NormalizedUsage | undefined
     const observed = { ...input, onUsage: (reported: NormalizedUsage) => { usage = reported; input.onUsage(reported) } }
-    const recordable = RECORDABLE_SOURCES.includes(sources.get(input.caseId) as BenchmarkCase['source'])
     // The version of the prompt this call is sent with: the one of its garment mode, exactly as the service selects it.
     const sentVersion = meta.promptVersionsByMode?.[input.garmentMode ?? 'single']
     const sent = sentVersion ? { prompt_version: sentVersion } : {}
+    let output: RawOpenAIAnalysisResult
     try {
-      const output: RawOpenAIAnalysisResult = await analyze(observed)
-      entries.push(recordable
-        ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage, ...sent }
-        : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage, ...sent })
-      return output
+      output = await analyze(observed)
     } catch (error) {
       const code = (error as { code?: unknown })?.code
       entries.push({
@@ -164,10 +221,20 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
       })
       throw error
     }
+    const kept = keepOutput(input.caseId)
+    entries.push(kept
+      ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage, ...sent }
+      : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage, ...sent })
+    // A consented output that may not be kept is not handed back either: nothing is derived from it. The call's
+    // usage was already reported, so its cost is still counted. No retry, no second request. Owned and volunteer
+    // outputs are returned exactly as before (their text is withheld from the recording only).
+    if (!kept && sources.get(input.caseId) === 'consented_evaluation') throw new OutputNotRetainedError()
+    return output
   }
 
   return {
     wrap,
+    refusedAtRecording: () => refused,
     recording: () => recordingSchema.parse({
       format: RECORDING_FORMAT,
       provenance: 'model',
@@ -178,6 +245,7 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
       schema_version: meta.schemaVersion,
       dataset_fingerprint: datasetFingerprint(meta.cases),
       recorded_at: meta.recordedAt,
+      ...(consented ? { private_dataset: { dataset: meta.dataset } } : {}),
       entries: [...entries].sort((a, b) => a.case_id.localeCompare(b.case_id) || a.run - b.run),
     }),
   }

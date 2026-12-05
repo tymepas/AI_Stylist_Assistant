@@ -50,6 +50,17 @@ Every sample size in a report counts cases, never images.
 - **The brief says what to look for, not how to rate it.** Rate what the image you found actually shows.
 - **Occasions:** every occasion below is one the application offers; keep it exactly as written.
 
+## Consented evaluation route (backlog H1-A3)
+
+Personal photos cannot come from public CC0 or CC BY 4.0 sources, because none carries consent for external AI
+processing. The chosen route is consenting adult volunteers photographed for the evaluation, plus original
+garment photographs for modern items (The Met's Open Access images remain an optional alternative for classic
+garments, only after a person confirms brief fit). Such cases use `source: consented_evaluation` in a **private
+copy** of the manifest (with a `dataset` name), never `public_license`, and are usable only with the private
+authorization ledger described in `HUMAN_REVIEW.md`, "Consented evaluation datasets". The committed plan below is
+unchanged and stays `public_license`; a private dataset derived from it lives in git-ignored folders only. No
+participant photo or consent exists yet.
+
 ## Folder overview
 
 | Folder | Files | Used by |

@@ -71,6 +71,7 @@ The benchmark (`benchmark/`) and evaluation (`evaluation/`) tools run on a devel
 
 - Benchmark images, manifests, results and recordings live in git-ignored folders (`benchmark/data/`, `benchmark/results/`) and are never committed.
 - A recording stores model output text only for cases whose source is `synthetic` or `public_license`. For `owned` and `approved_volunteer` photos the output is withheld, because it describes a real person.
+- The one exception is a private `consented_evaluation` dataset (backlog H1-A3, developer tooling only): output is kept only when a git-ignored authorization ledger, verified by the dataset keeper, authorizes retention for that case at that moment, and every such artifact (images, ledger, consent records, recordings, references, reports) stays in git-ignored folders. Git-ignore is commit hygiene, not access control: the keeper restricts those folders to their own account on an encrypted disk, keeps them out of synced storage and protects any backup (evaluation/HUMAN_REVIEW.md). Nothing in the deployed application changes, and no user upload can become a consented evaluation case.
 - Committed evaluation data holds only synthetic cases, templates and hand-written mock outputs: no photograph.
 - A billable benchmark run needs an explicit opt-in and a spend cap (`benchmark/README.md`).
 

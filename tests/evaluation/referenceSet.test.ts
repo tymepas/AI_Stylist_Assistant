@@ -145,7 +145,7 @@ describe('provenance: what an image review must state', () => {
   it('needs a real image, the right to use it, and the hash of every file that was reviewed', () => {
     const synthetic = reviewed()
     synthetic.provenance.image_source = 'synthetic'
-    expect(problemsOf(synthetic)).toContain('an image review needs a real image: provenance.image_source must be owned, public_license or approved_volunteer')
+    expect(problemsOf(synthetic)).toContain('an image review needs a real image: provenance.image_source must be owned, public_license, approved_volunteer or consented_evaluation')
 
     const noRights = reviewed()
     delete noRights.provenance.rights

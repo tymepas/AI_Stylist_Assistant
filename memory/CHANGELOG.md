@@ -644,9 +644,9 @@ Merged to `main` on 2026-12-05 at 10:29:38 UTC as `35a9d48` (feature commit `4fc
 
 ---
 
-## Colour consistency correction (F): pending review
+## Colour consistency correction (F): PR #38 (2026-12-05)
 
-Implemented on branch `fix/colour-consistency-preference-context`; not merged or deployed. Engineering backlog item F. Advisory consistency flags only.
+Merged to `main` on 2026-12-05 at 11:51:08 UTC as `5750dbd` (feature commits `1baca5b`, `d429254`). Post-merge CI passed: type check, Jest and build on Node 22 and 24 (2,163 passed, 4 skipped, 100 suites; Redis integration passed), Playwright (249 passed) and the production dependency audit. Production deployment READY with the public domain assigned to the merge commit, independently verified through Vercel. Engineering backlog item F. Advisory consistency flags only.
 
 ### Fixed
 
@@ -665,3 +665,30 @@ Implemented on branch `fix/colour-consistency-preference-context`; not merged or
 
 - A bounded word-level heuristic, not language understanding; it cannot guarantee that every unanticipated phrasing is read correctly. It recognises only the explicit contexts above. Other phrasings, a colour named before the cue, "you said you like", multi-word favourites and Style DNA wording are still checked; Style DNA's `color_palette_notes` is not supplied to the analysis model, so there is no Style DNA colour preference to attribute
 - A heuristic over words, not semantic understanding; fixing one recorded case is not a measured accuracy gain
+
+---
+
+## Consented evaluation infrastructure (H1-A3): pending review
+
+Implemented on branch `feat/golden-v1-human-review`; not merged. Developer-evaluation tooling only: the deployed application is unchanged. No real participant data has been collected or processed.
+
+### Added
+
+- A fifth manifest source, `consented_evaluation`, for private evaluation datasets used under recorded consent and permissions, and a top-level manifest `dataset` name (required with such cases)
+- A private, git-ignored authorization ledger format (`verdict-authorization-ledger/1`) and one shared fail-closed check (`evaluation/authorizationCore.cjs`, typed in `evaluation/authorization.ts`) for six scopes and six actions; checked at manifest loading, human review, live preflight, each external request, recording, replay and readiness
+- `private_dataset` marker on recordings of consented runs; replay needs the same dataset's manifest and ledger
+- `--ledger` for the evaluation commands and review scripts, `BENCHMARK_LEDGER` for the benchmark; consented reports written to `benchmark/results/private-evaluation/`
+- A withdrawal-impact dry run that lists affected cases (including shared photos), files, recordings and references, and deletes nothing
+- The bytes prepared for each request are bound to the authorized SHA-256 (a file swapped after preflight, or swapped and put back, is refused); private paths, images and permission records are contained after resolving links and junctions; the ledger itself must be in a private folder
+- PR #39 corrections: the live benchmark needs `record_output` as well as `external_request` at preflight and before each request; a consented output whose retention is not authorized when it arrives is not handed back to the run (error `output_not_retained`, usage and cost only), and the ledger is read again before any file is written, reducing affected records and recording entries the same way; every consented artifact destination and folder is checked before it is created or written (redirected private roots and dangling links refused); permission records must be regular readable files, the permissions folder must stay beside its ledger, keeper and provider dates may not be in the future and approval may not precede review; revoking one authorization stops every other authorization of the same non-public file (`shared_image_revoked`)
+- `tests/evaluation/consentedEvaluation.test.ts` (72 tests, synthetic data only), including revocation and expiry after preflight and between a model answer and its recording, changed images, traversal, absolute paths and Windows junctions
+
+### Changed
+
+- Written-permission images are resolved: usable only in `consented_evaluation` cases, never as `public_license`
+- The reference validator's message lists the new source (one existing test expectation updated)
+
+### Unchanged
+
+- `synthetic`, `public_license`, `owned` and `approved_volunteer` behave exactly as before; `RECORDABLE_SOURCES` is unchanged; ordinary owned and volunteer outputs stay withheld
+- Every earlier recording, reference, manifest, report and baseline (24 evaluation artifacts byte-identical); the live opt-in and spend cap; `store: false`; the API route, frontend, prompts, schemas, scoring and dependencies
