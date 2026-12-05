@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { utf16Max } from '@/lib/services/validation/utf16Length'
 import { CITE_PATTERN, resolveCite } from '@/lib/services/openai/observationsSchema'
 import { screenClaims } from '@/lib/services/openai/claimScreening'
 import type { RawOpenAIDimensions } from '@/types/openai'
@@ -28,7 +29,7 @@ export const dimensionEvidenceSchema = z.object({
   sources: z.array(z.enum(EVIDENCE_SOURCES)).min(1).max(EVIDENCE_SOURCES.length),
   cites: z.array(z.string().regex(CITE_PATTERN)).max(MAX_CITES),
   support: z.enum(EVIDENCE_SUPPORT),
-  missing: z.string().trim().max(80).optional(),
+  missing: z.string().trim().check(utf16Max(80)).optional(),
 }).strict()
 
 /** Each dimension is parsed on its own (see inspectEvidence), so the block only fixes which keys may appear. */

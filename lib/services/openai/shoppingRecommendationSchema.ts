@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import type { ShoppingRecommendation } from '@/types/schema'
 
 const shoppingMatchLevelSchema = z.enum([
@@ -29,11 +30,11 @@ const addressedDimensionSchema = z.enum([
 ])
 
 const shoppingRecommendationSchema = z.object({
-  title: z.string().trim().min(2).max(80),
+  title: z.string().trim().check(utf16Min(2), utf16Max(80)),
   garment_type: shoppingGarmentCategorySchema,
-  color_direction: z.string().trim().min(2).max(60),
-  style_direction: z.string().trim().min(2).max(100),
-  rationale: z.string().trim().min(8).max(280),
+  color_direction: z.string().trim().check(utf16Min(2), utf16Max(60)),
+  style_direction: z.string().trim().check(utf16Min(2), utf16Max(100)),
+  rationale: z.string().trim().check(utf16Min(8), utf16Max(280)),
   addresses: z.array(addressedDimensionSchema).min(1).max(2),
   match_level: shoppingMatchLevelSchema,
 }).strict()

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import { isGarmentMode } from '@/lib/constants/garmentModes'
 import {
   COLOUR_FAMILIES,
@@ -102,9 +103,9 @@ const coreCompleteSchema = z.object({
 
 const unableToAnalyzeSchema = z.object({
   status: z.literal('unable_to_analyze'),
-  reason: z.string().trim().min(1),
+  reason: z.string().trim().check(utf16Min(1)),
   confidence: z.enum(CONFIDENCES),
-  next_step: z.string().trim().min(1),
+  next_step: z.string().trim().check(utf16Min(1)),
 })
 
 // --- Optional blocks ------------------------------------------------------
@@ -114,13 +115,13 @@ const colourSchema = z.enum(COLOUR_FAMILIES)
 
 const garmentObservationSchema = z.object({
   image: z.number().int().min(1).max(10),
-  garment: z.string().max(120).nullable(),
+  garment: z.string().check(utf16Max(120)).nullable(),
   category: z.enum(OBSERVED_CATEGORIES),
   identification: statusSchema,
   colours: z.object({ dominant: z.array(colourSchema).max(6), secondary: z.array(colourSchema).max(6) }),
   colour_status: statusSchema,
   pattern: z.enum(PATTERNS),
-  details: z.array(z.string().max(120)).max(6),
+  details: z.array(z.string().check(utf16Max(120))).max(6),
   limits: z.array(z.enum(IMAGE_LIMITS)).max(IMAGE_LIMITS.length),
 })
 
@@ -131,14 +132,14 @@ const observationsSchema = z.object({
     .object({
       same_garment: z.enum(VIEW_AGREEMENT),
       differences: z.array(z.enum(VIEW_DIFFERENCES)).max(VIEW_DIFFERENCES.length).optional(),
-      conflicts: z.string().max(300).optional(),
+      conflicts: z.string().check(utf16Max(300)).optional(),
     })
     .optional(),
 })
 
 // The application's own profile text, so its shape is checked but not its length.
 const occasionContextSchema = z.object({
-  occasion: z.string().trim().min(1),
+  occasion: z.string().trim().check(utf16Min(1)),
   profile_version: z.string(),
   formality: z.string(),
   setting: z.string(),
@@ -150,30 +151,30 @@ const occasionContextSchema = z.object({
 const consistencyFlagSchema = z.object({
   dimension: dimensionKeySchema,
   code: z.enum(['colour_not_observed', 'occasion_not_selected', 'confident_on_partial_evidence']),
-  detail: z.string().max(200).optional(),
+  detail: z.string().check(utf16Max(200)).optional(),
 })
 
 const contributionSchema = z.object({
   supports: z.array(dimensionKeySchema).max(6),
   tension: z.array(dimensionKeySchema).max(6),
   unclear: z.array(dimensionKeySchema).max(6),
-  cites: z.array(z.string().max(40)).max(10),
+  cites: z.array(z.string().check(utf16Max(40))).max(10),
 })
 
 const outfitItemSchema = z.object({
   item: z.number().int().min(1).max(10),
   garment_type: shoppingGarmentCategorySchema,
   assessment: z.enum(OUTFIT_COMPONENT_ASSESSMENTS),
-  note: z.string().max(600),
+  note: z.string().check(utf16Max(600)),
   contribution: z.unknown().optional(),
 })
 
 const shoppingRecommendationSchema = z.object({
-  title: z.string().trim().min(1).max(200),
+  title: z.string().trim().check(utf16Min(1), utf16Max(200)),
   garment_type: shoppingGarmentCategorySchema,
-  color_direction: z.string().max(200),
-  style_direction: z.string().max(300),
-  rationale: z.string().max(600),
+  color_direction: z.string().check(utf16Max(200)),
+  style_direction: z.string().check(utf16Max(300)),
+  rationale: z.string().check(utf16Max(600)),
   addresses: z.array(dimensionKeySchema).min(1).max(6),
   match_level: z.enum(['Excellent Match', 'Strong Match', 'Good Match', 'Possible Match']),
 })

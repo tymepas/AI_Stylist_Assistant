@@ -109,10 +109,12 @@ describe('validation of the garment type is unchanged', () => {
   it('still refuses the block the live run returned, at its three garment types and nowhere else', () => {
     const parsed = outfitComponentsPayloadSchema.safeParse(RETURNED_BLOCK)
     expect(parsed.success).toBe(false)
+    // Same three paths as under Zod 3. The issue code is Zod's own name, `invalid_enum_value` in Zod 3 and
+    // `invalid_value` in Zod 4 (backlog G); the application never logs or shows it (only the paths).
     expect(parsed.error?.issues.map((issue) => `${issue.path.join('.')}:${issue.code}`)).toEqual([
-      '0.garment_type:invalid_enum_value',
-      '1.garment_type:invalid_enum_value',
-      '2.garment_type:invalid_enum_value',
+      '0.garment_type:invalid_value',
+      '1.garment_type:invalid_value',
+      '2.garment_type:invalid_value',
     ])
     expect(() => validateOutfitComponents(RETURNED_BLOCK, 3)).toThrow()
   })

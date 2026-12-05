@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { utf16Min } from '@/lib/services/validation/utf16Length'
 import type { RawOpenAIAnalysisResult } from '@/types/openai'
 
 const ratingSchema = z.enum([
@@ -13,7 +14,7 @@ const confidenceSchema = z.enum(['High', 'Medium', 'Low'])
 
 const dimensionSchema = z.object({
   rating: ratingSchema,
-  reason: z.string().trim().min(1),
+  reason: z.string().trim().check(utf16Min(1)),
   confidence: confidenceSchema,
 }).strict()
 
@@ -45,9 +46,9 @@ const completeAnalysisSchema = z.object({
 
 const unableToAnalyzeSchema = z.object({
   status: z.literal('unable_to_analyze'),
-  reason: z.string().trim().min(1),
+  reason: z.string().trim().check(utf16Min(1)),
   confidence: z.literal('Low'),
-  next_step: z.string().trim().min(1),
+  next_step: z.string().trim().check(utf16Min(1)),
 }).strict()
 
 /**
