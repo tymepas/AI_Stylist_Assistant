@@ -40,7 +40,7 @@ import { REFERENCE_TIERS, ReferenceSetError, referenceSetFingerprint, summarizeR
 import { ACCEPT_WORSE_BASELINE, assessBaselineUpdate, classifyMetricChanges, classifyRegressions, describeMetricChanges, describeRegressions, type MetricRegressionReport, type RegressionReport } from './regression'
 import { buildRunRecord, serializeRunRecord, type RunOutcome } from './runRecord'
 import { selectionFromEnv } from './selection'
-import { assertPrivatePath, hasConsentedCases, isAuthorizationError, permissionsDirOf, verifyManifest, type AuthorizationContext } from './authorization'
+import { artifactWriter, assertPrivatePath, hasConsentedCases, isAuthorizationError, permissionsDirOf, verifyManifest, type AuthorizationContext } from './authorization'
 
 /** Where reports of a consented evaluation dataset go (backlog H1-A3): git-ignored, never evaluation/reports/. */
 const PRIVATE_REPORTS_DIR = path.join('benchmark', 'results', 'private-evaluation')
@@ -185,23 +185,25 @@ describe('Verdict evaluation', () => {
     if (report.selection.partial) out(`PARTIAL RUN: ${report.selection.cases_evaluated} of ${report.dataset.cases} cases. A partial report cannot replace a baseline.`)
 
     const reportsDir = path.join(ROOT, privateDataset ? PRIVATE_REPORTS_DIR : path.join('evaluation', 'reports'))
-    mkdirSync(reportsDir, { recursive: true })
+    // For a consented dataset every file of the run (report, Markdown, block validity, run record) and every folder is
+    // checked before it is created or written: strictly inside a private folder, with no link or junction leading out.
+    const writer = artifactWriter(ROOT, privateDataset)
+    writer.mkdir(reportsDir, 'reports')
     const recording = loadRecording(recordingPath)
     // Unchanged for every run except a replay of a recording made for another manifest, which gets
     // `-recording-<recording fingerprint>` so it cannot overwrite a matching replay (see reportName.ts).
     const name = reportStem(plan.mode, report, recording)
     const artifacts = privateDataset ? reportArtifacts(name, PRIVATE_REPORTS_DIR) : reportArtifacts(name)
-    if (privateDataset) assertPrivatePath(ROOT, artifacts.report, 'report')
     const reportText = serializeReport(report)
     const reportFile = artifacts.report
-    writeFileSync(path.join(ROOT, reportFile), reportText)
+    writer.write(path.join(ROOT, reportFile), reportText, 'report')
     out(`Report: ${artifacts.report} and ${artifacts.markdown}`)
 
     // Block-level validity (backlog B): a companion report with its own format, so the report above,
     // every committed baseline and the regression rules stay exactly as they were. Informational only.
     const blockReport = evaluateBlockValidityOrFailure(recording, cases, plan.mode, { selection })
     const blockMarkdown = renderBlockValidityMarkdown(blockReport)
-    writeFileSync(path.join(ROOT, artifacts.blocks), serializeBlockValidityReport(blockReport))
+    writer.write(path.join(ROOT, artifacts.blocks), serializeBlockValidityReport(blockReport), 'block_validity')
     out(blockMarkdown)
     if (isBlockValidityReportFailure(blockReport)) out('WARNING: block validity measurement failed; the evaluation report above is unaffected.')
     out(`Block validity: ${artifacts.blocks} (also appended to the .md report)`)
@@ -276,7 +278,7 @@ describe('Verdict evaluation', () => {
       }
     }
 
-    writeFileSync(path.join(ROOT, artifacts.markdown), [renderMarkdown(report), blockMarkdown, ...(comparisonLines.length > 0 ? ['## Compared with the baseline', '', ...comparisonLines.map((line) => `- ${line}`), ''] : [])].join('\n'))
+    writer.write(path.join(ROOT, artifacts.markdown), [renderMarkdown(report), blockMarkdown, ...(comparisonLines.length > 0 ? ['## Compared with the baseline', '', ...comparisonLines.map((line) => `- ${line}`), ''] : [])].join('\n'), 'markdown')
 
     const runId = randomUUID()
     const record = buildRunRecord({
@@ -295,9 +297,9 @@ describe('Verdict evaluation', () => {
       notes,
     })
     const runsDir = path.join(reportsDir, 'runs')
-    mkdirSync(runsDir, { recursive: true })
+    writer.mkdir(runsDir, 'run_record')
     const runFile = path.join(runsDir, `${record.started_at.replace(/[:.]/g, '-')}-${runId}.json`)
-    writeFileSync(runFile, serializeRunRecord(record))
+    writer.write(runFile, serializeRunRecord(record), 'run_record')
     out(`Run record: ${path.relative(ROOT, runFile)} (outcome: ${outcome})`)
 
     if (failure !== null) throw new Error(failure)

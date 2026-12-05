@@ -761,8 +761,8 @@ the files; it cannot verify that consent was genuinely given. That is the keeper
 |---|---|---|
 | `load` | local_storage | Loading the manifest anywhere |
 | `human_review` | + human_review | `eval:references`, `review-stubs`, `eval:second-review sheet` |
-| `external_request` | local_storage + external_ai_processing, provider, purpose, provider review, files and records | Live benchmark preflight (whole batch, before anything is prepared), and again immediately before each request |
-| `record_output` | local_storage + output_retention | At the moment each output arrives |
+| `external_request` | local_storage + external_ai_processing, provider, purpose, provider review, files and records | Live benchmark preflight (whole batch, before anything is prepared), and again immediately before each request. The live benchmark also checks `record_output` at both points, because it writes per-case results: a case whose output may not be kept is not sent |
+| `record_output` | local_storage + output_retention | At preflight and before each request (live benchmark), when each output arrives, and once more immediately before the run's files are written |
 | `replay` | + output_retention + replay_evaluation | Replay and evaluation, readiness |
 | `aggregate_export` | + aggregate_sharing | Before sharing any aggregate (no export command exists yet) |
 
@@ -778,11 +778,26 @@ Missing or malformed ledger; another dataset; no authorization for the case, or 
 not yet valid, past `review_by`, past retention; revoked; an image of the case not listed (a case-level entry
 never covers an image it does not list); an image file missing or not matching its hash; a missing copyright,
 consent or provider-review record; no external-processing authorization for the provider and purpose; no provider
-review; image bytes prepared for a request that do not match the authorized hash; an image or record reached
+review; a keeper verification, provider review or provider approval dated in the future, or an approval dated
+before the review; a permission record that is not an existing, regular, readable file (a folder with its name
+does not count); a permissions folder that a link or junction moves away from its ledger; an image whose
+authorization was revoked in another entry (a withdrawal covers the photo, see below); image bytes prepared for a
+request that do not match the authorized hash; an image or record reached
 through a link or junction that leads outside its folder; a ledger outside the private folders (review scripts and
 replay). A ledger that names a case of any other source, or authorizes a file used by one, is refused as a
 relabelling. A refused live case is never sent; there is no fallback to another source class. Refusals print fixed
 codes and case ids only, never model text, record names, participant ids or hashes.
+
+### Output retention covers everything derived from the output
+
+When retaining a consented case's output is not authorized at the moment it arrives, the recorder withholds the
+model's text **and** does not hand the result back to the run: the call ends with error `output_not_retained`, so no
+verdict, score, rating, screening hit or block detail is derived from it. Only operational accounting survives:
+case id, run, model, latency, token usage and cost, so that money spent is still counted against the spend cap and
+reported. Immediately before the run's files are written, the ledger is read once more; a case that has lost
+retention since is reduced the same way in the results JSON, the review CSV and the recording. Such records count
+as errors, never as valid outputs, so a discarded output can only lower a quality figure, never raise it. Nothing is
+retried and no second request is made. Ordinary `owned` and `approved_volunteer` runs are unchanged.
 
 ### What exactly is sent
 
@@ -820,6 +835,19 @@ images: they are usable only in `consented_evaluation` cases, never described as
   ledger, the private manifest's references and reviewer files, never in recordings, reports or console output.
   **Authorization ids and record names** live only in the ledger and its `permissions/` folder.
 
+### Where files may be written
+
+For a consented dataset every file a run writes (benchmark results JSON, review CSV and recording; evaluation
+report, Markdown, block-validity report and run record; reference files and second-review sheets) is checked
+immediately before it is written, and every folder before it is created and again after: it must lie strictly
+inside `benchmark/data/` or `benchmark/results/`, the private folder itself must not be a link or junction to
+somewhere else, and no link or junction on the way, including a dangling one that would be followed when the file is
+created, may lead outside. Runs without consented cases write exactly as before.
+
+These are checks made just before each write, not locks. A process that can change those folders while a run is
+writing could still swap a folder for a link between the check and the write. The boundary therefore assumes trusted
+local access: only the keeper's account can write to the private folders (next section).
+
 ### Local access control (git-ignore is not access control)
 
 Git-ignore keeps private files out of commits. It does not stop anyone or anything with access to the computer from
@@ -835,6 +863,13 @@ reading them. The tooling also refuses private paths that resolve, through a lin
 - never paste private files, outputs or hashes into chats, issues, pull requests or shared documents.
 
 ### Withdrawal
+
+A withdrawal takes effect on the photograph, not only on the entry that is revoked: once an authorization is
+revoked, every other authorization listing the same consented, original or written-permission file (by its hash) is
+refused too (`shared_image_revoked`), for every action, so the other case of a comparison pair cannot stay usable by
+accident. A file under a public licence (CC0, CC BY) is not blocked this way, because that licence cannot be
+withdrawn. To use a still-consenting person's other images again, the keeper records a new authorization without the
+withdrawn file.
 
 `withdrawalImpact()` (in the shared module) is a dry run: given authorization ids, it lists every affected case,
 including cases that share a photo (comparison pairs), the image files, the recordings to rewrite or delete and the

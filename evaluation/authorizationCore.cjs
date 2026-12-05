@@ -26,7 +26,7 @@
  */
 
 const { createHash } = require('node:crypto')
-const { existsSync, readFileSync, realpathSync } = require('node:fs')
+const { accessSync, constants: fsConstants, existsSync, lstatSync, readFileSync, realpathSync, statSync } = require('node:fs')
 const path = require('node:path')
 
 const CONSENTED_SOURCE = 'consented_evaluation'
@@ -112,6 +112,7 @@ function ledgerProblems(ledger) {
       strictKeys(review, ['provider', 'reviewed_on', 'record', 'approved_by', 'approved_on'], 'provider_review', problems)
       if (!PROVIDERS.includes(review.provider)) problems.push('provider_review: unknown provider')
       if (!isDate(review.reviewed_on) || !isDate(review.approved_on)) problems.push('provider_review: reviewed_on and approved_on must be dates')
+      else if (review.approved_on < review.reviewed_on) problems.push('provider_review: approved_on is before reviewed_on')
       if (typeof review.record !== 'string' || !RECORD_FILE.test(review.record)) problems.push('provider_review: record must be a file name')
       if (typeof review.approved_by !== 'string' || !KEEPER.test(review.approved_by)) problems.push('provider_review: approved_by must be a short identifier')
     }
@@ -194,6 +195,8 @@ function canonicalPath(target) {
   let existing = path.resolve(target)
   const rest = []
   while (!existsSync(existing)) {
+    // A link or junction whose target is missing would be followed when a file is created through it: never contained.
+    if (isLink(existing)) return null
     const parent = path.dirname(existing)
     if (parent === existing) return null
     rest.unshift(path.basename(existing))
@@ -206,6 +209,14 @@ function canonicalPath(target) {
   }
 }
 
+function isLink(target) {
+  try {
+    return lstatSync(target).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
 /** True when `target`, canonically, is strictly inside `directory`, canonically. */
 function isContained(directory, target) {
   const base = canonicalPath(directory)
@@ -215,11 +226,23 @@ function isContained(directory, target) {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
 }
 
-/** A permission record exists, as a file, inside the permissions folder (no link may lead outside it). */
+/**
+ * A permission record is an existing, regular, readable file inside the permissions folder. A directory with the
+ * record's name, a missing file, an unreadable one, or a link leading outside the folder does not count.
+ */
 function recordPresent(permissionsDir, name) {
   const file = path.join(permissionsDir, name)
-  return existsSync(file) && isContained(permissionsDir, file)
+  try {
+    if (!statSync(file).isFile()) return false
+    accessSync(file, fsConstants.R_OK)
+  } catch {
+    return false
+  }
+  return isContained(permissionsDir, file)
 }
+
+/** Bases whose permission can be withdrawn. A public licence (CC0, CC BY) cannot be, so it never blocks a shared file. */
+const WITHDRAWABLE_BASES = ['participant_consent', 'original_photograph', 'written_permission']
 
 function caseImages(benchmarkCase) {
   return [benchmarkCase.photo, benchmarkCase.garment, ...(benchmarkCase.extra_garments || [])]
@@ -248,7 +271,15 @@ function verifyCase(input) {
   if (matches.length > 1) return { ok: false, code: 'authorization_ambiguous' }
   const entry = matches[0]
   if (entry.revoked) return { ok: false, code: 'revoked' }
+  // A withdrawal covers the image, not only the entry that was revoked: a comparison pair shares one personal photo,
+  // so every other authorization of the same file stops too, until the keeper records a new, unrevoked basis.
+  const withdrawnFiles = new Set(ledger.authorizations
+    .filter((other) => other !== entry && other.revoked)
+    .flatMap((other) => other.images.filter((image) => image.identifiable_person || WITHDRAWABLE_BASES.includes(image.basis)).map((image) => image.sha256)))
+  if (entry.images.some((image) => withdrawnFiles.has(image.sha256))) return { ok: false, code: 'shared_image_revoked' }
   if (today < entry.authorized_on) return { ok: false, code: 'not_yet_valid' }
+  if (entry.keeper_verification.verified_on > today) return { ok: false, code: 'keeper_verification_future' }
+  if (ledger.provider_review && (ledger.provider_review.reviewed_on > today || ledger.provider_review.approved_on > today)) return { ok: false, code: 'provider_review_future' }
   if (today > entry.review_by) return { ok: false, code: 'expired' }
   const missing = ACTION_SCOPES[action].filter((scope) => !entry.scopes.includes(scope))
   if (missing.length > 0) return { ok: false, code: 'scope_missing' }
@@ -265,6 +296,8 @@ function verifyCase(input) {
   }
 
   if (permissionsDir !== undefined) {
+    // The permissions folder itself must stay beside its ledger: a link or junction may not move it elsewhere.
+    if (input.ledgerPath && !isContained(path.dirname(input.ledgerPath), permissionsDir)) return { ok: false, code: 'permissions_folder_outside' }
     for (const relative of needed) {
       const image = authorized.get(relative)
       if (!recordPresent(permissionsDir, image.copyright_record)) return { ok: false, code: 'permission_record_missing' }
@@ -361,18 +394,25 @@ function hasConsentedCases(cases) {
  * repository at `root`. Consented artifacts (manifests, references, sheets,
  * recordings, reports) may only be written there.
  */
-function isPrivatePath(root, target) {
+function isPrivatePath(root, target, options = {}) {
   const resolved = path.resolve(root, target)
-  // Lexically inside a private root, and still inside it once links and junctions are resolved.
+  const canonicalRoot = canonicalPath(root)
+  if (!canonicalRoot) return false
+  // Lexically inside a private root, still inside it once links and junctions are resolved, and the private root
+  // itself not redirected elsewhere (a benchmark/data that is a junction to another folder is not private).
+  // `allowRoot` accepts the private folder itself, for creating it; files are always strictly inside.
   return PRIVATE_ROOTS.some((relative) => {
     const base = path.resolve(root, relative)
+    const canonicalBase = canonicalPath(base)
+    if (!canonicalBase || path.relative(path.join(canonicalRoot, relative), canonicalBase) !== '') return false
     const rel = path.relative(base, resolved)
-    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) && isContained(base, resolved)
+    if (rel === '') return options.allowRoot === true
+    return !rel.startsWith('..') && !path.isAbsolute(rel) && isContained(base, resolved)
   })
 }
 
-function assertPrivatePath(root, target, what) {
-  if (!isPrivatePath(root, target)) throw new AuthorizationError([{ case_id: null, code: `private_destination_required:${what}` }])
+function assertPrivatePath(root, target, what, options = {}) {
+  if (!isPrivatePath(root, target, options)) throw new AuthorizationError([{ case_id: null, code: `private_destination_required:${what}` }])
 }
 
 /**

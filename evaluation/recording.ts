@@ -14,7 +14,8 @@
  * - The one exception (backlog H1-A3): a `consented_evaluation` case whose
  *   private authorization ledger authorizes retaining its output at the moment
  *   the output arrives (`authorizeRecording`). Without that check, or when it
- *   fails, the output is withheld. Such a recording is marked `private_dataset`,
+ *   fails, the output is withheld and is not returned to the run either (the call fails with
+ *   `output_not_retained`), so no verdict, score, rating or block detail is derived from it. Such a recording is marked `private_dataset`,
  *   so it can only be replayed with the same dataset's ledger. It never holds a
  *   participant id, an authorization id, a file path or a permission record.
  */
@@ -142,6 +143,33 @@ export interface RecordingMeta {
   authorizeRecording?: (caseId: string) => boolean
 }
 
+/** Error code of a consented call whose output arrived but may not be kept: only usage and cost survive it. */
+export const OUTPUT_NOT_RETAINED = 'output_not_retained'
+
+class OutputNotRetainedError extends Error {
+  readonly code = OUTPUT_NOT_RETAINED
+  constructor() {
+    super('The output of a consented case was discarded: retaining it is not authorized.')
+    this.name = 'OutputNotRetainedError'
+  }
+}
+
+/**
+ * The same recording with every returned output of a case that `keep` rejects turned into `withheld` (no output).
+ * Used immediately before a consented run's files are written, after the ledger has been read once more.
+ */
+export function withholdRecording(recording: Recording, keep: (caseId: string) => boolean): Recording {
+  return recordingSchema.parse({
+    ...recording,
+    entries: recording.entries.map((entry) => {
+      if (keep(entry.case_id) || entry.outcome !== 'returned') return entry
+      const { output: _discarded, ...rest } = entry
+      void _discarded
+      return { ...rest, outcome: 'withheld' as const }
+    }),
+  })
+}
+
 export interface Recorder {
   /** Wraps an analyze function so every call is captured. The wrapped function behaves identically. */
   wrap: (analyze: AnalyzeFn) => AnalyzeFn
@@ -177,12 +205,9 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
     // The version of the prompt this call is sent with: the one of its garment mode, exactly as the service selects it.
     const sentVersion = meta.promptVersionsByMode?.[input.garmentMode ?? 'single']
     const sent = sentVersion ? { prompt_version: sentVersion } : {}
+    let output: RawOpenAIAnalysisResult
     try {
-      const output: RawOpenAIAnalysisResult = await analyze(observed)
-      entries.push(keepOutput(input.caseId)
-        ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage, ...sent }
-        : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage, ...sent })
-      return output
+      output = await analyze(observed)
     } catch (error) {
       const code = (error as { code?: unknown })?.code
       entries.push({
@@ -196,6 +221,15 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
       })
       throw error
     }
+    const kept = keepOutput(input.caseId)
+    entries.push(kept
+      ? { case_id: input.caseId, run: input.run, outcome: 'returned', output, latency_ms: now() - started, usage, ...sent }
+      : { case_id: input.caseId, run: input.run, outcome: 'withheld', latency_ms: now() - started, usage, ...sent })
+    // A consented output that may not be kept is not handed back either: nothing is derived from it. The call's
+    // usage was already reported, so its cost is still counted. No retry, no second request. Owned and volunteer
+    // outputs are returned exactly as before (their text is withheld from the recording only).
+    if (!kept && sources.get(input.caseId) === 'consented_evaluation') throw new OutputNotRetainedError()
+    return output
   }
 
   return {

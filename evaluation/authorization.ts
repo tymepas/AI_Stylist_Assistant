@@ -8,6 +8,7 @@
  * types it and wires it in.
  */
 
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { AnalyzeFn, BenchmarkCase } from '@/benchmark/harness'
 
@@ -26,10 +27,10 @@ interface Core {
   verifyManifest: (input: VerifyInput & { cases: BenchmarkCase[] }) => { ok: boolean; problems: AuthorizationProblem[]; authorized: Set<string> }
   assertManifestAuthorized: (input: VerifyInput & { cases: BenchmarkCase[] }) => Set<string>
   hasConsentedCases: (cases: unknown) => boolean
-  isPrivatePath: (root: string, target: string) => boolean
+  isPrivatePath: (root: string, target: string, options?: { allowRoot?: boolean }) => boolean
   isContained: (directory: string, target: string) => boolean
   canonicalPath: (target: string) => string | null
-  assertPrivatePath: (root: string, target: string, what: string) => void
+  assertPrivatePath: (root: string, target: string, what: string, options?: { allowRoot?: boolean }) => void
   withdrawalImpact: (input: { ledger: unknown; authorizationIds: string[]; recordings?: Array<{ file: string; recording: unknown }> }) => WithdrawalImpact
 }
 
@@ -80,6 +81,48 @@ export const canonicalPath = core.canonicalPath
 export const assertPrivatePath = core.assertPrivatePath
 export const withdrawalImpact = core.withdrawalImpact
 
+/**
+ * Checks several actions for the same cases and throws one AuthorizationError listing every problem. The live
+ * benchmark needs both `external_request` and `record_output` before it starts: it writes per-case results, so a
+ * batch whose outputs may not be kept is not sent. Neither scope implies the other; both are checked.
+ */
+export function assertActionsAuthorized(input: Omit<VerifyInput, 'action'> & { cases: BenchmarkCase[] }, actions: AuthorizationAction[]): void {
+  const seen = new Set<string>()
+  const problems: AuthorizationProblem[] = []
+  for (const action of actions) {
+    for (const problem of verifyManifest({ ...input, action }).problems) {
+      const key = `${problem.case_id ?? ''}:${problem.code}`
+      if (!seen.has(key)) { seen.add(key); problems.push(problem) }
+    }
+  }
+  if (problems.length > 0) throw new AuthorizationError(problems)
+}
+
+/**
+ * Writes the files of a run. When `privateRequired` (any consented case), every directory is checked before it is
+ * created and again after, and every file before it is written: it must lie strictly inside benchmark/data/ or
+ * benchmark/results/, with no link or junction (including a dangling one, or the private folder itself) leading
+ * elsewhere. Otherwise it writes exactly as before. This is a check made immediately before each write, not a lock:
+ * someone who can change the folders while a run writes can still race it, so the folders need trusted local access.
+ */
+export function artifactWriter(root: string, privateRequired: boolean): { mkdir: (dir: string, what: string) => void; write: (file: string, content: string, what: string) => void } {
+  const check = (target: string, what: string, options?: { allowRoot?: boolean }) => {
+    if (privateRequired) assertPrivatePath(root, target, what, options)
+  }
+  return {
+    mkdir(dir, what) {
+      check(dir, what, { allowRoot: true })
+      mkdirSync(dir, { recursive: true })
+      check(dir, what, { allowRoot: true })
+    },
+    write(file, content, what) {
+      check(path.dirname(file), what, { allowRoot: true })
+      check(file, what)
+      writeFileSync(file, content)
+    },
+  }
+}
+
 export function isAuthorizationError(error: unknown): error is Error & { code: string; problems: AuthorizationProblem[] } {
   return error instanceof core.AuthorizationError
 }
@@ -113,6 +156,11 @@ export function gateConsentedAnalyze(
     provider: string
     today?: () => string
     /**
+     * Further actions to check at the same moment, for workflows that keep what the request returns (the live
+     * benchmark passes `record_output`). Each is checked on its own; none is implied by `external_request`.
+     */
+    alsoRequire?: AuthorizationAction[]
+    /**
      * SHA-256 of the original bytes each case's images were prepared from, read once in `prepare()`. When given (the
      * live benchmark always gives them), the bytes about to be sent must derive from exactly the authorized files,
      * whatever the files on disk say now. The request itself carries the deterministic server-side normalisation
@@ -125,6 +173,11 @@ export function gateConsentedAnalyze(
   return async (call) => {
     const benchmarkCase = byId.get(call.caseId)
     if (benchmarkCase?.source === CONSENTED_SOURCE) {
+      const now = input.today ? { today: input.today() } : {}
+      for (const action of input.alsoRequire ?? []) {
+        const also = verifyManifest({ cases: [benchmarkCase], manifestDataset: input.manifestDataset, ledgerPath: input.ledgerPath, action, imageDir: input.imageDir, permissionsDir: input.ledgerPath ? permissionsDirOf(input.ledgerPath) : undefined, provider: input.provider, ...now })
+        if (!also.ok) throw new AuthorizationError(also.problems)
+      }
       const result = verifyManifest({
         cases: [benchmarkCase],
         manifestDataset: input.manifestDataset,
@@ -135,7 +188,7 @@ export function gateConsentedAnalyze(
         provider: input.provider,
         requireImages: true,
         ...(input.suppliedHashes ? { suppliedHashes: input.suppliedHashes.get(benchmarkCase.id) ?? [], requireSuppliedHashes: true } : {}),
-        ...(input.today ? { today: input.today() } : {}),
+        ...now,
       })
       if (!result.ok) throw new AuthorizationError(result.problems)
     }

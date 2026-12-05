@@ -667,6 +667,21 @@ export function recordFromResult(input: {
 }
 
 /**
+ * The records of a run with every record of a case that `keep` rejects reduced to operational accounting: the same
+ * case, run, model, latency, usage and cost, as an error `output_not_retained`, with no verdict, score, screening hit
+ * or block detail. Used for consented cases whose output may no longer be kept when the run's files are written
+ * (backlog H1-A3). It counts as an error, never as a valid output, so it cannot improve a quality figure.
+ */
+export function withholdRecords(records: RunRecord[], cases: BenchmarkCase[], options: RunOptions, keep: (caseId: string) => boolean): RunRecord[] {
+  const byId = new Map(cases.map((benchmarkCase) => [benchmarkCase.id, benchmarkCase]))
+  return records.map((record) => {
+    const benchmarkCase = byId.get(record.case_id)
+    if (keep(record.case_id) || !benchmarkCase) return record
+    return recordFromResult({ benchmarkCase, run: record.run, options, latencyMs: record.latency_ms, usage: record.usage ?? null, errorCode: 'output_not_retained' })
+  })
+}
+
+/**
  * Block-level validity of a benchmark run (backlog B), from the records. Kept apart from
  * `summarize`, whose fields and acceptance criteria are unchanged. A record without block
  * validity is refused rather than skipped: a run left out silently would make the rates look better.
