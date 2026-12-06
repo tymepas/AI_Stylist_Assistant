@@ -57,7 +57,10 @@ real model outputs: hand-written fixture outputs are never scored against them.
    A copyright licence
    alone never covers the identifiable person in a photo. Never customer photos.
    AI-generated images may be used to test the pipeline, but they cannot be
-   image-reviewed ground truth.
+   image-reviewed ground truth. The one exception is narrow: AI-generated
+   garment renderings in an approved hybrid evaluation dataset, reviewed and
+   reported apart from golden-v1 (see
+   [Hybrid evaluation datasets](#hybrid-evaluation-datasets-ai-generated-garment-renderings-h1-a4)).
 2. **Images never go into Git.** Put them under `benchmark/data/golden-v1/`. That
    folder is git-ignored, and a test fails if an image file is ever tracked under
    `evaluation/` or `benchmark/`. Only the text reference file is committed.
@@ -635,7 +638,7 @@ enough.
 | Written permission from the rights holder covering all four uses | Approved for those images only; keep the permission record (see the open decision under "Decisions" before using one in a scored case) |
 | CC BY-NC, CC BY-ND, CC BY-SA, CC BY versions before 4.0, public-domain marks, "royalty free", "free to use" | **Not approved** unless separately authorised in writing for all four uses |
 | Editorial use only, unclear, missing or conflicting licences | **Excluded** |
-| Watermarked, AI-generated, or taken from shops, social media or search results | **Excluded** |
+| Watermarked, AI-generated, or taken from shops, social media or search results | **Excluded** (AI-generated garment renderings: only in an approved hybrid evaluation dataset, never in golden-v1; see "Hybrid evaluation datasets") |
 
 ### Per-asset checks
 
@@ -746,7 +749,7 @@ and a top-level `dataset` name. Authorization lives in a separate, git-ignored l
 | `retention_expires_on` | The dataset's retention end date. After it nothing is loaded, processed, recorded or replayed. Choose the shortest practical period; 24 months is the outer limit of the draft policy, not an entitlement |
 | `provider_review` | `provider`, `reviewed_on`, `record` (file), `approved_by`, `approved_on`: the dated review of the provider's data-handling terms, approved by the product owner. Required for any external request |
 | `authorizations[]` | One per case: `id` (pseudonymous, `AUTH-…`), `case_id`, `scopes`, `authorized_on`, `review_by`, `revoked` (+ `revoked_on`), `external_processing` (`provider`, `purpose: verdict-golden-dataset-evaluation`), `keeper_verification` (`verified_by`, `verified_on`), and `images[]` |
-| `images[]` | Every image of the case, each with its exact `sha256`, `basis` (`participant_consent`, `original_photograph`, `cc0_1_0`, `cc_by_4_0`, `institutional_cc0`, `written_permission`), `identifiable_person`, `copyright_record` (file) and, for an identifiable person, `subject_consent_record` (file) |
+| `images[]` | Every image of the case, each with its exact `sha256`, `basis` (`participant_consent`, `original_photograph`, `cc0_1_0`, `cc_by_4_0`, `institutional_cc0`, `written_permission`, and `ai_generated` in an approved hybrid dataset only), `identifiable_person`, `copyright_record` (file) and, for an identifiable person, `subject_consent_record` (file) |
 
 No names, signatures, contact details or identity documents: unknown fields are refused. **The ledger is a
 human-verified record.** The code checks that it is complete, current, unrevoked, covers the action and matches
@@ -893,6 +896,43 @@ consented data, a dated review of the provider's applicable terms is recorded in
 the product owner separately, covering API storage controls, abuse-monitoring retention, account-level data
 controls, endpoint- and feature-specific retention, and the limits of external deletion. Eligibility for special
 retention controls is not assumed. The live benchmark's opt-in and spend cap are unchanged.
+
+### Hybrid evaluation datasets (AI-generated garment renderings, H1-A4)
+
+A hybrid evaluation dataset combines **real photographs of consenting adults** with **garment images rendered by an
+image generator** for the evaluation. It is a separate, private `consented_evaluation` dataset, never part of
+golden-v1. The approved list is in `evaluation/authorizationCore.cjs` (`HYBRID_DATASETS`); today it holds only
+`hybrid-golden-v1-pilot` (three cases). Adding a dataset to it is a reviewed code change.
+
+- **The real person keeps every requirement.** The personal photo needs participant consent and photographer
+  permission exactly as above; every scope, date, revocation, record, hash and private-storage check applies. A
+  generated garment never stands in for the person: the tooling refuses `ai_generated` for a case's personal photo
+  (`generated_personal_photo`). Each case stays `consented_evaluation`, the most restrictive class of its images.
+- **Generated garments:** `basis: ai_generated`, `identifiable_person: false` (required), and `copyright_record` naming
+  the **generation-provenance and output-rights record**: generator and date, the original generation context,
+  content-credential findings, the SHA-256 of the file as used, the applicable output terms, and the keeper's
+  verification. A missing record is refused like any other (`permission_record_missing`). The basis is refused in
+  every dataset not on the list, golden-v1 copies included. It is never recorded as an original photograph or as a
+  public-licence image. A generated rendering is not withdrawable the way a person's photo is (no third party can
+  withdraw it), but its entry can be revoked like any other.
+- **What the code cannot check:** whether a generated image shows, or resembles, a real person. That is the keeper's
+  verification, recorded in the provenance record and in `keeper_verification`.
+- **Output rights:** OpenAI's Terms of Use (effective 1 January 2026) say that, "as between you and OpenAI, and to the
+  extent permitted by applicable law", the user owns the Output and OpenAI assigns its rights "if any". This is not a
+  guarantee of exclusive copyright: output may not be unique, and the assignment does not cover other users' similar
+  output.
+- **Keep the generated files as they are.** Use the original files (PNG stays PNG; the benchmark takes the type from
+  the extension), so that their SHA-256 and content credentials stay intact. Normalisation drops metadata only in the
+  request, never on disk.
+- **What a human review means here:** reviewers rate the **rendered garments as shown**, and are told that the garment
+  images are AI-generated. Views of "one garment" are renderings of an intended single fictional design, not
+  verified identity of a physical garment; differences between views are documented, not corrected.
+- **Reporting:** hybrid results stay separate from golden-v1: own dataset name, manifest fingerprint and reference
+  set, never pooled with or counted towards golden-v1. They say nothing about real garment photographs, real fabric,
+  physical garment identity or real-world accuracy, and three cases give no statistically reliable conclusion (every
+  figure stays "too few to conclude").
+
+The 45-case golden-v1 plan and its sourcing rules are unchanged.
 
 ## What your reviews make measurable
 

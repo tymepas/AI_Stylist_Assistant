@@ -51,7 +51,17 @@ const ACTION_SCOPES = {
 const ACTIONS = Object.keys(ACTION_SCOPES)
 
 /** Where an image's rights come from. Every image of a consented case needs a copyright record; a person in it needs consent too. */
-const BASES = ['participant_consent', 'original_photograph', 'cc0_1_0', 'cc_by_4_0', 'institutional_cc0', 'written_permission']
+const BASES = ['participant_consent', 'original_photograph', 'cc0_1_0', 'cc_by_4_0', 'institutional_cc0', 'written_permission', 'ai_generated']
+
+/**
+ * Hybrid evaluation (H1-A4): `ai_generated` is a garment rendering made for the evaluation by an image generator. It is
+ * accepted only in a dataset listed here, only for an image with no identifiable person, and never for a case's
+ * personal photo. Its `copyright_record` names the generation-provenance and output-rights record, which must exist in
+ * `permissions/` like any other record. The code cannot tell whether a generated image depicts a real person: that
+ * stays the keeper's verification. Golden-v1 and every other dataset are unchanged: there the basis is refused.
+ */
+const HYBRID_DATASETS = Object.freeze(['hybrid-golden-v1-pilot'])
+const GENERATED_BASIS = 'ai_generated'
 
 /** Folders under the repository root that are git-ignored and may hold private artifacts. */
 const PRIVATE_ROOTS = [path.join('benchmark', 'data'), path.join('benchmark', 'results')]
@@ -165,6 +175,8 @@ function ledgerProblems(ledger) {
       if (image.identifiable_person === true && (typeof image.subject_consent_record !== 'string' || !RECORD_FILE.test(image.subject_consent_record))) problems.push(`${imageAt}: an identifiable person needs subject_consent_record`)
       if (image.identifiable_person !== true && image.subject_consent_record !== undefined) problems.push(`${imageAt}: subject_consent_record is set but no identifiable person is declared`)
       if (image.basis === 'participant_consent' && image.identifiable_person !== true) problems.push(`${imageAt}: basis participant_consent declares an identifiable person`)
+      if (image.basis === GENERATED_BASIS && image.identifiable_person !== false) problems.push(`${imageAt}: basis ai_generated requires identifiable_person false`)
+      if (image.basis === GENERATED_BASIS && !HYBRID_DATASETS.includes(ledger.dataset)) problems.push(`${imageAt}: basis ai_generated is allowed only in an approved hybrid evaluation dataset`)
     })
   })
   return problems
@@ -288,6 +300,8 @@ function verifyCase(input) {
   const authorized = new Map(entry.images.map((image) => [image.path, image]))
   const needed = caseImages(benchmarkCase)
   if (needed.some((relative) => !authorized.has(relative)) || authorized.size !== new Set(needed).size) return { ok: false, code: 'image_not_authorized' }
+  // A generated rendering may stand in for a garment, never for the person: the personal photo keeps its own basis.
+  if (authorized.get(benchmarkCase.photo).basis === GENERATED_BASIS) return { ok: false, code: 'generated_personal_photo' }
 
   if (action === 'external_request') {
     if (!entry.external_processing || !provider || entry.external_processing.provider !== provider || entry.external_processing.purpose !== EVALUATION_PURPOSE) return { ok: false, code: 'external_processing_not_authorized' }
@@ -455,6 +469,7 @@ module.exports = {
   BASES,
   CONSENTED_SOURCE,
   EVALUATION_PURPOSE,
+  HYBRID_DATASETS,
   LEDGER_FORMAT,
   PRIVATE_ROOTS,
   PROVIDERS,
