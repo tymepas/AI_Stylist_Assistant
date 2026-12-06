@@ -1311,3 +1311,141 @@ describe('comparison groups from the plan template (H1-A4)', () => {
     expect(() => parseReferenceSet(merged, casesOf())).not.toThrow()
   })
 })
+
+describe('hybrid evaluation: AI-generated garment renderings (H1-A4)', () => {
+  const HYBRID = 'hybrid-golden-v1-pilot'
+  const FAR = '2099-12-31'
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const stubTool = require('../../scripts/evaluation/review-stubs.cjs') as { main: (argv: string[], root?: string) => number }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const core = require('../../evaluation/authorizationCore.cjs') as { HYBRID_DATASETS: readonly string[]; verifyCase: (input: Record<string, unknown>) => { ok: boolean; code?: string } }
+  const hybridManifest = () => manifestJson({ dataset: HYBRID })
+  const hybridCases = () => casesOf(hybridManifest())
+
+  /** The synthetic ledger with every garment image recorded as a generated rendering (no person), the photos as consented. */
+  function hybridLedger(mutate: (ledger: Record<string, any>) => void = () => undefined) {
+    writeLedger((ledger) => {
+      ledger.dataset = HYBRID
+      ledger.retention_expires_on = FAR
+      for (const entry of ledger.authorizations) {
+        entry.review_by = FAR
+        entry.images = entry.images.map((img: Record<string, any>) => (img.path.endsWith('photo.jpg') ? img : image(img.path, 'ai_generated', false)))
+      }
+      mutate(ledger)
+    })
+  }
+  const verifyHybrid = (action: AuthorizationAction, extra: Record<string, unknown> = {}) => verifyManifest({ cases: hybridCases(), manifestDataset: HYBRID, ledgerPath, action, imageDir, permissionsDir: permissionsDirOf(ledgerPath), provider: 'openai', requireImages: true, today: TODAY, ...extra })
+
+  beforeEach(() => hybridLedger())
+
+  it('accepts generated garments with a consented personal photo, for every action the scopes cover', () => {
+    expect(core.HYBRID_DATASETS).toEqual([HYBRID])
+    expect(ledgerProblems(JSON.parse(readFileSync(ledgerPath, 'utf8')))).toEqual([])
+    for (const action of Object.keys(ACTION_SCOPES) as AuthorizationAction[]) {
+      const result = verifyHybrid(action)
+      expect({ action, problems: codes(result) }).toEqual({ action, problems: [] })
+    }
+    // Every case stays consented_evaluation: a generated garment never changes the case class.
+    expect(hybridCases().every((benchmarkCase) => benchmarkCase.source === CONSENTED_SOURCE)).toBe(true)
+  })
+
+  it('refuses the generated basis in any dataset not approved for hybrid evaluation, golden-v1 copies included', () => {
+    for (const dataset of ['synthetic-consented', 'golden-v1', 'golden-v1-pilot', 'hybrid-golden-v1-pilot-2', 'Hybrid-golden-v1-pilot']) {
+      hybridLedger((ledger) => { ledger.dataset = dataset })
+      const problems = ledgerProblems(JSON.parse(readFileSync(ledgerPath, 'utf8')))
+      // Five garment images in three entries (1 + 2 + 2) are generated; each is refused on its own.
+      expect({ dataset, refused: problems.filter((problem: string) => problem.endsWith('basis ai_generated is allowed only in an approved hybrid evaluation dataset')).length }).toEqual({ dataset, refused: 5 })
+      expect(codes(verifyManifest({ cases: casesOf(), manifestDataset: 'synthetic-consented', ledgerPath, action: 'load', today: TODAY }))).toEqual(['dataset:ledger_invalid'])
+    }
+  })
+
+  it('refuses a generated image declared to show a person, and a generated personal photo', () => {
+    hybridLedger((ledger) => { ledger.authorizations[2].images[1].identifiable_person = true; ledger.authorizations[2].images[1].subject_consent_record = 'consent-synthetic-participant.txt' })
+    expect(ledgerProblems(JSON.parse(readFileSync(ledgerPath, 'utf8')))).toContain('authorizations[2].images[1]: basis ai_generated requires identifiable_person false')
+    expect(codes(verifyHybrid('human_review'))).toEqual(['dataset:ledger_invalid'])
+    // A "generated" personal photo that claims no person: well formed, but never a stand-in for the person's consent.
+    hybridLedger((ledger) => { for (const entry of ledger.authorizations) entry.images[0] = image(entry.images[0].path, 'ai_generated', false) })
+    expect(ledgerProblems(JSON.parse(readFileSync(ledgerPath, 'utf8')))).toEqual([])
+    expect(codes(verifyHybrid('human_review'))).toEqual(['c-s01:generated_personal_photo', 'c-v01:generated_personal_photo', 'c-o01:generated_personal_photo'])
+  })
+
+  it('refuses a missing generation-provenance record and a file that is not the authorized rendering', () => {
+    rmSync(path.join(permissionsDirOf(ledgerPath), image('o1/item-2.jpg', 'ai_generated', false).copyright_record))
+    expect(codes(verifyHybrid('human_review'))).toEqual(['c-o01:permission_record_missing'])
+    writeFileSync(path.join(permissionsDirOf(ledgerPath), image('o1/item-2.jpg', 'ai_generated', false).copyright_record), 'synthetic record')
+    writeFileSync(path.join(imageDir, 'p1/back.jpg'), 'another rendering')
+    expect(codes(verifyHybrid('human_review'))).toEqual(['c-v01:image_hash_mismatch'])
+    hybridLedger((ledger) => { ledger.authorizations[2].images[2].sha256 = 'f'.repeat(64) })
+    expect(codes(verifyHybrid('human_review'))).toContain('c-o01:image_hash_mismatch')
+  })
+
+  it('still blocks the case on a missing or revoked consent of the real person', () => {
+    rmSync(path.join(permissionsDirOf(ledgerPath), 'consent-synthetic-participant.txt'))
+    expect(codes(verifyHybrid('human_review'))).toEqual(['c-s01:permission_record_missing', 'c-v01:permission_record_missing', 'c-o01:permission_record_missing'])
+    writeFileSync(path.join(permissionsDirOf(ledgerPath), 'consent-synthetic-participant.txt'), 'synthetic record')
+    hybridLedger((ledger) => { ledger.authorizations[0].revoked = true; ledger.authorizations[0].revoked_on = '2026-12-04' })
+    expect(codes(verifyHybrid('human_review'))).toEqual(['c-s01:revoked', 'c-v01:shared_image_revoked'])
+  })
+
+  it('does not treat a generated garment as withdrawable: another case sharing only the rendering stays usable', () => {
+    const rendering = { path: 'g/item.png', sha256: 'a'.repeat(64), basis: 'ai_generated', identifiable_person: false, copyright_record: 'generation.txt' }
+    const person = (n: number) => ({ path: `p${n}/photo.jpg`, sha256: String(n).repeat(64), basis: 'participant_consent', identifiable_person: true, copyright_record: 'c.txt', subject_consent_record: 's.txt' })
+    const ledger = { ...ledgerJson(), dataset: HYBRID, authorizations: [
+      authorization('AUTH-A', 'case-a', [person(1), rendering], { revoked: true, revoked_on: '2026-12-04', review_by: FAR }),
+      authorization('AUTH-B', 'case-b', [person(2), rendering], { review_by: FAR }),
+    ] }
+    expect(ledgerProblems(ledger)).toEqual([])
+    const caseB = { id: 'case-b', source: CONSENTED_SOURCE, photo: 'p2/photo.jpg', garment: 'g/item.png' }
+    expect(core.verifyCase({ benchmarkCase: caseB, ledger, manifestDataset: HYBRID, action: 'human_review', today: TODAY })).toEqual({ ok: true, authorization_id: 'AUTH-B' })
+  })
+
+  it('keeps every scope check: a missing scope blocks only the actions that need it', () => {
+    hybridLedger((ledger) => { for (const entry of ledger.authorizations) { entry.scopes = ['local_storage', 'human_review']; delete entry.external_processing } })
+    expect(codes(verifyHybrid('human_review'))).toEqual([])
+    for (const action of ['external_request', 'record_output', 'replay', 'aggregate_export'] as AuthorizationAction[]) expect(codes(verifyHybrid(action))).toEqual(['c-s01:scope_missing', 'c-v01:scope_missing', 'c-o01:scope_missing'])
+  })
+
+  it('leaves ordinary consented and non-consented datasets as they were', () => {
+    writeLedger()
+    for (const action of Object.keys(ACTION_SCOPES) as AuthorizationAction[]) expect(codes(verify(action))).toEqual([])
+    const synthetic = casesOf(manifestJson({ sources: { 'c-s01': 'synthetic', 'c-v01': 'synthetic', 'c-o01': 'synthetic' } }))
+    expect(verifyManifest({ cases: synthetic, manifestDataset: undefined, ledgerPath: undefined, action: 'replay' }).ok).toBe(true)
+  })
+
+  it('runs the hybrid workflow offline: grouped stubs with hashes, a blind sheet, an authorized merge', () => {
+    const data = path.join(dir, 'benchmark', 'data', 'synthetic')
+    const manifestPath = path.join(data, 'cases.json')
+    const referencesPath = path.join(data, 'references.json')
+    const templatePath = path.join(data, 'grouping-template.json')
+    const sheetPath = path.join(data, 'review', 'second-review-synthetic-r2.json')
+    writeJson(manifestPath, hybridManifest())
+    // A grouping template for the hybrid plan: the planned stubs plus the pair's group, nothing else.
+    const planned = [['c-s01', 'pair-p1'], ['c-v01', 'pair-p1'], ['c-o01', null]] as const
+    writeJson(templatePath, { format: 'verdict-reference-set/1', dataset: HYBRID, dataset_version: '0.0.0', references: hybridCases().map((benchmarkCase, index) => ({ case_id: benchmarkCase.id, occasion: benchmarkCase.occasion, images: [benchmarkCase.photo, benchmarkCase.garment, ...(benchmarkCase.extra_garments ?? [])].map((p) => ({ path: p })), ...(planned[index][1] ? { comparison_group: planned[index][1] } : {}) })) })
+    mkdirSync(path.dirname(sheetPath), { recursive: true })
+    const quiet = <T,>(run: () => T): T => {
+      jest.spyOn(process.stdout, 'write').mockImplementation(() => true)
+      jest.spyOn(process.stderr, 'write').mockImplementation(() => true)
+      try { return run() } finally { jest.mocked(process.stdout.write).mockRestore(); jest.mocked(process.stderr.write).mockRestore() }
+    }
+    expect(quiet(() => stubTool.main(['--manifest', manifestPath, '--references', referencesPath, '--images', imageDir, '--dataset', HYBRID, '--ledger', ledgerPath, '--groups-from', templatePath, '--write'], dir))).toBe(0)
+    const set = JSON.parse(readFileSync(referencesPath, 'utf8'))
+    expect(set.references.map((reference: Record<string, any>) => [reference.case_id, reference.comparison_group ?? null, reference.images.every((img: { path: string; sha256?: string }) => img.sha256 === sha(path.join(imageDir, img.path)))])).toEqual([['c-s01', 'pair-p1', true], ['c-v01', 'pair-p1', true], ['c-o01', null, true]])
+    // Synthetic first reviews written by the test, not human judgements.
+    const rated = (rating: string) => Object.fromEntries(['occasion', 'color', 'formality', 'seasonality', 'style', 'style_preference_match'].map((key) => [key, { rating }]))
+    for (const reference of set.references) Object.assign(reference, { garment_description: 'Synthetic rendering.', basis: 'image_review', status: 'complete', reviewer: { id: 'synthetic-r1' }, reviewed_on: '2026-12-04', provenance: { image_source: CONSENTED_SOURCE, rights: 'Synthetic hybrid fixture.' }, dimension_ratings: rated('Good') })
+    writeJson(referencesPath, set)
+    expect(quiet(() => secondReview.main(['sheet', '--manifest', manifestPath, '--references', referencesPath, '--out', sheetPath, '--ledger', ledgerPath], dir))).toBe(0)
+    expect(readFileSync(sheetPath, 'utf8')).not.toMatch(/comparison_group|pair-p1/)
+    const sheet = JSON.parse(readFileSync(sheetPath, 'utf8'))
+    Object.assign(sheet, { reviewer: { id: 'synthetic-r2' }, reviewed_on: '2026-12-05' })
+    for (const entry of sheet.cases) entry.dimension_ratings = rated('Fair')
+    writeJson(sheetPath, sheet)
+    const before = readFileSync(referencesPath, 'utf8')
+    // Without the ledger the merge refuses and changes nothing; with it, the second reviews are added.
+    expect(quiet(() => secondReview.main(['merge', '--sheet', sheetPath, '--references', referencesPath, '--manifest', manifestPath, '--images', imageDir, '--write'], dir))).toBe(1)
+    expect(readFileSync(referencesPath, 'utf8')).toBe(before)
+    expect(quiet(() => secondReview.main(['merge', '--sheet', sheetPath, '--references', referencesPath, '--manifest', manifestPath, '--ledger', ledgerPath, '--images', imageDir, '--write'], dir))).toBe(0)
+    expect(JSON.parse(readFileSync(referencesPath, 'utf8')).references.map((reference: Record<string, any>) => reference.second_reviews.length)).toEqual([1, 1, 1])
+  })
+})

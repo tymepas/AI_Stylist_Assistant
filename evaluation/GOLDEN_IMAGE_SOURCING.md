@@ -31,7 +31,9 @@ Every sample size in a report counts cases, never images.
   before using one in a scored case; every case in this plan is meant to be scored).
 - **Excluded unless separately authorised in writing:** CC BY-NC, CC BY-ND, CC BY-SA, CC BY before 4.0,
   public-domain marks, "royalty free". **Always excluded:** editorial-only, unclear, missing or conflicting
-  licences; watermarked, AI-generated, re-uploaded, shop, social-media or search-result images.
+  licences; watermarked, AI-generated, re-uploaded, shop, social-media or search-result images. (This stays true for
+  golden-v1. AI-generated garment renderings are allowed only in a separate, approved hybrid evaluation dataset:
+  `HUMAN_REVIEW.md`, "Hybrid evaluation datasets".)
 - **People:** a copyright licence never covers the person in a photo. Every identifiable person needs a model release
   or written consent covering processing by an external AI model API, saved under
   `benchmark/data/golden-v1/permissions/`. Without it, do not use the image. Never a minor.
