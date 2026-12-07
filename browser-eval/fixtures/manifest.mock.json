@@ -1,0 +1,52 @@
+{
+  "format": "verdict-browser-eval-manifest/1",
+  "batch": "browser-pilot-mock",
+  "description": "Non-billable demonstration of the three-case pilot. The images are the end-to-end tests' synthetic drawings: none is a photograph and none shows a real person or a real garment. In case 002 the two 'views' are two different drawings, which is enough for the application's mock mode: it analyses no image.",
+  "assetRoot": "../../e2e/fixtures/images",
+  "defaults": {
+    "stylePreferences": ["Classic"],
+    "favoriteColors": ["Navy", "Black", "Beige"],
+    "source": { "person": "synthetic", "garments": "synthetic" }
+  },
+  "cases": [
+    {
+      "id": "browser-pilot-001",
+      "person": "person.jpg",
+      "garments": ["garment-jacket.png"],
+      "mode": "single",
+      "occasion": "Corporate Interview",
+      "comparisonGroup": "pilot-g01",
+      "expectedBehavior": [
+        "Recognize the uploaded garment",
+        "Evaluate the selected occasion",
+        "Do not substitute clothing from the personal photograph"
+      ]
+    },
+    {
+      "id": "browser-pilot-002",
+      "person": "person.jpg",
+      "garments": ["garment-jacket.png", "garment-shirt.webp"],
+      "mode": "same_garment_views",
+      "occasion": "Corporate Interview",
+      "comparisonGroup": "pilot-g01",
+      "expectedBehavior": [
+        "Treat the images as views of one garment",
+        "Report differences between the views instead of inventing agreement",
+        "Do not invent details that no view shows"
+      ]
+    },
+    {
+      "id": "browser-pilot-003",
+      "person": "person.jpg",
+      "garments": ["garment-shirt.webp", "garment-trousers.jpg", "garment-jacket.png"],
+      "mode": "outfit_items",
+      "occasion": "Client Meeting",
+      "expectedBehavior": [
+        "Process all three items",
+        "Recognize each item",
+        "Judge the items together as one outfit for the selected occasion",
+        "Do not leave out, merge or invent an item"
+      ]
+    }
+  ]
+}

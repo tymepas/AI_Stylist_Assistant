@@ -108,3 +108,8 @@ evaluation/reports/
 evaluation/recordings/
 # Review images belong in benchmark/data/ (ignored above). This catches one placed next to a dataset by mistake.
 evaluation/datasets/*/images/
+
+# Browser evaluation runner (browser-eval/README.md): the results of a run, and local
+# manifests and authorizations, which may name private files. Never commit either.
+browser-eval/results/
+browser-eval/local/

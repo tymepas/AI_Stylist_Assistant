@@ -31,7 +31,8 @@
         "eval:second-review": "node scripts/evaluation/second-review.cjs",
         "eval:replay": "node scripts/evaluation/run-eval.cjs --mode replay",
         "eval:references": "node scripts/evaluation/run-eval.cjs --mode check-references",
-        "eval:review-stubs": "node scripts/evaluation/review-stubs.cjs"
+        "eval:review-stubs": "node scripts/evaluation/review-stubs.cjs",
+        "eval:browser": "node scripts/evaluation/browser-eval.cjs"
     },
     "dependencies": {
         "@hookform/resolvers": "5.1.1",
