@@ -8,11 +8,11 @@
  */
 
 import { afterEach, describe, expect, it } from '@jest/globals'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { AUTHORIZATION_FORMAT, estimateBatch, LIVE_OPT_IN, outputDirProblem, parseAuthorization, targetOrigin } from '@/browser-eval/authorization'
 import { parseManifest } from '@/browser-eval/manifest'
-import { DEFAULT_PORT, describePlan, MOCK_SERVER_ENV, newRunId, resolvePlan, type Plan } from '@/browser-eval/plan'
+import { DEFAULT_PORT, describePlan, liveAuthorizationProblem, MOCK_SERVER_ENV, newRunId, resolvePlan, type Plan } from '@/browser-eval/plan'
 import { manifestJson, REPO_ROOT, workspace, type Workspace } from '@/tests/helpers/browserEval'
 
 const RUN_ID = '20261207T101500Z-ab12'
@@ -192,8 +192,8 @@ describe('an authorized live run', () => {
     ['other images', { image_set_sha256: 'b'.repeat(64) }, 'authorization: image_set_sha256 does not match the image files (an image changed after it was approved, or different images were approved)'],
     ['fewer cases', { approved_case_ids: ['case-001', 'case-002'] }, "authorization: approved_case_ids must be exactly the manifest's 3 case id(s), in the manifest's order"],
     ['cases in another order', { approved_case_ids: ['case-002', 'case-001', 'case-003'] }, "authorization: approved_case_ids must be exactly the manifest's 3 case id(s), in the manifest's order"],
-    ['a target with a path', { target_url: 'https://verdict.example/dashboard' }, 'authorization: target_url must be an http(s) origin with no path, query or credentials'],
-    ['a person source that is not covered', { processing: { external_ai_processing: true, output_retention: true, person_sources: ['consented_participant'] } }, 'case-001: the person photo\'s source class is not covered by authorization.processing.person_sources'],
+    ['a target with a path', { target_url: 'https://verdict.example/dashboard' }, 'authorization: target_url must be an https origin with no path, query or credentials (http is accepted only for localhost)'],
+    ['a remote target over plain http', { target_url: 'http://verdict.example' }, 'authorization: target_url must be an https origin with no path, query or credentials (http is accepted only for localhost)'],
     ['an expired authorization', { expires_on: '2026-12-06' }, 'authorization: expired'],
     ['a spending limit below the estimate', { max_usd: 0.1 }, 'authorization: the reservation estimate of the batch is above max_usd'],
   ])('refuses %s', (_, change, problem) => {
@@ -234,6 +234,60 @@ describe('an authorized live run', () => {
     expect(problems(plan(live))).toEqual(expect.arrayContaining([expect.stringContaining('manifest_sha256 does not match')]))
   })
 
+  it('is owner-only: another person\'s photograph is refused whatever the authorization says', () => {
+    // A manifest that truthfully says the photo is another person's is refused even with a valid owner authorization.
+    space = workspace(manifestJson({ defaults: { source: { person: 'consented_participant', garments: 'ai_generated' } } }))
+    expect(problems(plan(authorize()))).toEqual(['case-001', 'case-002', 'case-003'].map((id) => `${id}: only the owner's own photograph is processed in a live run (the pilot is owner-only)`))
+    space.cleanup()
+
+    // And an authorization cannot widen that: any person source other than exactly ["owner"] is not a valid authorization.
+    space = workspace(manifestJson({ defaults: { source: OWNER } }))
+    for (const sources of [['consented_participant'], ['owner', 'consented_participant'], ['synthetic'], []]) {
+      const refused = problems(plan(authorize({ processing: { external_ai_processing: true, output_retention: true, person_sources: sources } })))
+      expect(refused.length).toBeGreaterThan(0)
+      expect(refused.every((problem) => problem.startsWith('authorization: processing.person_sources'))).toBe(true)
+    }
+  })
+
+  it('rechecks, before a submission, that the batch is still authorized as planned', () => {
+    space = workspace(manifestJson({ defaults: { source: OWNER } }))
+    const live = authorize()
+    const env = { BROWSER_EVAL_RUN_ID: RUN_ID, BROWSER_EVAL_MANIFEST: 'manifest.json', ...live }
+    const planned = plan(live)
+    if (!planned.ok) throw new Error(planned.problems.join('; '))
+    const recheck = (today = TODAY) => liveAuthorizationProblem(planned, env, { repoRoot: space.root, today })
+
+    expect(recheck()).toBeNull()
+    // The authorization expires while the batch is running: the last valid day passes, the next one does not.
+    expect(recheck('2026-12-31')).toBeNull()
+    expect(recheck('2027-01-01')).toBe('authorization_no_longer_valid')
+
+    // The authorization file is edited during the run, even to something that would be valid on its own.
+    authorize({ max_usd: 1 })
+    expect(recheck()).toBe('authorization_changed_during_the_run')
+    authorize({ target_url: 'https://other.example' })
+    expect(recheck()).toBe('authorization_changed_during_the_run')
+    authorize()
+    expect(recheck()).toBeNull()
+
+    // An image or the manifest changes during the run, or the authorization file is removed.
+    const image = path.join(space.images, 'garment-shirt.webp')
+    const original = readFileSync(image)
+    writeFileSync(image, Buffer.concat([original, Buffer.from([0])]))
+    expect(recheck()).toBe('authorization_no_longer_valid')
+    writeFileSync(image, original)
+    expect(recheck()).toBeNull()
+    rmSync(path.join(space.root, 'authorization.json'))
+    expect(recheck()).toBe('authorization_no_longer_valid')
+  })
+
+  it('never treats a mock plan as authorized for a submission recheck', () => {
+    space = workspace()
+    const mock = plan({})
+    if (!mock.ok) throw new Error(mock.problems.join('; '))
+    expect(liveAuthorizationProblem(mock, { BROWSER_EVAL_RUN_ID: RUN_ID, BROWSER_EVAL_MANIFEST: 'manifest.json' }, { repoRoot: space.root, today: TODAY })).toBe('not_a_live_plan')
+  })
+
   it('takes the output directory and the server from the authorization only', () => {
     space = workspace(manifestJson({ defaults: { source: OWNER } }))
     const live = authorize()
@@ -247,6 +301,14 @@ describe('helpers', () => {
     expect(targetOrigin('https://verdictai-fawn.vercel.app')).toBe('https://verdictai-fawn.vercel.app')
     expect(targetOrigin('https://verdictai-fawn.vercel.app/')).toBe('https://verdictai-fawn.vercel.app')
     for (const value of ['verdictai-fawn.vercel.app', 'ftp://example.com', 'https://user:secret@example.com', 'https://example.com/?a=1', 'https://example.com/api/analyze', 'file:///C:/x']) expect(targetOrigin(value)).toBeNull()
+  })
+
+  it('requires https for every target that is not this machine', () => {
+    for (const value of ['http://verdictai-fawn.vercel.app', 'http://example.com', 'http://192.168.1.20:3000', 'http://10.0.0.5', 'http://localhost.example.com', 'http://my-pc:3000']) expect(targetOrigin(value)).toBeNull()
+    expect(targetOrigin('http://localhost:3220')).toBe('http://localhost:3220')
+    expect(targetOrigin('http://127.0.0.1:3220')).toBe('http://127.0.0.1:3220')
+    expect(targetOrigin('http://[::1]:3220')).toBe('http://[::1]:3220')
+    expect(targetOrigin('https://192.168.1.20')).toBe('https://192.168.1.20')
   })
 
   it('keeps results out of the tracked parts of the repository', () => {

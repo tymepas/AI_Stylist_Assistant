@@ -48,6 +48,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // A live batch ends at its first failed test: Playwright schedules nothing after it. This is one of several
+  // independent stops (browser-eval/batch.ts); a mock demonstration goes on, so its report shows every case.
+  maxFailures: plan.ok && plan.mode === 'live' ? 1 : 0,
   forbidOnly: true,
   timeout: 300_000,
   expect: { timeout: 15_000 },

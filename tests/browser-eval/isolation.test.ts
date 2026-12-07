@@ -54,6 +54,25 @@ describe('isolation from the other test commands', () => {
     expect(read(SPEC)).not.toMatch(/recordHar|recordVideo|storageState|launchPersistentContext|fullPage|\.retry|request\.post|fetch\(/)
   })
 
+  it('uploads verified bytes held in memory, never a file path, and submits a live case only after rechecking its authorization', () => {
+    const spec = read(SPEC)
+    // No path is ever given to the upload helper: the browser cannot read a file again after it was verified.
+    expect(spec).not.toMatch(/addPhoto\([^)]*(absolutePath|relativePath)/)
+    // Both uploads (the personal photo and the garment loop) pass a verified buffer, and there is no third call.
+    expect(spec.match(/await addPhoto\(/g)).toHaveLength(2)
+    expect(spec.match(/await addPhoto\(.*, images\.(person|garments\[index\])\)$/gm)).toHaveLength(2)
+    expect(spec).toContain('const images = loadVerifiedImages(resolved)')
+    // The recheck sits between the confirmed inputs and the one click that submits.
+    const recheck = spec.indexOf('liveAuthorizationProblem(ready, process.env')
+    const click = spec.indexOf('await analyzeButton(page).click()')
+    expect(recheck).toBeGreaterThan(spec.indexOf("throw new Error('inputs_not_confirmed')"))
+    expect(click).toBeGreaterThan(recheck)
+    expect(spec.match(/analyzeButton\(page\)\.click\(\)/g)).toHaveLength(1)
+    // Every case goes through the gate, and a live batch also ends at Playwright's first failed test.
+    expect(spec).toContain('await executeCase({')
+    expect(read('playwright.browser-eval.config.ts')).toContain("maxFailures: plan.ok && plan.mode === 'live' ? 1 : 0")
+  })
+
   it('results and local manifests are git-ignored', () => {
     const ignored = read('.gitignore').split(/\r?\n/)
     expect(ignored).toEqual(expect.arrayContaining(['browser-eval/results/', 'browser-eval/local/']))

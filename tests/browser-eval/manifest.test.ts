@@ -4,9 +4,10 @@
  */
 
 import { afterEach, describe, expect, it } from '@jest/globals'
+import { createHash } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { changedImages, checkAssets, comparisonGroups, parseManifest, resolveAssetRoot } from '@/browser-eval/manifest'
+import { checkAssets, comparisonGroups, loadVerifiedImages, parseManifest, resolveAssetRoot } from '@/browser-eval/manifest'
 import { manifestJson, REPO_ROOT, workspace, type Workspace } from '@/tests/helpers/browserEval'
 
 function problemsOf(json: unknown): string[] {
@@ -156,15 +157,38 @@ describe('image files', () => {
     expect(after.imageSetSha256).not.toBe(before)
   })
 
-  it('notices, right before a case uploads, an image that changed or disappeared after the batch was checked', () => {
+  it('hands the browser the very bytes whose hash was checked, under generic names, not a path to read again', () => {
+    const { run } = check()
+    const [, , outfit] = run().cases
+    const loaded = loadVerifiedImages(outfit)
+    if (!loaded.ok) throw new Error('expected verified images')
+    const sha256 = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex')
+    // The buffer that will be uploaded hashes to the digest that was checked (and, in a live run, authorized).
+    expect(sha256(loaded.person.buffer)).toBe(outfit.person.sha256)
+    expect(loaded.garments.map((upload) => sha256(upload.buffer))).toEqual(outfit.garments.map((image) => image.sha256))
+    expect([loaded.person, ...loaded.garments].map((upload) => [upload.name, upload.mimeType])).toEqual([
+      ['person.jpg', 'image/jpeg'],
+      ['garment-1.webp', 'image/webp'],
+      ['garment-2.jpg', 'image/jpeg'],
+      ['garment-3.png', 'image/png'],
+    ])
+
+    // The file is replaced on disk after it was loaded: what is uploaded is still the verified buffer.
+    const person = path.join(space.images, 'person.jpg')
+    writeFileSync(person, readFileSync(path.join(space.images, 'garment-trousers.jpg')))
+    expect(sha256(loaded.person.buffer)).toBe(outfit.person.sha256)
+    expect(sha256(readFileSync(person))).not.toBe(outfit.person.sha256)
+  })
+
+  it('refuses the whole case when an image changed or disappeared after the batch was checked: nothing is partly uploaded', () => {
     const { run } = check()
     const [single, , outfit] = run().cases
-    expect(changedImages(single)).toEqual([])
+    expect(loadVerifiedImages(single).ok).toBe(true)
     const jacket = path.join(space.images, 'garment-jacket.png')
     writeFileSync(jacket, Buffer.concat([readFileSync(jacket), Buffer.from([0])]))
-    expect(changedImages(single)).toEqual(['garment 1'])
+    expect(loadVerifiedImages(single)).toEqual({ ok: false, slots: ['garment 1'] })
     rmSync(path.join(space.images, 'person.jpg'))
-    expect(changedImages(outfit)).toEqual(['person', 'garment 3'])
+    expect(loadVerifiedImages(outfit)).toEqual({ ok: false, slots: ['person', 'garment 3'] })
   })
 
   it('takes the asset root from --asset-root when one is given', () => {

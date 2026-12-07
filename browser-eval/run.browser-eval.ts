@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { existsSync } from 'node:fs'
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test'
 import { GARMENT_MODE_LABELS } from '@/lib/constants/garmentModes'
 import { STORAGE_KEY as STYLE_DNA_STORAGE_KEY } from '@/lib/services/aiStyleProfileService'
@@ -28,10 +27,11 @@ import {
 import { parseMultipart } from '../e2e/support/network'
 import { ConsoleErrors } from '../e2e/support/test'
 import { blockAvailability, compareExpectation, evaluateExchange, overallStatus, type CapturedExchange, type Check, type ExchangeEvaluation } from './checks'
-import { changedImages, type ResolvedCase } from './manifest'
-import { describePlan, MOCK_SERVER_ENV, resolvePlan, type ReadyPlan } from './plan'
+import { AUTHORIZATION_STEP, executeCase, stopReason, type BatchFiles, type BatchState } from './batch'
+import { loadVerifiedImages, type ResolvedCase } from './manifest'
+import { describePlan, liveAuthorizationProblem, MOCK_SERVER_ENV, resolvePlan, type ReadyPlan } from './plan'
 import { CASE_RECORD_FORMAT, UNAVAILABLE, type CaseRecord } from './report'
-import { REPO_ROOT, runPaths, screenshotFile, writeCaseRecord, writeStop } from './support/runFiles'
+import { readCaseRecords, readRun, readStop, REPO_ROOT, screenshotFile, writeCaseRecord, writeStop } from './support/runFiles'
 
 /**
  * The browser evaluation runner. Started only by `npm run eval:browser`
@@ -59,6 +59,20 @@ const RUNNER_BLOCKED = /ERR_BLOCKED_BY_CLIENT/
 /** Marks the page furniture that is hidden while the result area is captured. */
 const HIDDEN_FOR_CAPTURE = 'data-browser-eval-hidden'
 
+/** The files of this run, and what this process knows about a stop. See batch.ts for how the two are used. */
+const FILES: BatchFiles = {
+  readRun: () => (plan.ok ? readRun(plan.runDir) : null),
+  readCaseRecords: () => (plan.ok ? readCaseRecords(plan.runDir) : []),
+  readStop: () => (plan.ok ? readStop(plan.runDir) : null),
+  writeCaseRecord: (record) => {
+    if (plan.ok) writeCaseRecord(plan.runDir, record)
+  },
+  writeStop: (stop) => {
+    if (plan.ok) writeStop(plan.runDir, stop)
+  },
+}
+const STATE: BatchState = { stopped: null }
+
 test('plan: manifest, images and authorization', () => {
   for (const line of describePlan(plan)) console.log(line)
   expect(plan.ok, 'The run was refused. The reasons are listed above, after "status: REFUSED".').toBe(true)
@@ -81,13 +95,24 @@ if (plan.ok && !plan.preflight) {
           new URL(plan.baseURL).hostname === 'localhost'
         if (!ownMockServer) throw new Error('A mock run was refused: the runner did not start its own mock-mode server with an empty API key.')
       }
-      // A stopped batch runs nothing more. A skipped case leaves no record and is reported as not executed.
-      test.skip(existsSync(runPaths(plan.runDir).stop), 'the batch stopped at an earlier case')
-      if (plan.paceSeconds > 0 && resolved.case.order > 1) await new Promise((resolve) => setTimeout(resolve, plan.paceSeconds * 1000))
-
-      const record = await runCase(browser, plan, resolved)
-      writeCaseRecord(plan.runDir, record)
-      if (record.stop) writeStop(plan.runDir, { case_id: record.case_id, reason: record.stop })
+      // Whether this case may start is decided from what earlier cases left on disk (batch.ts). A live case starts
+      // only when every earlier case has a clean record; a stop file, a failed or missing record, or a stop noted in
+      // this process all refuse it. A refused case opens no browser, sends nothing and leaves no record.
+      const execution = await executeCase({
+        mode: plan.mode,
+        plannedIds: plan.manifest.cases.map((entry) => entry.id),
+        caseId: resolved.case.id,
+        files: FILES,
+        state: STATE,
+        run: async () => {
+          if (plan.paceSeconds > 0 && resolved.case.order > 1) await new Promise((resolve) => setTimeout(resolve, plan.paceSeconds * 1000))
+          return runCase(browser, plan, resolved)
+        },
+      })
+      test.skip(execution.outcome === 'skipped', execution.outcome === 'skipped' ? execution.reason : '')
+      // The case ran but could not be recorded. The batch is stopped: the next case finds no record of this one.
+      if (execution.outcome !== 'recorded') throw new Error(`${resolved.case.id}: the case could not be recorded (${execution.outcome === 'not_recorded' ? execution.reason : 'unknown'}). The batch was stopped.`)
+      const record = execution.record
 
       const failedTechnical = record.checks.filter((check) => check.category === 'technical' && check.status === 'fail').map((check) => check.id)
       const failedIntegrity = record.checks.filter((check) => check.category === 'integrity' && check.status === 'fail').map((check) => check.id)
@@ -225,9 +250,12 @@ async function runCase(browser: Browser, ready: ReadyPlan, resolved: ResolvedCas
   }
 
   try {
-    // The files are read again and compared with the bytes that were checked (and, in a live run, authorized).
-    step = 'recheck_images'
-    if (changedImages(resolved).length > 0) throw new Error('image_changed_after_check')
+    // Each image is read into memory once and accepted only if those bytes have the hash that was checked for the
+    // batch (in a live run, the hash the authorization covers). These buffers are what is uploaded below: the disk is
+    // not read again, so the bytes the page receives are the bytes that were verified here.
+    step = 'load_verified_images'
+    const images = loadVerifiedImages(resolved)
+    if (!images.ok) throw new Error('image_changed_after_check')
 
     step = 'open_browser'
     // A new context per case: no cookies, storage or uploaded files from another case. Nothing is recorded by the browser.
@@ -245,7 +273,7 @@ async function runCase(browser: Browser, ready: ReadyPlan, resolved: ResolvedCas
     check('no_result_shown_before_submission', (await decisionReport(page).count()) === 0)
 
     step = 'upload_personal_photo'
-    await addPhoto(page, PERSONAL_PHOTO_LABEL, resolved.person.absolutePath)
+    await addPhoto(page, PERSONAL_PHOTO_LABEL, images.person)
     await continueTo(page, STEP_HEADING.mode)
 
     step = 'choose_garment_mode'
@@ -253,8 +281,8 @@ async function runCase(browser: Browser, ready: ReadyPlan, resolved: ResolvedCas
     await continueTo(page, GARMENT_STEP_HEADING[entry.mode])
 
     step = 'upload_garment_images'
-    for (let index = 0; index < resolved.garments.length; index += 1) {
-      await addPhoto(page, garmentSlotLabel(entry.mode, index), resolved.garments[index].absolutePath)
+    for (let index = 0; index < images.garments.length; index += 1) {
+      await addPhoto(page, garmentSlotLabel(entry.mode, index), images.garments[index])
     }
     await continueTo(page, STEP_HEADING.occasion)
 
@@ -285,6 +313,14 @@ async function runCase(browser: Browser, ready: ReadyPlan, resolved: ResolvedCas
     check('saved_summaries_are_off', review.savedSummaries === null && review.autoSave === null)
     // Nothing is sent unless every input is confirmed.
     if (uiChecks.some((entryCheck) => entryCheck.status === 'fail')) throw new Error('inputs_not_confirmed')
+
+    // A live case submits only if, at this moment, the batch is still authorized exactly as it was planned: the
+    // manifest, the image files and the authorization file are read again and checked against today's date.
+    if (ready.mode === 'live') {
+      step = AUTHORIZATION_STEP
+      const problem = liveAuthorizationProblem(ready, process.env, { repoRoot: REPO_ROOT })
+      if (problem) throw new Error(problem)
+    }
 
     step = 'submit'
     const answered = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === ANALYZE_ENDPOINT, { timeout: RESPONSE_TIMEOUT_MS })
@@ -378,7 +414,8 @@ async function runCase(browser: Browser, ready: ReadyPlan, resolved: ResolvedCas
     // The class of the error, or a fixed code thrown above. A message is kept only in a mock run, where the page holds canned text.
     const name = error instanceof Error ? error.name : 'Error'
     const message = error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : ''
-    failure = message === 'inputs_not_confirmed' || message === 'image_changed_after_check' ? message : ready.mode === 'mock' ? `${name}: ${message}` : name
+    const fixedCode = message === 'inputs_not_confirmed' || message === 'image_changed_after_check' || step === AUTHORIZATION_STEP
+    failure = fixedCode ? message : ready.mode === 'mock' ? `${name}: ${message}` : name
     // A request that was sent but not answered may still have reached the model: it counts, and it is not repeated.
     if (!evaluation && exchange.analyzeRequests > 0) evaluation = evaluateExchange(entry, ready.expectedProvenance, exchange)
   } finally {
@@ -391,11 +428,13 @@ async function runCase(browser: Browser, ready: ReadyPlan, resolved: ResolvedCas
   const outcome = evaluation?.outcome ?? null
   // What the exchange itself calls for: wrong provenance, a refused or invalid answer, no answer, or a request count other than one.
   const exchangeStop = evaluation?.stop ?? (exchange.analyzeRequests > 1 ? 'unexpected_request_count' : null)
-  // A case that stops the batch is a failed case, even when its answer was a well-formed result: a mock answer in a
-  // live run is not a result of that run, so it is neither counted as completed nor offered for fashion review.
-  const status: CaseRecord['execution']['status'] = failed || exchangeStop ? 'failed' : outcome === 'complete' ? 'completed' : outcome === 'abstained' ? 'abstained' : 'failed'
-  // A live batch also stops at any other failed case. A mock batch stops only for the reasons above.
-  const stop = exchangeStop ?? (status === 'failed' && ready.mode === 'live' ? `technical_failure_at_${step}` : null)
+  // A case whose exchange stops the batch, or whose technical checks failed, is a failed case even when its answer
+  // was a well-formed result: a mock answer in a live run is not a result of that run, so it is neither counted as
+  // completed nor offered for fashion review.
+  const technicalCheckFailed = checks.some((entryCheck) => entryCheck.category === 'technical' && entryCheck.status === 'fail')
+  const status: CaseRecord['execution']['status'] = failed || exchangeStop || technicalCheckFailed ? 'failed' : outcome === 'complete' ? 'completed' : outcome === 'abstained' ? 'abstained' : 'failed'
+  // In a live run every failed step, authorization problem and failed check also stops the batch (batch.ts).
+  const stop = stopReason({ mode: ready.mode, exchangeStop, failedStep: failed ? step : null, checks })
   failure = failure ?? exchangeStop
   const estimate = ready.facts.estimate?.perCaseMicroUsd[entry.order - 1] ?? null
 

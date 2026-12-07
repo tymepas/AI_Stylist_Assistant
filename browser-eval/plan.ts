@@ -264,6 +264,37 @@ export function resolvePlan(env: Record<string, string | undefined>, options: Pl
   }
 }
 
+/**
+ * Checks, immediately before a live case submits, that the batch is still
+ * authorized as it was planned. The manifest, the image files and the
+ * authorization file are read again and the whole plan is resolved again
+ * with the current date: an authorization that has expired, been edited,
+ * been removed or no longer matches the manifest or the images since the
+ * batch started is a reason not to submit. Returns a fixed code, or null
+ * when the batch may go on.
+ *
+ * It does not compare with the uploaded bytes: those were verified against
+ * the planned digests when the case began (manifest.ts, loadVerifiedImages).
+ */
+export function liveAuthorizationProblem(planned: ReadyPlan, env: Record<string, string | undefined>, options: PlanOptions): string | null {
+  if (planned.mode !== 'live' || !planned.authorization) return 'not_a_live_plan'
+  let current: Plan
+  try {
+    current = resolvePlan(env, options)
+  } catch {
+    return 'authorization_cannot_be_rechecked'
+  }
+  if (!current.ok) return 'authorization_no_longer_valid'
+  const same =
+    current.mode === 'live' &&
+    current.baseURL === planned.baseURL &&
+    current.runDir === planned.runDir &&
+    current.facts.manifestSha256 === planned.facts.manifestSha256 &&
+    current.assets.imageSetSha256 === planned.assets.imageSetSha256 &&
+    JSON.stringify(current.authorization) === JSON.stringify(planned.authorization)
+  return same ? null : 'authorization_changed_during_the_run'
+}
+
 /** The lines a preflight prints. No image path, no value from the authorization file other than the target. */
 export function describePlan(plan: Plan): string[] {
   const { facts } = plan

@@ -33,7 +33,8 @@ export const VERDICT_BANDS = ['Highly Recommended', 'Recommended', 'Consider Alt
  *
  * - person `synthetic`: a drawing or rendering that shows no real person.
  * - person `owner`: the product owner's own photograph.
- * - person `consented_participant`: another adult's photograph, used with that person's permission.
+ * - person `consented_participant`: another adult's photograph. It can be stated, so that a manifest is truthful,
+ *   but no run processes it: the pilot is owner-only (authorization.ts).
  * - garments `synthetic`: drawings (the committed test fixtures).
  * - garments `ai_generated`: renderings made by an image generator for this evaluation.
  * - garments `photographed`: photographs of real garments.
@@ -294,25 +295,51 @@ export function checkAssets(manifest: EvalManifest, assetRoot: string): AssetChe
   return { problems, cases, distinctFiles: checked.size, imageSlots, imageSetSha256: digest.digest('hex') }
 }
 
+/** An image as it is handed to the browser: bytes held in memory, never a path the browser would read again. */
+export interface VerifiedUpload {
+  /** A generic name by slot (`person.jpg`, `garment-2.png`). The file's own name is not given to the page. */
+  name: string
+  mimeType: string
+  buffer: Buffer
+}
+
+export type VerifiedImages = { ok: true; person: VerifiedUpload; garments: VerifiedUpload[] } | { ok: false; slots: string[] }
+
+const EXTENSION_MIME: Record<string, { extension: string; mimeType: string }> = {
+  '.jpg': { extension: 'jpg', mimeType: 'image/jpeg' },
+  '.jpeg': { extension: 'jpg', mimeType: 'image/jpeg' },
+  '.png': { extension: 'png', mimeType: 'image/png' },
+  '.webp': { extension: 'webp', mimeType: 'image/webp' },
+}
+
 /**
- * The slots of a case whose file is no longer the one that was checked: its
- * bytes changed, or it cannot be read any more. The runner calls this
- * immediately before a case uploads anything, so an image that changed after
- * the batch was checked (and, in a live run, after the authorization's digest
- * was matched) is not uploaded. It narrows the gap between check and upload
- * to the moment between this read and the browser's own read of the file; it
- * does not lock the files.
+ * Reads every image of a case into memory once and accepts it only if the
+ * SHA-256 of those exact bytes is the one that was checked for the batch (in
+ * a live run, the one covered by the authorization's image-set digest). The
+ * runner uploads these buffers, so the bytes the browser receives are the
+ * bytes that were hashed here: a file that is changed on disk afterwards
+ * cannot reach the page, because the disk is not read again.
+ *
+ * `ok: false` names the slots whose file changed or cannot be read. Nothing
+ * is returned for any slot in that case, so a case is never partly uploaded.
  */
-export function changedImages(resolved: ResolvedCase): string[] {
-  return [resolved.person, ...resolved.garments]
-    .filter((image) => {
-      try {
-        return createHash('sha256').update(readFileSync(image.absolutePath)).digest('hex') !== image.sha256
-      } catch {
-        return true
-      }
-    })
-    .map((image) => image.slot)
+export function loadVerifiedImages(resolved: ResolvedCase): VerifiedImages {
+  const failed: string[] = []
+  const load = (image: ResolvedImage, name: string): VerifiedUpload | null => {
+    const kind = EXTENSION_MIME[path.extname(image.absolutePath).toLowerCase()]
+    try {
+      const buffer = readFileSync(image.absolutePath)
+      if (kind && createHash('sha256').update(buffer).digest('hex') === image.sha256) return { name: `${name}.${kind.extension}`, mimeType: kind.mimeType, buffer }
+    } catch {
+      // Unreadable: reported with the slots that changed.
+    }
+    failed.push(image.slot)
+    return null
+  }
+  const person = load(resolved.person, 'person')
+  const garments = resolved.garments.map((image, index) => load(image, `garment-${index + 1}`))
+  if (failed.length > 0 || !person || garments.some((garment) => garment === null)) return { ok: false, slots: failed }
+  return { ok: true, person, garments: garments as VerifiedUpload[] }
 }
 
 /** SHA-256 of the manifest file exactly as it is on disk. An authorization names it, so an edited manifest is not approved. */

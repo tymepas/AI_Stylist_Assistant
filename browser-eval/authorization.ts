@@ -32,7 +32,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { canonicalPath, isContained, isPrivatePath } from '@/evaluation/authorization'
 import { estimateMaxCostMicroUsd, resolveModelConfig, SUPPORTED_MODEL_IDS } from '@/lib/services/openai/modelConfig'
-import { PERSON_SOURCES, type AssetCheck, type EvalManifest } from './manifest'
+import type { AssetCheck, EvalManifest } from './manifest'
 
 export const AUTHORIZATION_FORMAT = 'verdict-browser-eval-authorization/1'
 /** The same phrase the benchmark requires for a billable run. */
@@ -41,6 +41,8 @@ export const LIVE_OPT_IN = 'I_ACCEPT_OPENAI_CHARGES'
 export const MAX_AUTHORIZED_USD = 5
 /** Longest pause between cases an authorization may ask for (ten minutes). */
 export const MAX_PACE_SECONDS = 600
+/** The only person-photo source class a live run processes, besides synthetic drawings. */
+export const LIVE_PERSON_SOURCE = 'owner'
 
 const SHA256 = /^[0-9a-f]{64}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -70,8 +72,12 @@ const authorizationSchema = z
         external_ai_processing: z.literal(true, { error: 'must be true for a live batch' }),
         /** The results and screenshots may be kept in output_dir. */
         output_retention: z.literal(true, { error: 'must be true: a batch whose results may not be kept is not run' }),
-        /** The person-photo source classes this authorization covers. */
-        person_sources: z.array(z.enum(PERSON_SOURCES)).min(1),
+        /**
+         * The person-photo source classes this authorization covers. Only `owner` is accepted: the pilot uses the
+         * product owner's own photograph and no one else's. Another person's photograph is refused whatever is
+         * written here.
+         */
+        person_sources: z.array(z.literal(LIVE_PERSON_SOURCE, { error: `only ${LIVE_PERSON_SOURCE} is supported: the pilot uses the owner's own photograph` })).length(1, `must be exactly ["${LIVE_PERSON_SOURCE}"]`),
       })
       .strict(),
     /** An existing directory, absolute. Results go to <output_dir>/live/<run id>/. */
@@ -98,7 +104,15 @@ function isDate(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 }
 
-/** The origin of a target, or null when it is not a plain http(s) origin without path, query or credentials. */
+/** Hosts that are this machine. Only these may be reached over plain http. */
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+
+/**
+ * The origin of a target, or null when it is not acceptable: it must be a
+ * plain origin without path, query or credentials, and it must use https
+ * unless it is this machine (localhost, 127.0.0.1 or [::1]). Photographs are
+ * never sent to another host over an unencrypted connection.
+ */
 export function targetOrigin(value: string): string | null {
   let url: URL
   try {
@@ -106,7 +120,7 @@ export function targetOrigin(value: string): string | null {
   } catch {
     return null
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname))) return null
   if (url.username || url.password || url.search || url.hash) return null
   if (url.pathname !== '/' && url.pathname !== '') return null
   return url.origin
@@ -183,11 +197,12 @@ export function authorizationProblems(input: AuthorizationCheckInput): string[] 
     problems.push(`authorization: approved_case_ids must be exactly the manifest's ${ids.length} case id(s), in the manifest's order`)
   }
 
-  if (targetOrigin(authorization.target_url) === null) problems.push('authorization: target_url must be an http(s) origin with no path, query or credentials')
+  if (targetOrigin(authorization.target_url) === null) problems.push('authorization: target_url must be an https origin with no path, query or credentials (http is accepted only for localhost)')
 
+  // Owner-only: whatever the authorization says, a live run processes the owner's own photograph and no other person's.
   for (const entry of manifest.cases) {
-    if (entry.source.person !== 'synthetic' && !authorization.processing.person_sources.includes(entry.source.person)) {
-      problems.push(`${entry.id}: the person photo's source class is not covered by authorization.processing.person_sources`)
+    if (entry.source.person !== 'synthetic' && entry.source.person !== LIVE_PERSON_SOURCE) {
+      problems.push(`${entry.id}: only the owner's own photograph is processed in a live run (the pilot is owner-only)`)
     }
   }
 

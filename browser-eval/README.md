@@ -103,7 +103,7 @@ One JSON file per batch. `fixtures/manifest.mock.json` is the demonstration; `fi
 | `expectedBehavior` | What a reviewer should look for. Shown in the report; never scored. |
 | `acceptedVerdictBands` | Optional. Bands a person accepted for the case beforehand. The report says whether the result is within them. |
 | `reviewNotes` | Free text for the reviewer. |
-| `source` | Where the images come from: `person` is `synthetic`, `owner` or `consented_participant`; `garments` is `synthetic`, `ai_generated` or `photographed`. On the case, or in `defaults`. |
+| `source` | Where the images come from: `person` is `synthetic`, `owner` or `consented_participant`; `garments` is `synthetic`, `ai_generated` or `photographed`. On the case, or in `defaults`. A live run processes only `synthetic` and `owner` person photos: `consented_participant` can be stated truthfully, and is then refused. |
 
 Nothing is guessed or replaced. A label the application does not offer, a wrong number of images for the mode, a repeated id, a missing file, a file whose content is not the format its name says, or a path that leaves the asset root refuses the whole batch before anything is opened. Cases run in the order they are written.
 
@@ -117,14 +117,14 @@ A live batch needs a small JSON file written by the product owner (template: `fi
 | --- | --- |
 | `batch` | The manifest's `batch`. |
 | `manifest_sha256`, `image_set_sha256` | Copied from the preflight. If the manifest or any image changes afterwards, the authorization no longer matches and the batch is refused. |
-| `target_url` | The origin the browser opens, for example `https://example.com`. No path. It may be the production site: naming it here is what authorizes it as the target. |
+| `target_url` | The origin the browser opens, for example `https://example.com`. No path. It must use `https`; plain `http` is accepted only for this machine (`localhost`, `127.0.0.1`, `[::1]`). It may be the production site: naming it here is what authorizes it as the target. |
 | `approved_case_ids` | Exactly the manifest's case ids, in order. |
 | `max_usd` | The spending limit for the batch, at most 5. |
 | `model_for_estimate` | The model the target is configured with (`gpt-6.1-terra` or `gpt-4.1`). Used for the estimate only. |
 | `spend_guard_confirmed` | `true`: you confirm that the target's spend guard is configured and active. |
 | `processing.external_ai_processing` | `true`: these images may be sent to the model provider through the application. |
 | `processing.output_retention` | `true`: the results and screenshots may be kept in `output_dir`. |
-| `processing.person_sources` | The person-photo source classes covered, for example `["owner"]`. A case whose person photo is of another class is refused. |
+| `processing.person_sources` | Exactly `["owner"]`. The pilot is owner-only: a live run processes the product owner's own photograph and no other person's, and no value here can widen that. |
 | `output_dir` | An existing directory, absolute. Results go to `<output_dir>/live/<run id>/`. Inside the repository only `benchmark/results/` and `benchmark/data/` are accepted; anywhere outside it is accepted. Choose a folder that only your own account can read; the runner does not set permissions. An encrypted volume is optional. |
 | `expires_on` | The last day (UTC) the authorization may be used. |
 | `pace_seconds` | Optional. Seconds to wait between cases. The application allows six analyses per ten minutes per address, so a batch of more than six cases needs about 110. |
@@ -133,7 +133,8 @@ What it is and is not:
 
 - It is the owner's statement for one exact batch. The runner checks that the statement is complete, matches the files and has not expired. It cannot check that permission was really given, and it never writes this file.
 - It is separate from the consented-evaluation ledger (`evaluation/authorizationCore.cjs`), which governs `consented_evaluation` benchmark cases and is unchanged. The runner does not read that ledger, and a browser batch produces no benchmark recording.
-- A photo of another person needs that person's permission for processing by the model provider and for keeping the results, obtained and kept by the owner. Listing `consented_participant` in `person_sources` is the owner stating that it exists.
+- Another person's photograph is not supported. A case whose person source is `consented_participant` is refused in a live run, and an authorization that lists anything but `owner` is not valid. Supporting it would be a separate, reviewed change.
+- It is checked twice: when the batch is planned, and again immediately before every case submits. The second check reads the manifest, the image files and the authorization file again and uses the current date, so an authorization that expired, was edited or was removed while the batch was running stops it before the next request.
 
 ## Spending
 
@@ -144,7 +145,18 @@ What it is and is not:
 - **Number of requests.** One case sends one analysis request. A second `POST /api/analyze` in the same case is aborted inside the browser before it is sent, and the batch stops. Cases run one at a time. Nothing is retried, and a request that got no answer is counted as sent.
 - **Cost of a run.** The API response carries no model, token or cost information, so the report states them as unavailable and shows the reservation estimate, labelled as an estimate. It is not a bill and not a guaranteed maximum: the per-image token bound it rests on is an assumption that has not been measured. Read the actual spend in the provider's dashboard.
 
-A batch stops, and later cases are not run, when: the request count of a case is not one; a response's `X-Verdict-Analysis-Mode` is not the expected one (`mock` in a mock run, `openai` in a live run; missing or anything else counts as wrong); the answer is HTTP 429 or 503 (the spend guard or a rate limit) or any other HTTP error; the application's validation refuses the answer (including a verdict that is not what `computeVerdict` gives for its ratings); a submitted request gets no answer; and, in a live run, any technical failure of a case.
+A batch stops, and later cases are not run, when: the request count of a case is not one; a response's `X-Verdict-Analysis-Mode` is not the expected one (`mock` in a mock run, `openai` in a live run; missing or anything else counts as wrong); the answer is HTTP 429 or 503 (the spend guard or a rate limit) or any other HTTP error; the application's validation refuses the answer (including a verdict that is not what `computeVerdict` gives for its ratings); a submitted request gets no answer; or a case cannot be recorded.
+
+A live batch also stops after any failed step of the browser workflow, an authorization that no longer holds, any failed technical check and any failed integrity check. That includes a valid result whose optional blocks came back unavailable or partial: the pilot stops there so the finding is looked at before more is spent. A mock demonstration goes on past those, so its report shows every case.
+
+Stopping does not rest on one mechanism (`batch.ts`):
+
+1. A case starts only if every earlier case left a record on disk and, in a live batch, each of those records is clean. A missing record counts against starting, so a case that could not be recorded stops the batch even if nothing else was written.
+2. A stop file, `stop.json`, is written when a case calls for a stop.
+3. A flag in the running process is set before either file is written.
+4. In a live run Playwright itself schedules nothing after the first failed test.
+
+A case that is refused opens no browser and sends nothing.
 
 ## What a run writes
 
@@ -170,7 +182,7 @@ A block that is unavailable is reported as unavailable, never as empty. A case i
 ## Privacy
 
 - A person photo that is not `synthetic` is refused in a mock run before any image file is opened.
-- Every image is hashed when the batch is checked, and read and hashed again immediately before its case uploads anything. A file that changed in between is not uploaded: the case fails at `recheck_images`, and a live batch stops. This narrows the gap to the moment between that read and the browser's own read of the file; it does not lock the files.
+- The bytes that are uploaded are the bytes that were verified. Every image is hashed when the batch is checked. When its case begins, each file is read into memory once, the SHA-256 of that buffer is compared with the checked digest, and the buffer itself is handed to the browser; the file is not read from disk again. A file that changed since the check is not uploaded: the case fails at `load_verified_images` with nothing uploaded, and a live batch stops. The page receives generic file names (`person.jpg`, `garment-1.png`), never the file's own name or path.
 - Each case runs in a new browser context, which is closed when the case ends. No trace, video, HAR or browser profile is recorded, and there are no automatic failure screenshots.
 - A screenshot is of the result element only, never the page. Before capturing, the runner checks that the element contains no image or embedded element, no object-URL background, and none of the batch's file names or folders; if it does, no screenshot is taken and the reason is recorded. The page's sticky header and sidebar are hidden for the capture so they cannot cover the result.
 - The console shows case ids, fixed codes and counts. No response text and no image path is printed. In a live run a failure is recorded as a step name and an error class only.
@@ -186,6 +198,7 @@ browser-eval/
   manifest.ts        the manifest and the image checks
   authorization.ts   the owner's authorization of a live batch
   checks.ts          objective checks on one case
+  batch.ts           when a case may start and when a batch stops
   report.ts          records, summary, comparison, CSV and HTML
   run.browser-eval.ts  the browser workflow, one test per case
   support/           run files, global setup and teardown
