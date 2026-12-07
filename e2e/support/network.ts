@@ -140,7 +140,7 @@ export class NetworkGuard {
  * Splits a multipart/form-data body into its text fields and files. Enough for
  * what the app sends (no nested parts, no encoded headers); not a general parser.
  */
-function parseMultipart(request: Request): CapturedUpload {
+export function parseMultipart(request: Request): CapturedUpload {
   const upload: CapturedUpload = { fields: {}, files: [] }
   const body = request.postDataBuffer()
   const boundary = /boundary=(.+)$/.exec(request.headers()['content-type'] ?? '')?.[1]

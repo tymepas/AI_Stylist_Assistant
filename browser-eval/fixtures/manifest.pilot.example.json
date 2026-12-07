@@ -1,0 +1,53 @@
+{
+  "format": "verdict-browser-eval-manifest/1",
+  "batch": "browser-pilot-v1",
+  "description": "Three-case practical pilot. EXAMPLE ONLY: copy this file to a private place (browser-eval/local/ is git-ignored), set assetRoot to the folder that holds people/ and garments_generated/, and review every value before a live run. Style preference: Classic alone, as decided by the product owner (the application offers no style named Elegant).",
+  "assetRoot": "REPLACE-WITH-THE-ABSOLUTE-PATH-OF-THE-PILOT-IMAGE-FOLDER",
+  "defaults": {
+    "stylePreferences": ["Classic"],
+    "favoriteColors": ["Navy", "Black", "Beige"],
+    "source": { "person": "owner", "garments": "ai_generated" }
+  },
+  "cases": [
+    {
+      "id": "browser-pilot-001",
+      "person": "people/g01-photo.jpg",
+      "garments": ["garments_generated/g01-blazer-front.png"],
+      "mode": "single",
+      "occasion": "Corporate Interview",
+      "comparisonGroup": "pilot-g01",
+      "expectedBehavior": [
+        "Recognize the uploaded navy blazer",
+        "Judge suitability and formality for the selected occasion",
+        "Reason about the uploaded garment, not the clothing in the personal photograph"
+      ]
+    },
+    {
+      "id": "browser-pilot-002",
+      "person": "people/g01-photo.jpg",
+      "garments": ["garments_generated/g01-blazer-front.png", "garments_generated/g01-blazer-back.png"],
+      "mode": "same_garment_views",
+      "occasion": "Corporate Interview",
+      "comparisonGroup": "pilot-g01",
+      "expectedBehavior": [
+        "Treat the two images as views of one intended garment",
+        "Show whether the second view changes grounding, confidence, ratings or reasoning",
+        "No invented details and no contradictory observations"
+      ],
+      "reviewNotes": "The two renderings differ slightly in shape and pocket details; they are renderings of one fictional design, not photographs of one physical garment."
+    },
+    {
+      "id": "browser-pilot-003",
+      "person": "people/g01-photo.jpg",
+      "garments": ["garments_generated/o01-shirt.png", "garments_generated/o01-trousers.png", "garments_generated/o01-blazer.png"],
+      "mode": "outfit_items",
+      "occasion": "Client Meeting",
+      "expectedBehavior": [
+        "Process all three separate garments",
+        "Recognize each garment",
+        "Judge the outfit's compatibility, overall formality and suitability for the occasion",
+        "No missing, confused or invented outfit component"
+      ]
+    }
+  ]
+}

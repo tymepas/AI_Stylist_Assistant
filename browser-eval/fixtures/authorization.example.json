@@ -1,0 +1,19 @@
+{
+  "format": "verdict-browser-eval-authorization/1",
+  "batch": "browser-pilot-v1",
+  "manifest_sha256": "REPLACE-WITH-manifest_sha256-PRINTED-BY-THE-PREFLIGHT",
+  "image_set_sha256": "REPLACE-WITH-image_set_sha256-PRINTED-BY-THE-PREFLIGHT",
+  "target_url": "https://REPLACE-WITH-THE-TARGET-ORIGIN",
+  "approved_case_ids": ["browser-pilot-001", "browser-pilot-002", "browser-pilot-003"],
+  "max_usd": 0.5,
+  "model_for_estimate": "gpt-6.1-terra",
+  "spend_guard_confirmed": false,
+  "processing": {
+    "external_ai_processing": false,
+    "output_retention": false,
+    "person_sources": ["owner"]
+  },
+  "output_dir": "REPLACE-WITH-AN-EXISTING-PRIVATE-DIRECTORY",
+  "expires_on": "2000-01-01",
+  "pace_seconds": 0
+}

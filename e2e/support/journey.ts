@@ -28,7 +28,7 @@ export const STEP_HEADING = {
   review: 'Review and analyze',
 } as const
 
-const GARMENT_STEP_HEADING: Record<GarmentMode, string> = {
+export const GARMENT_STEP_HEADING: Record<GarmentMode, string> = {
   single: 'Add the garment',
   same_garment_views: 'Add views of the garment',
   outfit_items: 'Add the outfit items',
