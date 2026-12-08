@@ -1,6 +1,92 @@
 # Roadmap
 
-Status as of `main` at `5750dbd` (2026-12-05, after PR #38, the colour consistency correction). Backlog H1-A (golden dataset sourcing pilot and human-review preparation) is in progress on branch `feat/golden-v1-human-review`; no golden image has been sourced and no case reviewed. H1-A3 (private `consented_evaluation` source with a git-ignored authorization ledger, developer tooling only) is implemented on the same branch and pending review. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `b827753` (2026-12-07, after PR #42, the browser evaluation runner), with the product owner's decisions up to 2026-12-09. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+
+## Stages
+
+### Stage 1: Engineering Foundation
+
+Complete.
+
+### Stage 2: AI Reliability and Evaluation
+
+The practical technical baseline is accepted. Practical live execution and the scoped technical reliability assessment are closed. Two things are not complete:
+
+- **Human fashion-quality review** is outstanding, and is required before Stage 3 implementation.
+- **H1 and H2** (the human-reviewed golden dataset and a measured baseline on it) are deferred as unmet requirements.
+
+**Accepted practical baseline.** Thirty cases run live through the browser runner on 2026-12-07 and 2026-12-08.
+
+| Metric | Result |
+|---|---:|
+| Unique evaluated cases | 30 |
+| Historical attempts | 31 |
+| Recorded analysis requests | 30 |
+| Complete responses | 29 |
+| Abstentions | 1 |
+| Objective case passes | 29 |
+| Objective case pass rate | 96.67% |
+| Attempt-level execution success | 96.77% |
+| Passed objective checks | 958 |
+| Failed objective checks | 2 |
+| Not-applicable checks | 51 |
+| Scored verdicts matching independent calculations | 29/29 |
+| Human-reviewed cases | 0 |
+
+**The 96.67% is not fashion accuracy.** It is the share of cases that passed every applicable objective check: the workflow ran, the response was valid, the verdict matched its ratings and the expected blocks were present.
+
+- **Case 013** was an evidence-integrity failure: its observations and rating evidence were unavailable. Its ratings were valid and its verdict was calculated correctly.
+- **Case 020** was interrupted before submission and later recovered in a separate run. Both attempts are counted.
+- **Case 030** abstained on a non-garment image, and the abstention passed every applicable objective check. An abstention is a valid outcome, not a technical failure; human judgment of it is outstanding.
+
+Limits of this baseline:
+
+- one personal photograph and one preference profile;
+- AI-generated garment images, with one recorded response per case;
+- no Style DNA coverage and no measure of Shopping Advisor quality;
+- no independent human reference judgments, so no measured fashion accuracy;
+- no claim of repeatability, and no generalization to representative Production traffic.
+
+### Stage 2.1: Engineering Cleanup and Workspace Consolidation
+
+| Step | Status |
+|---|---|
+| 2.1A: workspace audit | Completed |
+| 2.1B: approved documentation and organization work | In progress |
+| 2.1C: final integrity and baseline verification | Pending |
+
+### Stage 3: Fashion Intelligence 2.0
+
+Planned; not implemented and not authorized. It follows Stage 2.1, and the human fashion-quality review is required before any implementation decision. Possible topics, for evidence-led discovery only:
+
+- recommendation severity and scoring policy;
+- style preference reasoning;
+- multi-item recognition and evidence integrity;
+- garment grounding;
+- consistency of explanations and summaries;
+- uncertainty and confidence calibration;
+- colour and seasonality intelligence;
+- evaluation coverage.
+
+None is an approved scoring or prompt change.
+
+### Stage 4: Advanced AI Architecture
+
+Conditional future work. Retrieval (RAG), orchestration, fine-tuning or custom models need measurable justification first.
+
+### Stage 5: Personalization
+
+Future Style DNA and Shopping Advisor development.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Stages 1 to 5 | The current plan, above |
+| Stage 2.1A, 2.1B, 2.1C | Audit, approved work and final verification within Stage 2.1 |
+| H1, H2 | The golden dataset (sourced and human-reviewed), and a measured baseline on it. Deferred, unmet |
+| Phases 1 to 4, Milestones 0 to 4 | Earlier product development. Not the same as Stages |
+| "Stage" in older changelog entries | Steps of the work they describe. Not the current Stages |
 
 ## Released (merged to `main`, which deploys to Production)
 
@@ -30,25 +116,28 @@ Status as of `main` at `5750dbd` (2026-12-05, after PR #38, the colour consisten
 | Deterministic verdict rounding (D) | `computeVerdict` rounds exactly half up with integer arithmetic: 43 weighted rating combinations show 0.1 higher, 2 of them one band higher; weights, thresholds and the no-score case unchanged; saved summaries keep the values they were saved with; no evaluation baseline replaced. Production deployment of `5aa7d0e` verified | PR #36 (2026-12-05) |
 | Browser verdict integrity (E) | The browser compares each complete result's score and band with the shared `computeVerdict` and refuses a contradictory one ("Verdict Could Not Be Verified"); `X-Verdict-Scoring-Version: verdict-score/2` on complete results, unsupported versions refused ("Analysis Version Mismatch"); a refused result is never shown or saved, nothing retried. Consistency, not model accuracy or authentication. Production deployment of `35a9d48` verified | PR #37 (2026-12-05) |
 | Colour consistency correction (F) | `colour_not_observed` no longer fires on a colour the explanation attributes to the request's stated favourite colours in explicit contexts (contrast, a preference-only statement, "you prefer"); garment-colour claims stay checked; advisory flags only. A bounded word-level heuristic. Production deployment of `5750dbd` verified | PR #38 (2026-12-05) |
+| Consent-gated private evaluation (developer tooling) | A `consented_evaluation` source and a private authorization ledger, checked fail-closed at every step; the second-review merge enforces it too. No participant data has been collected | PRs #39, #40 (2026-12-05) |
+| Generated garment images in hybrid evaluation (developer tooling) | AI-generated garment images allowed in one named private dataset, never as the personal photo | PR #41 (2026-12-06) |
+| Browser evaluation runner (developer tooling) | Runs a list of cases through the real pages and reports technical execution, objective checks and, separately, what a person still has to judge. Mock by default; a live run needs an opt-in and an owner-written authorization | PR #42 (2026-12-07) |
 
 ## Implemented, not yet validated with real photographs
 
 These work as built and pass their tests, but nothing yet measures how well the model does them on real photographs.
 
-- **Model accuracy.** No figure exists. The golden dataset (`evaluation/datasets/golden-v1/`) is a plan of 45 cases with no reviewed image; every accuracy figure reads "Unavailable: insufficient human-reviewed ground truth".
+- **Model accuracy.** No validated figure exists. `memory/BENCHMARK_RESULTS.md` holds a historical, unverified figure from July 2026. The golden dataset (`evaluation/datasets/golden-v1/`) is a plan of 45 cases with no reviewed image; every accuracy figure reads "Unavailable: insufficient human-reviewed ground truth".
 - **Analysis-output/4 with a live model.** A three-case smoke test (2026-11-30, four live calls on synthetic images, one per case and prompt version) showed that the contract can be met in each garment mode. It shows possibility, not reliability (`evaluation/LIVE_VALIDATION_PLAN.md`).
-- **Multi-image modes, observations, evidence, occasion profiles, consistency flags.** Built and tested with fixtures and mocks; live behaviour seen only in the smoke test.
+- **Multi-image modes, observations, evidence, occasion profiles, consistency flags.** Built and tested with fixtures and mocks; live behaviour seen in the smoke test and in the practical evaluation (Stage 2 above), with four cases in each multi-image mode.
 - **Production live path.** The Production deployment's mode and spend-store connection are configured in Vercel and are not verified from the repository; a non-billable check of the live analysis path does not exist. The files inside the deployed Vercel function are not inspected either: PR #28 verifies that both runtime prompts are in the Next.js build output (Windows and Linux builds), not in the deployed function itself.
 
 ## Fashion Intelligence and AI Reliability 2.0
 
-The programme of work on analysis quality. Every step stays advisory to the verdict: `computeVerdict` remains the only source of the verdict, and each prompt, schema or model change needs its own approval and a new recording.
+The programme that delivered Phase 4, Milestones 0 to 4. Its name is close to that of Stage 3 (Fashion Intelligence 2.0, above), which is the planned next programme and has not started. Every step stays advisory to the verdict: `computeVerdict` remains the only source of the verdict, and each prompt, schema or model change needs its own approval and a new recording.
 
 | Milestone | What | Status |
 |---|---|---|
 | 0 | Preparation for a first measured baseline: balanced datasets, review rubric, second reviews, Style DNA in the benchmark, dry run | Merged (PR #20). The live run it prepares for is **not approved and has not been run** |
 | 1 to 4 | Observations and evidence; occasion intelligence; multi-view and outfit reasoning; limitations, uncertainty and consistency | Merged (PR #21). Validated with fixtures and a three-case smoke test only |
-| Next | Measure before expanding: block-level validity in the benchmark, replay of the existing recordings, then a reviewed golden set and an approved live run | B released (PR #33); C historical replay evidence accepted on 2026-12-05 (three matching replays; the original Case C matching-manifest replay is blocked, an explicitly accepted exception); next scheduled engineering task: G; H proposed (`memory/ENGINEERING_BACKLOG.md`) |
+| Next | Measure before expanding: block-level validity in the benchmark, replay of the existing recordings, then a reviewed golden set and an approved live run | B released (PR #33); C historical replay evidence accepted on 2026-12-05 (three matching replays; the original Case C matching-manifest replay is blocked, an explicitly accepted exception); G, D, E and F released (PRs #35 to #38). The reviewed golden set and its live run (H1, H2) are deferred, unmet. Next: Stage 2.1, the human review, then Stage 3 |
 
 What a measured baseline still needs from a person: public-licence images for the 45 planned cases, a review of each, a second review of at least ten, and a separately approved live run.
 

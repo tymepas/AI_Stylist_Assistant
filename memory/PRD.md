@@ -1,5 +1,12 @@
 # Product Requirements Document (PRD)
 
+> **Historical: the Phase 1 requirements, kept as the original product record.** The verdict calculation below is still current. For what exists today, read `README.md`, `memory/ARCHITECTURE.md` and `memory/ROADMAP.md`. Main differences:
+>
+> - **Phase 1 was mock only.** A live model path has been implemented since.
+> - **Saved history was a non-goal.** Opt-in saved summaries, kept in the browser, have been released since.
+> - **The 5-second latency target is not met.** In the December 2026 practical evaluation the median response took 13.1 seconds, as seen by the browser.
+> - **The 90% agreement metric has not been validated.** Fashion accuracy has not been measured.
+
 ## Project Codename
 Fashion Decision Assistant (Temporary, final name locked before launch). Working product name for Phase 1: **Verdict**.
 

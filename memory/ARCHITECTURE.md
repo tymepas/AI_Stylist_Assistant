@@ -1,6 +1,6 @@
 # Architecture
 
-Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`), report-level provenance from PR #30 (`77f6e3c`) and saved-summary provenance from PR #32 (`c84f7f0`), plus block-level validity in the benchmark and evaluation tooling from PR #33 (`3394c62`) and the Zod 4 security remediation from PR #35 (`fe541b7`), plus the deterministic rounding correction from PR #36 (`5aa7d0e`), plus browser verdict integrity from PR #37 (`35a9d48`), plus the colour consistency correction from PR #38 (`5750dbd`). Where this document and the code disagree, the code is right and this document is out of date. Developer evaluation tooling additionally has a private `consented_evaluation` source gated by a git-ignored authorization ledger (backlog H1-A3, pending review; see `evaluation/HUMAN_REVIEW.md`).
+Status: describes `main` at `57492ea` (2026-12-03, after PRs #24 to #26), plus runtime prompt packaging from PR #28 (`4b6c5ae`), report-level provenance from PR #30 (`77f6e3c`) and saved-summary provenance from PR #32 (`c84f7f0`), plus block-level validity in the benchmark and evaluation tooling from PR #33 (`3394c62`) and the Zod 4 security remediation from PR #35 (`fe541b7`), plus the deterministic rounding correction from PR #36 (`5aa7d0e`), plus browser verdict integrity from PR #37 (`35a9d48`), plus the colour consistency correction from PR #38 (`5750dbd`), plus developer evaluation tooling from PRs #39 to #42 (`main` at `b827753`, 2026-12-07), which changed no deployed behaviour. Where this document and the code disagree, the code is right and this document is out of date. Developer evaluation tooling additionally has a private `consented_evaluation` source gated by a git-ignored authorization ledger (backlog H1-A3, PRs #39 to #41; see `evaluation/HUMAN_REVIEW.md`), and a browser evaluation runner (PR #42; see "Browser evaluation runner").
 
 Browser (image preparation, request) → API route (origin check, size limits) → server image intake (decode, re-encode, strip metadata) → spend reservation (live mode only) → one multimodal model call → core JSON validation → verdict calculated by application code → independent validation of each advisory block → browser validation of the whole response, including the verdict against its ratings → decision report → optional local saved summary.
 
@@ -47,7 +47,7 @@ The dashboard pages share `app/dashboard/layout.tsx` (sidebar, `components/fashi
 
 ## Model use
 
-`OPENAI_MODEL` must name a model in the allowlist in `lib/services/openai/modelConfig.ts` (`gpt-4.1` or `gpt-6.1-terra`); see "Model configuration" below for the settings of each. One call per analysis, structured JSON output (`text.format: json_object`), images at `detail: "high"`, no automatic retry. Requests set `store: false`, which asks the provider not to keep the response for later retrieval through its API; it does not guarantee that the provider retains nothing (its own retention and abuse-monitoring terms apply, see `specs/phase3/11_PRIVACY_AND_SECURITY.md`).
+`OPENAI_MODEL` must name a model in the allowlist in `lib/services/openai/modelConfig.ts` (`gpt-4.1` or `gpt-6.1-terra`); see "Model configuration" below for the settings of each. One call per analysis, images at `detail: "high"`, no automatic retry. The request uses the provider's JSON mode (`text.format: json_object`), which enforces no schema; the application's own Zod schemas decide what is accepted. A valid structure says nothing about whether an observation, a citation or an explanation is true. Requests set `store: false`, which asks the provider not to keep the response for later retrieval through its API; it does not guarantee that the provider retains nothing (its own retention and abuse-monitoring terms apply, see `specs/phase3/11_PRIVACY_AND_SECURITY.md`).
 
 ## Failure States
 
@@ -83,11 +83,11 @@ The model rates; the application decides. The boundary is enforced in code (`com
 
 **Bands**, taken from the rounded score: ≥ 4.5 Highly Recommended; ≥ 3.5 Recommended; ≥ 2.5 Consider Alternatives; otherwise Not Recommended.
 
-**No score.** When none of the five weighted dimensions could be rated, `computeVerdict` returns Consider Alternatives with a score of 0. The report shows no score in that case (`lib/services/evidenceSummary.ts`, level `insufficient`), and a saved summary records the score as `null`.
+**No score.** When none of the five weighted dimensions could be rated, `computeVerdict` returns Consider Alternatives with a score of 0. The 0 is internal: the report still shows the Consider Alternatives band, with "No score" in place of the number and a "Not enough to go on" note (`lib/services/evidenceSummary.ts`, level `insufficient`), and a saved summary records the score as `null`.
 
 **What does not move the verdict.** Confidence, explanations, observations, evidence, outfit notes, occasion context, consistency flags and the Shopping Advisor. The report states, next to the verdict, when it rests on few or Low-confidence ratings; it never changes a rating, the score or the band.
 
-**Rounding finding (corrected by backlog D, PR #36; kept for the record).** Before the correction: The weighted sum is computed in floating point, so some exact half-way scores arrive just below the tie and round down. Of the 3,125 combinations of the five weighted dimensions (each rated or Unable to Evaluate; 3,124 of them yield a score), 568 are exact ties; 43 of those show 0.1 lower than round-half-up, none higher, and 2 fall one band lower (Excellent, Excellent, Good, Good, Fair for occasion, formality, style preference, colour, seasonality gives 4.4 Recommended instead of 4.5; Poor, Fair, Poor, Poor, Good gives 2.4 Not Recommended instead of 2.5). Re-measured against the current formula on 2026-12-03. A dedicated correction task is planned (product-owner direction, 2026-12-03); it changes product behaviour, so `computeVerdict` stays as described here until that task is approved: `memory/ENGINEERING_BACKLOG.md`, item D.
+**Rounding finding (corrected by backlog D, PR #36; kept for the record).** Before the correction: The weighted sum is computed in floating point, so some exact half-way scores arrive just below the tie and round down. Of the 3,125 combinations of the five weighted dimensions (each rated or Unable to Evaluate; 3,124 of them yield a score), 568 are exact ties; 43 of those show 0.1 lower than round-half-up, none higher, and 2 fall one band lower (Excellent, Excellent, Good, Good, Fair for occasion, formality, style preference, colour, seasonality gives 4.4 Recommended instead of 4.5; Poor, Fair, Poor, Poor, Good gives 2.4 Not Recommended instead of 2.5). Measured against the old formula on 2026-12-03, and corrected on 2026-12-05 (`memory/ENGINEERING_BACKLOG.md`, item D).
 
 ## Browser response validation and report resilience (PR #24)
 
@@ -321,7 +321,7 @@ The analysis service reads `memory/SYSTEM_PROMPT.md` and the profile service rea
 
 A client that disconnects does not cancel the model call. This is deliberate:
 
-- Aborting leaves the cost unknown, and an unknown outcome keeps the full worst-case reservation charged. Letting the call finish settles the reservation to the real cost, which is lower.
+- Aborting leaves the cost unknown, and an unknown outcome keeps the full reservation charged. Letting the call finish settles the reservation to the cost calculated from the usage the provider reports.
 - There is no evidence that aborting a non-streaming request stops the provider from billing it.
 - The function still ends within the route's `maxDuration`, and the reservation is always settled in a `finally` block. If the function is killed, the lease expires after 90 seconds and stays charged in full. A reservation is never left open indefinitely.
 
@@ -356,7 +356,7 @@ The workflow is separate from the test workflow and is not a required status che
 **PostCSS override.** Next.js 15.5.x declares an exact, unpatched PostCSS (8.4.31) and no 15.5.x release ships a patched one. `package.json` therefore pins `postcss` to an exact patched version in `devDependencies` and uses an npm `overrides` entry (`next > postcss: $postcss`) so that Next.js loads that same single copy. This repository is installed with npm (`package-lock.json`, `npm ci` in CI), so `overrides` is what takes effect; the `resolutions` block is read only by Yarn and is kept on the same PostCSS version so it cannot bring an old copy back. `tests/dependencies/patchedDependencies.test.ts` fails if the override is lost, if a second PostCSS copy returns, or once Next.js declares a patched PostCSS itself, at which point the override should be removed.
 
 **Open items, reviewed 2026-11-17; status updated 2026-12-03.**
-- Production: `zod` GHSA-mrhx-c7xc-m3w5 (high) is resolved by the upgrade to zod 4.6.7 (the same code as 4.6.6, the first patched release, with verifiable provenance), released in PR #35 (`fe541b7`, 2026-12-05). Its exception is removed: `security/audit-exceptions.json` lists none, and the raw production audit reports no advisory.
+- Production: `zod` GHSA-mrhx-c7xc-m3w5 (high) is resolved by the upgrade to zod 4.6.7 (the same code as 4.6.6, the first patched release, with verifiable provenance), released in PR #35 (`fe541b7`, 2026-12-05). Its exception is removed: `security/audit-exceptions.json` lists none, and the raw production audit reported no advisory at that time. An empty exception list means that no advisory is tolerated by policy, not that no vulnerability exists.
 - **Closed by withdrawal, 2026-11-18:** `picomatch` GHSA-fc5q-39xc-vjpf was withdrawn in the GitHub Advisory Database on 2026-11-18 at 15:38 UTC (checked through the GitHub API on 2026-12-03). Nothing in this repository was changed for it; the audit check passes on `main` (`57492ea`). The investigation of 2026-11-17 is kept below for the record. `picomatch` GHSA-fc5q-39xc-vjpf (high, regular expression denial of service through a crafted glob *pattern*; every version up to 4.0.7, the latest, is affected and there is no patched release). No exception was recorded and nothing was overridden, upgraded or suppressed: at the time, the check was left failing until a decision was made. Facts as investigated on 2026-11-17:
   - Installed: 2.3.2 and 4.0.5. Paths: `tailwindcss` 3.4.1 → `chokidar` → `anymatch` / `readdirp`; `tailwindcss` → `micromatch` (also through `fast-glob`); `tailwindcss` → `sucrase` → `tinyglobby` (and its `fdir`). Jest carries further copies, development only.
   - `tailwindcss` is a development dependency. The chain counts as production because `tailwindcss-animate`, which names `tailwindcss` as a peer, is listed under `dependencies`. It is loaded only by `tailwind.config.js`, at build time.
@@ -372,13 +372,13 @@ The workflow is separate from the test workflow and is not a required status che
 
 `lib/spend/spendGuard.ts` runs around every billable call in `app/api/[[...path]]/route.js`:
 
-1. **Reserve** the worst-case cost atomically in Redis (one Lua script). The worst case is the text-input bound plus the per-image bound plus the full output cap. The same script enforces:
+1. **Reserve** an estimated cost atomically in Redis (one Lua script): the text-input bound, the per-image bound and the full output cap, at the configured prices. It is not a guaranteed maximum, because the per-image bound is an assumption. The same script enforces:
    - per-client rate limits: analysis 6 per 10 minutes and 30 per day; profile 3 per 10 minutes and 10 per day;
    - one in-flight call per client, and a global concurrency cap;
    - the daily budget and the cumulative budget.
 2. **Call** OpenAI.
 3. **Settle**:
-   - reported usage: settle to the actual cost;
+   - reported usage: settle to the cost calculated from that usage at the configured prices (the application-settled cost, not the provider's bill);
    - configuration errors and HTTP 4xx: settle to $0;
    - timeouts, network errors, 5xx and anything else unknown: keep the full reservation;
    - a lease that is never settled expires after 90 seconds and stays charged in full.
@@ -402,7 +402,7 @@ The workflow is separate from the test workflow and is not a required status che
 
 **Administration:** there is no endpoint to read or reset budgets; counters are visible and editable only in the Upstash console (`verdict:<environment>:spend:*`).
 
-**Limits of this guard:** it does not see spend made with the same OpenAI key outside this app (local development, benchmarks). Give production its own OpenAI project and key.
+**Limits of this guard:** it enforces the application's own counters, built from reservations and settled costs, not what the provider bills. It does not see spend made with the same OpenAI key outside this app (local development, benchmarks). Give production its own OpenAI project and key.
 
 ## Benchmark
 
@@ -418,11 +418,27 @@ The workflow is separate from the test workflow and is not a required status che
 | Replay | A recording written by an earlier live benchmark run | Never |
 | Live | `npm run benchmark` with its opt-in phrase and spend cap; writes a recording | Yes |
 
-`npm run eval` has no live mode and disables network access, so it cannot fall back to a billable call. A recording ties each output to the model, prompt version, schema version and a fingerprint of the manifest. Outputs for photos of real people are never stored. Reports are JSON with sorted keys and no timestamps or model text, so they can be compared with a diff.
+`npm run eval` has no live mode and disables network access, so it cannot fall back to a billable call. A recording ties each output to the model, prompt version, schema version and a fingerprint of the manifest. These recordings never hold output for `owned` or `approved_volunteer` photos of real people; the one exception is a private `consented_evaluation` dataset whose ledger authorizes it (PR #39). Reports are JSON with sorted keys and no timestamps or model text, so they can be compared with a diff.
 
 Metrics are reported in three groups: model output (validity, abstention, stability across runs, confidence), Verdict's own deterministic code, and end-to-end results (verdict band agreement, sensitivity to adversarial text).
 
 **Block-level validity (backlog B, PR #33).** `valid_output_rate` covers the core output only. `benchmark/blockValidity.ts` judges each optional block of a run (observations, rating evidence, outfit components, outfit contributions, Shopping Advisor) with the production builders, in the route's order and with its context, and reads refusal diagnostics from the builders' own structured warnings; it implements no validation of its own. The live benchmark reports it in its results file; replay and mock evaluations write it as a companion report (`verdict-block-validity-report/1`, `<report>.blocks.json`), so the `/6` report and its byte-compared baselines are unchanged. Informational only: no threshold, and structural validity is not accuracy.
+
+### Consented and hybrid evaluation (PRs #39 to #41)
+
+Developer tooling only. A case marked `consented_evaluation` is refused unless a private, git-ignored ledger authorizes that action for that case at that moment; the check fails closed and binds each image to its recorded SHA-256. It runs at manifest loading, human review, second-review merge, live preflight, each request, recording and replay. Consented artifacts stay in `benchmark/data/` and `benchmark/results/`. AI-generated garment images are accepted only in the dataset `hybrid-golden-v1-pilot`, and never as the personal photo. The ledger is a human-verified record, not legal verification. Rules: `evaluation/HUMAN_REVIEW.md`.
+
+### Browser evaluation runner
+
+`browser-eval/` (PR #42, `npm run eval:browser`) runs a list of cases through the real pages in Chromium, one analysis per case, and reports three things apart: technical execution, objective checks, and fashion quality, which it leaves to a person.
+
+- **Mock by default.** It starts its own mock-mode server with an empty provider key.
+- **Live only with authorization.** A live run needs an opt-in phrase and an owner-written file bound to the exact manifest and image bytes. The authorization is checked when the batch is planned and again before each case submits. Only the owner's own photograph, or a synthetic one, is accepted.
+- **Cost check.** `max_usd` is compared with the batch's reservation estimate at each of those checks. It measures no actual spending and is not an enforced limit.
+- **Fails closed.** A live batch stops at any failed step or check, and nothing is retried.
+- **Private results.** A live run's results hold the validated responses, which describe the photos. They are written outside the repository or to a git-ignored results folder, and are never committed.
+
+It neither replaces nor feeds the golden dataset. The practical evaluation run with it is summarized in `memory/ROADMAP.md`, "Stage 2". Details: `browser-eval/README.md`.
 
 ### Evaluation Framework 2.0
 

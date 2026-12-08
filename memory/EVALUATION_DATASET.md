@@ -1,5 +1,7 @@
 # Evaluation Dataset
 
+> **Historical, July 2026.** This is the original template for a 30-scenario benchmark. It is not the current evaluation plan, and it is unrelated to the 30-case practical evaluation of December 2026. Its 90% target has not been validated. Current documents: `evaluation/README.md`, `evaluation/datasets/golden-v1/README.md` and `memory/ROADMAP.md`.
+
 30 benchmark scenarios: 10 good matches, 10 bad matches, 10 borderline.
 
 ## Measure

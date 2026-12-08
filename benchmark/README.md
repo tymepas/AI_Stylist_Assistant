@@ -107,7 +107,7 @@ BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_REASONING_EFFORT=low BENCHMARK_RUNS=3 BE
 **Safety rules built into the runner:**
 - It refuses live mode in CI, on Vercel or with `NODE_ENV=production`.
 - Calls run one at a time, never in parallel.
-- It stops before any call whose worst-case cost could exceed `BENCHMARK_MAX_USD`; unknown outcomes are counted at the worst case. This is a check made before each call against the spend this one command has counted, from configured token bounds. It is not a limit at the provider, it is not shared between commands, and it does not fix the number of calls: always set `BENCHMARK_RUNS` explicitly.
+- It stops before any call whose estimated reservation would take the spend it has counted past `BENCHMARK_MAX_USD`; an unknown outcome is counted at its reservation. This is a check made before each call against the spend this one command has counted, from configured token bounds. It is not a limit at the provider, it is not shared between commands, and it does not fix the number of calls: always set `BENCHMARK_RUNS` explicitly.
 - It reads `OPENAI_API_KEY` from the environment or `.env.local` and never prints it.
 - It ignores `OPENAI_MODEL`: only `BENCHMARK_MODEL` selects the model of a run, whatever the environment or `.env.local` says.
 - A case whose image is missing or rejected is left out, and the run continues with the cases that are ready. Read the dry run first: it must show every case ready and no problem.

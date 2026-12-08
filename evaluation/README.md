@@ -140,7 +140,7 @@ evaluation with a list of every problem.
 How to add reviewed cases, the rubric and the review template:
 [`HUMAN_REVIEW.md`](HUMAN_REVIEW.md).
 
-What a first live run on real images should cover, what it costs at most and
+What a first live run on real images should cover, what it would reserve and
 how to read it: [`LIVE_VALIDATION_PLAN.md`](LIVE_VALIDATION_PLAN.md). It is a plan;
 no live call is made without approval.
 
@@ -627,11 +627,11 @@ Filters of different kinds combine with AND. A filter that names nothing in the 
 | `npm run benchmark` without the opt-in phrase (dry run) | None. Prints the amounts a live run would reserve | None |
 | `npm run benchmark` with `BENCHMARK_LIVE=I_ACCEPT_OPENAI_CHARGES` and `BENCHMARK_MAX_USD` | Billable | Explicit approval for that run. Hard cap $10 |
 
-Worst-case reservation per call, from the pricing table in
+Estimated reservation per call, from the pricing table in
 `lib/services/openai/modelConfig.ts` (`gpt-6.1-terra`: 8,000 text tokens, 3,600
 per image, 4,000 output tokens, $1 and $5 per million):
 
-| Garment images | Images sent | Worst case per call |
+| Garment images | Images sent | Reservation per call |
 |---|---|---|
 | 1 | 2 | $0.0352 |
 | 2 | 3 | $0.0388 |
@@ -639,10 +639,10 @@ per image, 4,000 output tokens, $1 and $5 per million):
 
 For the 45 planned golden cases the reservations add up to $5.11 at three runs
 and $3.41 at two (`LIVE_VALIDATION_PLAN.md`, which also states the assumption
-these figures rest on: the per-image token bound is not measured). Sixty cases at three runs cost at most $7.63 even
-if every case has three garment images, which is inside the $10 hard cap. A
-Style DNA profile does not change the reservation. These are upper bounds used
-to reserve budget, not expected spend, and they follow the configured pricing.
+these figures rest on: the per-image token bound is not measured). Sixty cases at three runs would reserve $7.63 even
+if every case had three garment images, which is inside the $10 hard cap. A
+Style DNA profile does not change the reservation. These are configured estimates used
+to reserve budget: not expected spend, and not a guaranteed maximum of what the provider bills.
 Check the provider's current prices before a live run. The dry run prices each
 case at its own number of images.
 

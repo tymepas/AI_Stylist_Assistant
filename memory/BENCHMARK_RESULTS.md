@@ -1,5 +1,18 @@
 # Benchmark Results
 
+> **Historical record, July 2026. Unverified. Not a measure of Verdict's accuracy.**
+>
+> The "96.7% Decision Agreement" below was recorded for GPT-4.1, with an earlier prompt and application. It has not been independently substantiated and is not a current, validated fashion-accuracy figure. **Verdict's fashion accuracy has not been measured.** Everything below this notice is the original text, unchanged, including its conclusions.
+>
+> **What cannot be resolved:**
+>
+> - **How many cases were run.** The summary says 30. The cost table says 6, and the future plan still lists "Complete all 30 benchmark cases". In Git history, the version committed on 2026-07-13 (`eb07d56`) holds results for 6 cases and leaves the rest blank; the version committed on 2026-07-14 (`da9b85f`) holds 30, under the same test date. The two versions also disagree on the same case number: case 005 is Consider Alternatives at 3.2 in the first and Recommended at 3.9 in the second. This repository contains no run record that supports either number, so the correct denominator is unknown.
+> - **What the percentage measures.** 96.7% equals 29 "Pass" results out of 30, with one "Partial" not counted. The column calls it accuracy and the cell calls it decision agreement, yet all 30 rows list the same expected and actual verdict.
+> - **Whether the rows are consistent.** The dataset table lists 12 good, 10 bad and 8 borderline cases; the rows hold 12 good, 8 bad, 8 borderline and 2 edge cases. Case 010 is listed as Highly Recommended at 4.4, below the 4.5 boundary.
+> - **Who judged it.** No independent reviewer is recorded.
+>
+> **Do not confuse it with 96.67%,** the objective case pass rate of the December 2026 practical evaluation. That is a different test of a different system, and it is not fashion accuracy either (`memory/ROADMAP.md`, "Stage 2").
+
 This document tracks the evaluation quality of the Fashion Decision Assistant across a controlled benchmark dataset.
 
 The purpose of benchmarking is not to maximize scores, but to verify that the application produces reliable, explainable, and consistent clothing recommendations.
