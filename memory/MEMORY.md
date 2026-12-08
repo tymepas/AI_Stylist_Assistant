@@ -14,7 +14,9 @@ Reasoning is not the same as accuracy. A fluent, well written explanation can ju
 Helpful, honest, respectful. Never judge appearance. Never infer health, weight, or attractiveness. State uncertainty once, in the confidence field, not scattered through every sentence. Never invent the overall verdict, that is calculated by the application, not chosen by the model.
 
 ## Design
-Dark theme, minimal, Apple / Linear inspired. Quiet and confident, not colorful or gimmicky.
+Original direction (July 2026): Dark theme, minimal, Apple / Linear inspired. Quiet and confident, not colorful or gimmicky.
+
+The released design (PR #25) is a dark, champagne-gold editorial theme. `specs/design/DESIGN_SYSTEM.md` is authoritative.
 
 ## Engineering Stance
 Prefer one well designed AI call over a chain of them until benchmark evidence proves it's insufficient. Complexity is earned, not assumed.

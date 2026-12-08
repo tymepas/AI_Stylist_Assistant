@@ -8,6 +8,13 @@ of 2026-11-30, described under "Before this plan" at the end of this document.
 It used synthetic images and one call per scenario, so it measures no rate and
 establishes neither accuracy nor reliability.
 
+Separately again, a 30-case practical evaluation was run through the browser
+runner on 2026-12-07 and 2026-12-08 (`memory/ROADMAP.md`, "Stage 2"). It is not
+part of this plan and does not satisfy it: no case has a human reference, and
+none is a golden case. The dataset and the run this plan describes (H1 and H2)
+are deferred as unmet requirements. The table below has not been updated with
+its results.
+
 It answers one question that mock tests cannot: how does the configured model
 actually behave on real images, in each garment mode? Everything built so far
 about the multi-image modes was built against mocks and synthetic fixtures.
@@ -40,8 +47,8 @@ about the multi-image modes was built against mocks and synthetic fixtures.
    (`HUMAN_REVIEW.md`, "Second reviews and disagreements"). Without that, a
    difference between the model and the reviewer cannot be told apart from a
    difference between two reviewers.
-5. A dry run of the exact manifest has printed the worst-case cost, and that
-   figure is inside the approved cap.
+5. A dry run of the exact manifest has printed the estimated reservation, and
+   that figure is inside the approved cap.
 6. Explicit approval for the run, naming the model, the number of runs per case
    and the spend cap. See "What an approval request must state" below.
 
@@ -157,8 +164,8 @@ reservations below, not dry-run output: neither manifest exists.
   measures none.
 - One model and one reasoning setting: the production configuration. Comparing
   models or settings is a separate, separately approved run on the same manifest.
-- Calls run one at a time. The runner stops before any call whose worst case
-  could exceed the cap.
+- Calls run one at a time. The runner stops before any call whose reservation
+  would take the spend it has counted past the cap.
 
 ## Cost, from the configured pricing
 
@@ -282,7 +289,7 @@ BENCHMARK_MODEL=gpt-6.1-terra BENCHMARK_RUNS=3 BENCHMARK_CASES=evaluation/datase
 ```
 
 It prints the cases by garment mode, the images, the cases with Style DNA,
-whether every mode has ten cases, and the worst-case cost. The same command
+whether every mode has ten cases, and the estimated reservation. The same command
 with `BENCHMARK_CASES=evaluation/datasets/golden-v1/cases.template.json` prices
 the plan before any image exists; it then reports every image as missing.
 

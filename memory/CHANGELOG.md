@@ -14,6 +14,7 @@ Entries are in the order the work was done. Version numbers (v0.1.0 to v0.4.0) w
 | Evaluation Framework 2.0 | #16 | 2026-11-17 |
 | Phase 4 Milestone 0 | #20 | 2026-11-17 |
 | Phase 4 Milestones 1 to 4 | #21 | 2026-11-30 |
+| Consented evaluation infrastructure (H1-A3), headed "pending review" | #39 | 2026-12-05 |
 
 ---
 
@@ -670,6 +671,8 @@ Merged to `main` on 2026-12-05 at 11:51:08 UTC as `5750dbd` (feature commits `1b
 
 ## Consented evaluation infrastructure (H1-A3): pending review
 
+> **Correction, 2026-12-09.** Merged as PR #39 on 2026-12-05 UTC (`7244922`). The heading and the text below are kept as written before the merge.
+
 Implemented on branch `feat/golden-v1-human-review`; not merged. Developer-evaluation tooling only: the deployed application is unchanged. No real participant data has been collected or processed.
 
 ### Added
@@ -692,3 +695,61 @@ Implemented on branch `feat/golden-v1-human-review`; not merged. Developer-evalu
 
 - `synthetic`, `public_license`, `owned` and `approved_volunteer` behave exactly as before; `RECORDABLE_SOURCES` is unchanged; ordinary owned and volunteer outputs stay withheld
 - Every earlier recording, reference, manifest, report and baseline (24 evaluation artifacts byte-identical); the live opt-in and spend cap; `store: false`; the API route, frontend, prompts, schemas, scoring and dependencies
+
+---
+
+## Consented second reviews and comparison groups (H1-A4): PR #40 (2026-12-05)
+
+Developer evaluation tooling only. Merge commit `3a41724`. The deployed application is unchanged.
+
+### Fixed
+
+- `second-review merge` now enforces authorization for consented references: it requires the manifest, the ledger and the images, and checks them before any difference is printed or anything is written. Before, it accepted `--ledger` without using it
+
+### Added
+
+- `review-stubs --groups-from <template>` keeps the comparison group of planned pairs
+
+---
+
+## Generated garment images in hybrid evaluation (H1-A4): PR #41 (2026-12-06)
+
+Developer evaluation tooling and documentation only. Merge commit `558ccb2`. The deployed application is unchanged.
+
+### Added
+
+- Image basis `ai_generated` in the authorization ledger, accepted only in the dataset `hybrid-golden-v1-pilot`, only with no identifiable person, and never for a case's personal photo
+- A scoped policy for hybrid datasets in `evaluation/HUMAN_REVIEW.md`
+
+---
+
+## Browser evaluation runner: PR #42 (2026-12-07)
+
+Developer tooling only. Merge commit `b827753`. The deployed application is unchanged.
+
+### Added
+
+- `browser-eval/` and `npm run eval:browser`: runs a list of analysis cases through the real pages in Chromium, one request per case, and writes one report (HTML, JSON, CSV) that keeps technical execution, objective checks and human judgment apart
+- Mock by default, at no cost. A live run needs an opt-in phrase and an owner-written authorization bound to the manifest and the image bytes, rechecked before each case; a live batch stops at any failed step or check and retries nothing
+
+### Known limits
+
+- It measures no fashion quality. `max_usd` is compared with a reservation estimate and does not limit actual spending
+
+---
+
+## Practical evaluation (2026-12-07 and 2026-12-08)
+
+No pull request: an evaluation, not a code change. Thirty cases were run live through the browser runner, and the product owner accepted the result as the practical technical baseline. 29 of 30 cases passed every applicable objective check, and no case has been reviewed by a person, so this is not an accuracy measure. Figures and limits: `memory/ROADMAP.md`, "Stage 2".
+
+---
+
+## Documentation synchronization (Stage 2.1B): unreleased
+
+Documentation only; no application, test, prompt, schema, scoring or dependency change.
+
+### Changed
+
+- Release checkpoints brought up to PR #42; stage definitions, owner decisions and the practical evaluation added. H1 and H2 recorded as deferred, unmet
+- Cost wording: a reservation is an estimate from configured bounds, not a guaranteed maximum or the provider's bill
+- The July 2026 benchmark, the Phase 1 requirements, the original evaluation template and twelve Phase 3 specifications labelled as historical, with their original text kept

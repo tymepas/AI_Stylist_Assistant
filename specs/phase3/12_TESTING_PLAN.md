@@ -1,7 +1,10 @@
 # Testing Plan — Phase 3
 
 ## Document Status
-Specification — not yet implemented.
+
+> **Historical specification, July 2026.** Written before Phase 3 was built and kept as originally written. Style DNA, the main feature of Phase 3, has since been released, but this document does not show which details were built or how. For current behaviour see `memory/ARCHITECTURE.md`, `08_STORAGE_SPECIFICATION.md` and `11_PRIVACY_AND_SECURITY.md`.
+
+Original status: Specification — not yet implemented.
 
 ---
 
