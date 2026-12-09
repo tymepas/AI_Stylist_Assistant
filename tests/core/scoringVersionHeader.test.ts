@@ -2,7 +2,7 @@
  * Backlog E: the X-Verdict-Scoring-Version header on POST /api/analyze,
  * exercised through the real route.
  *
- * A complete result, mock or OpenAI, carries `verdict-score/2`. An
+ * A complete result, mock or OpenAI, carries `verdict-score/3`. An
  * `unable_to_analyze` answer carries none (it has no verdict), and neither does
  * any error response or other endpoint. The body, the analysis-mode header and
  * the CORS policy are unchanged.
@@ -89,7 +89,7 @@ describe('complete results carry the scoring contract their verdict was calculat
   it.each([
     ['A (Highly Recommended)', 0],
     ['B (Not Recommended)', 0.5],
-  ])('mock complete %s: verdict-score/2, alongside mock', async (_label, roll) => {
+  ])('mock complete %s: verdict-score/3, alongside mock', async (_label, roll) => {
     instantMock(roll)
     const response = await post('analyze', analyzeForm())
     const body = await response.json()
@@ -101,7 +101,7 @@ describe('complete results carry the scoring contract their verdict was calculat
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('OpenAI complete (mocked provider): verdict-score/2, alongside openai', async () => {
+  it('OpenAI complete (mocked provider): verdict-score/3, alongside openai', async () => {
     const dimensions = makeDimensions({ occasion: 'Excellent', formality: 'Excellent', style_preference_match: 'Good', color: 'Good', seasonality: 'Fair' })
     answerModel({ status: 'complete', dimensions, shopping_advisor: { recommendations: [] } })
     const response = await post('analyze', analyzeForm())
@@ -114,7 +114,7 @@ describe('complete results carry the scoring contract their verdict was calculat
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('OpenAI complete with nothing weighted rated: verdict-score/2 with Consider Alternatives, 0', async () => {
+  it('OpenAI complete with nothing weighted rated: verdict-score/3 with Consider Alternatives, 0', async () => {
     answerModel({ status: 'complete', dimensions: allRated('Unable to Evaluate') })
     const response = await post('analyze', analyzeForm())
 

@@ -293,7 +293,7 @@ Phase 3 does not change the error handling of the existing `/api/analyze` endpoi
 
 ### FA-03 — Analysis Version Mismatch (backlog E, PR #37)
 
-**When:** A `complete` result whose `X-Verdict-Scoring-Version` is present but is not `verdict-score/2`.
+**When:** A `complete` result whose `X-Verdict-Scoring-Version` is present but is not `verdict-score/3` (since Stage 3B-1; the historical `verdict-score/2` is refused too).
 
 **Behavior:** Refused in the browser (`unsupported_scoring_version`), as FA-02. The page is not reloaded automatically; the button returns to the review step.
 

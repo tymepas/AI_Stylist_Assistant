@@ -10,10 +10,16 @@
  *
  * Every comparison is in integer tenths, so the tests themselves never depend
  * on floating-point equality.
+ *
+ * Stage 3B-1: `verdict-score/3` keeps this weighted score and rounding and then
+ * caps it (tests/core/verdictCaps.test.ts proves that on every input). The
+ * weighted score on its own is the frozen `verdict-score/2` calculation,
+ * `computeVerdictV2`, so these tests pin it there; `computeVerdict` is used
+ * only where no cap can apply.
  */
 
 import { describe, expect, it } from '@jest/globals'
-import { computeVerdict } from '@/lib/services/analysisService'
+import { computeVerdict, computeVerdictV2 } from '@/lib/services/analysisService'
 import type { Dimensions } from '@/types/schema'
 
 const RATINGS = ['Excellent', 'Good', 'Fair', 'Poor', 'Unable to Evaluate'] as const
@@ -29,9 +35,9 @@ interface Result { band: Band; tenths: number }
 const dimensionsOf = (ratings: Record<string, Rating>, style: Rating = 'Good'): Dimensions =>
   Object.fromEntries(ALL.map((key) => [key, { rating: key === 'style' ? (ratings.style ?? style) : ratings[key], reason: 'Synthetic reason.', confidence: 'High' }])) as unknown as Dimensions
 
-/** The production result in integer tenths. */
+/** The production verdict-score/2 result (the weighted score, uncapped) in integer tenths. */
 function actual(ratings: Record<string, Rating>, style: Rating = 'Good'): Result {
-  const result = computeVerdict(dimensionsOf(ratings, style))
+  const result = computeVerdictV2(dimensionsOf(ratings, style))
   const tenths = Math.round(result.verdict_score * 10)
   // The score is always a whole number of tenths: never a value between them.
   expect(Math.abs(result.verdict_score * 10 - tenths)).toBeLessThan(1e-9)

@@ -36,11 +36,19 @@ const DIMENSION_WEIGHTS: Record<string, number> = {
   seasonality: 10,
 }
 
+/** A verdict: the band and the score shown with it. Nothing else is ever returned or sent. */
+export type Verdict = {
+  overall_recommendation: OverallRecommendation
+  verdict_score: number
+}
+
 /**
- * The verdict, from the five weighted ratings and nothing else.
+ * The weighted score, from the five weighted ratings and nothing else, in whole tenths;
+ * null when none of them could be rated.
  *
  * score = Σ(rating score × weight) / Σ(weight), over the weighted dimensions that were
- * rated; rounded half up to one decimal; the band is chosen from the rounded score.
+ * rated; rounded half up to one decimal. Unable to Evaluate is missing evidence, not a
+ * rating: it is left out and the remaining weights are renormalised.
  *
  * Integer arithmetic throughout (backlog D). With fractional weights the sum is a binary
  * floating-point approximation, and a score exactly half-way between two tenths could
@@ -50,9 +58,7 @@ const DIMENSION_WEIGHTS: Record<string, number> = {
  * fraction 10·S / W, and it is rounded half up by quotient and remainder: exact for every
  * input, with every intermediate value (≤ 5,000) far inside the safe integer range.
  */
-export function computeVerdict(
-  dimensions: Dimensions
-): { overall_recommendation: OverallRecommendation; verdict_score: number } {
+function weightedScoreTenths(dimensions: Dimensions): number | null {
   let weightedSum = 0
   let weightTotal = 0
 
@@ -65,25 +71,123 @@ export function computeVerdict(
     }
   })
 
-  if (weightTotal === 0) {
-    return { overall_recommendation: 'Consider Alternatives', verdict_score: 0 }
-  }
+  if (weightTotal === 0) return null
 
   // Round half up to whole tenths: 10·S / W = quotient + remainder / W.
   const numerator = 10 * weightedSum
   const remainder = numerator % weightTotal
   const quotient = (numerator - remainder) / weightTotal
-  const tenths = 2 * remainder >= weightTotal ? quotient + 1 : quotient
-  const verdict_score = tenths / 10
-
-  let overall_recommendation: OverallRecommendation
-  if (tenths >= 45) overall_recommendation = 'Highly Recommended'
-  else if (tenths >= 35) overall_recommendation = 'Recommended'
-  else if (tenths >= 25) overall_recommendation = 'Consider Alternatives'
-  else overall_recommendation = 'Not Recommended'
-
-  return { overall_recommendation, verdict_score }
+  return 2 * remainder >= weightTotal ? quotient + 1 : quotient
 }
+
+/** The band of a score in whole tenths: floors 4.5, 3.5 and 2.5. */
+function bandOf(tenths: number): OverallRecommendation {
+  if (tenths >= 45) return 'Highly Recommended'
+  if (tenths >= 35) return 'Recommended'
+  if (tenths >= 25) return 'Consider Alternatives'
+  return 'Not Recommended'
+}
+
+/** No weighted dimension could be rated: Consider Alternatives with a score of 0, in every scoring version. */
+const NOTHING_RATED: Verdict = { overall_recommendation: 'Consider Alternatives', verdict_score: 0 }
+
+/**
+ * `verdict-score/2`, FROZEN. The calculation every result before Stage 3B-1 was made with: the
+ * weighted score and its band, with no cap. Kept unchanged so that historical results and recorded
+ * evaluations can be replayed by the rules they were made under; never used for a new result.
+ */
+export function computeVerdictV2(dimensions: Dimensions): Verdict {
+  const tenths = weightedScoreTenths(dimensions)
+  if (tenths === null) return { ...NOTHING_RATED }
+  return { overall_recommendation: bandOf(tenths), verdict_score: tenths / 10 }
+}
+
+/** Why a cap applies. Fixed codes, derived from the ratings alone. */
+export type VerdictCapReason = 'occasion_and_formality_poor' | 'occasion_poor' | 'formality_poor' | 'occasion_unable_to_evaluate'
+
+/**
+ * The verdict caps of `verdict-score/3` (Stage 3B-1, policy P7), in whole tenths. A cap is an
+ * upper limit on the score; the band is still the band of the (capped) score.
+ *
+ * - Occasion fit or formality Poor: at most 3.4 (Consider Alternatives). One Poor on its own is
+ *   a strong signal, not a rejection.
+ * - Occasion fit and formality both Poor: at most 2.4 (Not Recommended).
+ * - Occasion fit Unable to Evaluate: at most 3.4. A garment cannot be recommended for an occasion
+ *   whose fit could not be assessed. Formality Unable to Evaluate is NOT capped: the occasion rating
+ *   still judges the setting, so a missing formality rating is only missing evidence (it is left
+ *   out and the weights are renormalised, as before). This asymmetry is deliberate.
+ *
+ * Unable to Evaluate is never treated as a rating: it is never read as Poor, and it never triggers
+ * a Poor cap.
+ */
+const VERDICT_CAPS: ReadonlyArray<{ reason: VerdictCapReason; limitTenths: number; applies: (occasion: string | undefined, formality: string | undefined) => boolean }> = [
+  { reason: 'occasion_and_formality_poor', limitTenths: 24, applies: (occasion, formality) => occasion === 'Poor' && formality === 'Poor' },
+  { reason: 'occasion_poor', limitTenths: 34, applies: (occasion, formality) => occasion === 'Poor' && formality !== 'Poor' },
+  { reason: 'formality_poor', limitTenths: 34, applies: (occasion, formality) => formality === 'Poor' && occasion !== 'Poor' },
+  { reason: 'occasion_unable_to_evaluate', limitTenths: 34, applies: (occasion) => occasion === undefined || occasion === 'Unable to Evaluate' },
+]
+
+/** A cap that lowered the score: the limit, every reason for it, and the score before it. */
+export interface VerdictCap {
+  /** The highest score the cap allows, for example 3.4. */
+  limit: number
+  /** The rules that set this limit. More than one when they agree (formality Poor and occasion not evaluated). */
+  reasons: VerdictCapReason[]
+  /** The weighted score before the cap. Always higher than `limit`. */
+  uncapped_score: number
+}
+
+function ratingOf(dimensions: Dimensions, key: 'occasion' | 'formality'): string | undefined {
+  return (dimensions as unknown as Record<string, DimensionResult | undefined>)[key]?.rating
+}
+
+/**
+ * The cap `verdict-score/3` applied to these ratings, or null when none lowered the score: no cap
+ * applies, the weighted score is already at or below it, or nothing was rated (the all-unrated
+ * result is unchanged). Deterministic, from the ratings alone, so the browser derives the same
+ * explanation from the same ratings without any field in the response.
+ */
+export function verdictCap(dimensions: Dimensions): VerdictCap | null {
+  const tenths = weightedScoreTenths(dimensions)
+  if (tenths === null) return null
+  const occasion = ratingOf(dimensions, 'occasion')
+  const formality = ratingOf(dimensions, 'formality')
+  const applicable = VERDICT_CAPS.filter((cap) => cap.applies(occasion, formality))
+  if (applicable.length === 0) return null
+  const limitTenths = Math.min(...applicable.map((cap) => cap.limitTenths))
+  if (tenths <= limitTenths) return null
+  return {
+    limit: limitTenths / 10,
+    reasons: applicable.filter((cap) => cap.limitTenths === limitTenths).map((cap) => cap.reason),
+    uncapped_score: tenths / 10,
+  }
+}
+
+/**
+ * The verdict, `verdict-score/3` (Stage 3B-1): the `verdict-score/2` weighted score, then the
+ * lowest applicable cap (VERDICT_CAPS), as min(score, cap); the band is the band of the result.
+ * The formula, rating values, renormalisation, rounding and band floors are those of
+ * `verdict-score/2`, unchanged. When nothing weighted could be rated the result is still
+ * Consider Alternatives with a score of 0.
+ *
+ * Reads the six ratings and nothing else: never the model's explanations or confidence, Style
+ * DNA, the Shopping Advisor or any other block, so none of them can move the score or the band.
+ */
+export function computeVerdict(dimensions: Dimensions): Verdict {
+  const tenths = weightedScoreTenths(dimensions)
+  if (tenths === null) return { ...NOTHING_RATED }
+  const cap = verdictCap(dimensions)
+  const capped = cap === null ? tenths : Math.min(tenths, Math.round(cap.limit * 10))
+  return { overall_recommendation: bandOf(capped), verdict_score: capped / 10 }
+}
+
+/** The calculation of each scoring version this code can reproduce, for replaying historical results. */
+export const VERDICT_CALCULATIONS = {
+  'verdict-score/2': computeVerdictV2,
+  'verdict-score/3': computeVerdict,
+} as const satisfies Record<string, (dimensions: Dimensions) => Verdict>
+
+export type ReproducibleScoringVersion = keyof typeof VERDICT_CALCULATIONS
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_SIZE_BYTES = 10 * 1024 * 1024

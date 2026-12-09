@@ -355,7 +355,7 @@ describe('the analysis route passes the validated favourites (mocked provider, n
     expect(withFavourites.body.consistency).toEqual({ flags: [] })
     expect(without.body.consistency).toEqual({ flags: [flag('black')] })
     expect([withFavourites.body.overall_recommendation, withFavourites.body.verdict_score]).toEqual([without.body.overall_recommendation, without.body.verdict_score])
-    expect(withFavourites.response.headers.get('X-Verdict-Scoring-Version')).toBe('verdict-score/2')
+    expect(withFavourites.response.headers.get('X-Verdict-Scoring-Version')).toBe('verdict-score/3')
     // The favourites are not echoed in the result or the logs.
     expect(JSON.stringify(withFavourites.body)).not.toContain('Gray')
     expect(withFavourites.logs).not.toContain('Gray')

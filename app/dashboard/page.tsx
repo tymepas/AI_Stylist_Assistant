@@ -211,7 +211,7 @@ export default function DashboardHome() {
           <p className="eyebrow">Calculated, not invented</p>
           <h3 id="formula-heading" className="mt-2 font-display text-3xl text-foreground">How verdicts are calculated</h3>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            The AI rates six dimensions independently. Verdict then applies one fixed formula to those ratings. The AI never sets the verdict, and style consistency is shown for context without being part of the calculation.
+            The AI rates six dimensions independently. Verdict then applies one fixed formula to those ratings. The AI never sets the verdict, and style consistency is shown for context without being part of the calculation. A Poor occasion fit or formality rating caps the verdict at Consider Alternatives, and both together mean Not Recommended.
           </p>
           <ul className="mt-6 space-y-3">
             {weighted.map((entry) => (

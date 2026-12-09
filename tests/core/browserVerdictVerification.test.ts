@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { checkAnalysisResponse } from '@/lib/services/analysisResponseValidation'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
-import { computeVerdict } from '@/lib/services/analysisService'
+import { computeVerdict, computeVerdictV2 } from '@/lib/services/analysisService'
 import { CURRENT_SCORING_VERSION, SCORING_VERSION_HEADER, scoringVersionFromHeader, type ScoringVersionStatus } from '@/lib/services/scoringVersion'
 import type { RawOpenAIDimensions } from '@/types/openai'
 import type { CompleteAnalysisResult, Dimensions } from '@/types/schema'
@@ -37,18 +37,18 @@ const VERSIONS: ScoringVersionStatus[] = ['current', 'unversioned']
 describe('the scoring-version header', () => {
   it('names one header and one identifier', () => {
     expect(SCORING_VERSION_HEADER).toBe('X-Verdict-Scoring-Version')
-    expect(CURRENT_SCORING_VERSION).toBe('verdict-score/2')
+    expect(CURRENT_SCORING_VERSION).toBe('verdict-score/3')
   })
 
   it('recognises exactly the current identifier', () => {
-    expect(scoringVersionFromHeader('verdict-score/2')).toBe('current')
+    expect(scoringVersionFromHeader('verdict-score/3')).toBe('current')
   })
 
   it.each([null, undefined])('treats an absent header (%j) as unversioned', (value) => {
     expect(scoringVersionFromHeader(value)).toBe('unversioned')
   })
 
-  it.each(['', ' ', 'verdict-score/1', 'verdict-score/3', 'Verdict-Score/2', 'VERDICT-SCORE/2', 'verdict-score/2 ', ' verdict-score/2', 'verdict-score/2, verdict-score/2', 'verdict-score/2,verdict-score/1', 'verdict-score/2.0', 'verdict-score', '2', 'analysis-output/4'])(
+  it.each(['', ' ', 'verdict-score/1', 'verdict-score/2', 'Verdict-Score/3', 'VERDICT-SCORE/3', 'verdict-score/3 ', ' verdict-score/3', 'verdict-score/3, verdict-score/3', 'verdict-score/3,verdict-score/1', 'verdict-score/3.0', 'verdict-score', '2', 'analysis-output/4'])(
     'treats %j as unsupported: no trimming, case folding, splitting or coercion',
     (value) => {
       expect(scoringVersionFromHeader(value)).toBe('unsupported')
@@ -271,5 +271,33 @@ describe('failure codes carry no response content', () => {
     checkAnalysisResponse(personal)
     checkAnalysisResponse(personal, 'unsupported')
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('verdict-score/3 at the browser trust boundary (Stage 3B-1)', () => {
+  // Occasion and formality Poor, the rest Fair or Good: 2.7 Consider Alternatives under verdict-score/2, 2.4 Not Recommended under /3.
+  const dimensions = makeDimensions({ occasion: 'Poor', formality: 'Poor', style_preference_match: 'Fair', color: 'Good', seasonality: 'Good' })
+  const capped = serverBody(dimensions)
+  const v2 = computeVerdictV2(dimensions as unknown as Dimensions)
+  const asV2 = withVerdict(capped, v2.overall_recommendation, v2.verdict_score)
+
+  it('the server sends the capped verdict, and the browser accepts it under the current version and unversioned', () => {
+    expect({ band: capped.overall_recommendation, score: capped.verdict_score }).toEqual({ band: 'Not Recommended', score: 2.4 })
+    expect(v2).toEqual({ overall_recommendation: 'Consider Alternatives', verdict_score: 2.7 })
+    expect(checkAnalysisResponse(capped, 'current')).toMatchObject({ ok: true })
+    expect(checkAnalysisResponse(capped, 'unversioned')).toMatchObject({ ok: true })
+  })
+
+  it('refuses the uncapped verdict-score/2 result for the same ratings, labelled or not: never shown, never coerced', () => {
+    expect(scoringVersionFromHeader('verdict-score/2')).toBe('unsupported')
+    expect(checkAnalysisResponse(asV2, scoringVersionFromHeader('verdict-score/2'))).toEqual({ ok: false, problem: 'unsupported_scoring_version' })
+    expect(checkAnalysisResponse(asV2, 'unversioned')).toEqual({ ok: false, problem: 'verdict_mismatch' })
+    expect(checkAnalysisResponse(asV2, 'current')).toEqual({ ok: false, problem: 'verdict_mismatch' })
+  })
+
+  it('accepts a result whose ratings no cap touches, whichever of the two calculations it was made with', () => {
+    const plain = serverBody(makeDimensions({ occasion: 'Good', formality: 'Excellent', style_preference_match: 'Good', color: 'Fair', seasonality: 'Good' }))
+    expect(computeVerdictV2(plain.dimensions)).toEqual(computeVerdict(plain.dimensions))
+    expect(checkAnalysisResponse(plain, 'current')).toMatchObject({ ok: true })
   })
 })

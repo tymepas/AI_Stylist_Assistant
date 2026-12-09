@@ -13,6 +13,8 @@
 
 import type { RawOpenAIConfidence, RawOpenAIRating } from '@/types/openai'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
+import { VERDICT_CALCULATIONS, type ReproducibleScoringVersion } from '@/lib/services/analysisService'
+import { CURRENT_SCORING_VERSION } from '@/lib/services/scoringVersion'
 import { DIMENSION_KEYS, type Band, type BenchmarkCase, type DimensionKey } from '@/benchmark/harness'
 import type { RawOpenAIDimensions } from '@/types/openai'
 
@@ -134,7 +136,7 @@ function representativeConfidence(levels: RawOpenAIConfidence[]): RawOpenAIConfi
   return [...CONFIDENCE_LEVELS].reverse().find((level) => counts[level] === top) as RawOpenAIConfidence
 }
 
-export function computeMetrics(details: RunDetail[], cases: BenchmarkCase[]): EvaluationMetrics {
+export function computeMetrics(details: RunDetail[], cases: BenchmarkCase[], scoringVersion: ReproducibleScoringVersion = CURRENT_SCORING_VERSION): EvaluationMetrics {
   const byCase = new Map(cases.map((benchmarkCase) => [benchmarkCase.id, benchmarkCase]))
   const scored = details.filter((detail) => detail.outcome !== 'withheld')
   const complete = scored.filter((detail) => detail.outcome === 'complete')
@@ -219,7 +221,9 @@ export function computeMetrics(details: RunDetail[], cases: BenchmarkCase[]): Ev
   // --- application determinism --------------------------------------------
   const recomputationMatches = complete.every((detail) => {
     if (!detail.dimensions) return true
-    const again = buildCompleteAnalysisResult(detail.dimensions)
+    const built = buildCompleteAnalysisResult(detail.dimensions)
+    // Under the scoring contract of the recording (Stage 3B-1); the current one is the production builder's own verdict.
+    const again = scoringVersion === CURRENT_SCORING_VERSION ? built : VERDICT_CALCULATIONS[scoringVersion](built.dimensions)
     return again.overall_recommendation === detail.band && again.verdict_score === detail.score
   })
 

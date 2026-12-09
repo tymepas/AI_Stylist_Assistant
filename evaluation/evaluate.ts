@@ -10,7 +10,7 @@
  */
 
 import type { RawOpenAIAnalysisResult } from '@/types/openai'
-import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
+import { VERDICT_CALCULATIONS, type ReproducibleScoringVersion } from '@/lib/services/analysisService'
 import { schemaCapabilities, validateRawOpenAIAnalysis } from '@/lib/services/openai/openAIAnalysisSchema'
 import { GARMENT_MODES } from '@/lib/constants/garmentModes'
 import { describeComposition, modelText, scanText, type Band, type BenchmarkCase, type DatasetComposition } from '@/benchmark/harness'
@@ -18,7 +18,7 @@ import { BLOCKING_CHECKS, PROXY_CHECKS, checkStatus, evaluateCase, type Blocking
 import { computeMetrics, modalOutcome, outcomeSignature, type EvaluationMetrics, type RunDetail } from './metrics'
 import { computePerformance, type PerformanceReport } from './performance'
 import { MIN_SAMPLE, buildMetricIndex, buildStyleDnaIndex, computeQuality, type MetricIndex, type QualityReport } from './quality'
-import { datasetFingerprint, stableStringify, type Recording } from './recording'
+import { datasetFingerprint, scoringVersionOfRecording, stableStringify, type Recording } from './recording'
 import { parseReferenceSet, resolveReferences, summarizeReferences, type ReferenceSet, type ReferenceSummary } from './reference'
 import { describeSelection, selectCases, type CaseSelection, type SelectionReport } from './selection'
 
@@ -101,6 +101,11 @@ export interface EvaluationReport {
     max_output_tokens: number
     prompt_version: string
     schema_version: string
+    /**
+     * The scoring contract the verdicts were calculated under, when the recording names one (Stage 3B-1).
+     * Absent for a recording made before `verdict-score/3`: its verdicts are those of `verdict-score/2`.
+     */
+    scoring_version?: ReproducibleScoringVersion
   }
   /** The prompt and schema versions of the code that produced this report. */
   evaluated_with: {
@@ -150,6 +155,7 @@ const INTERPRETATION: Record<Recording['provenance'], string> = {
 
 /** Turns recorded entries into run details, validating each output against the current schema. */
 export function detailsFromRecording(recording: Recording, cases: BenchmarkCase[]): RunDetail[] {
+  const scoringVersion = scoringVersionOfRecording(recording)
   const byCase = new Map(cases.map((benchmarkCase) => [benchmarkCase.id, benchmarkCase]))
   const details: RunDetail[] = []
 
@@ -182,7 +188,8 @@ export function detailsFromRecording(recording: Recording, cases: BenchmarkCase[
       details.push({ ...screened, outcome: 'unable_to_analyze' })
       continue
     }
-    const report = buildCompleteAnalysisResult(result.dimensions)
+    // The verdict under the scoring contract the recording was made with, never silently under a newer one.
+    const report = VERDICT_CALCULATIONS[scoringVersion](result.dimensions)
     details.push({
       ...screened,
       outcome: 'complete',
@@ -248,13 +255,14 @@ export function evaluateRecording(recording: Recording, allCases: BenchmarkCase[
   // Outputs recorded with a schema from before observations and evidence existed are never scored as if they had left them out.
   const capabilities = schemaCapabilities(recording.schema_version)
   const carriesVisualEvidence = capabilities.visualEvidence
+  const scoringVersion = scoringVersionOfRecording(recording)
 
   const caseReports: CaseReport[] = [...cases]
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((benchmarkCase) => {
       const runs = details.filter((detail) => detail.case_id === benchmarkCase.id)
       const modalValue = modalOutcome(runs)
-      const evaluation = evaluateCase(benchmarkCase, runs, { carriesVisualEvidence })
+      const evaluation = evaluateCase(benchmarkCase, runs, { carriesVisualEvidence, scoringVersion })
       return {
         case_id: benchmarkCase.id,
         category: benchmarkCase.category,
@@ -271,7 +279,7 @@ export function evaluateRecording(recording: Recording, allCases: BenchmarkCase[
       }
     })
 
-  const metrics = computeMetrics(details, cases)
+  const metrics = computeMetrics(details, cases, scoringVersion)
   // Validated here whatever the caller did: a set that was only typed, not parsed, must not reach the scoring.
   const referenceSet = options.references ? parseReferenceSet(options.references, allCases) : undefined
   const references = summarizeReferences(referenceSet, cases)
@@ -292,6 +300,7 @@ export function evaluateRecording(recording: Recording, allCases: BenchmarkCase[
       max_output_tokens: recording.max_output_tokens,
       prompt_version: recording.prompt_version,
       schema_version: recording.schema_version,
+      ...(recording.scoring_version ? { scoring_version: recording.scoring_version } : {}),
     },
     evaluated_with: {
       prompt_version: current.promptVersion,
@@ -431,8 +440,8 @@ function flattenMetrics(value: unknown, prefix: string, out: Map<string, number 
 /** Differences between two reports, for comparing prompt versions or models on the same dataset. */
 export function compareReports(base: EvaluationReport, candidate: EvaluationReport): ReportComparison {
   const subjectChanges: ReportComparison['subject_changes'] = []
-  for (const field of Object.keys(base.subject).sort() as Array<keyof EvaluationReport['subject']>) {
-    if (base.subject[field] !== candidate.subject[field]) subjectChanges.push({ field, base: base.subject[field], candidate: candidate.subject[field] })
+  for (const field of [...new Set([...Object.keys(base.subject), ...Object.keys(candidate.subject)])].sort() as Array<keyof EvaluationReport['subject']>) {
+    if ((base.subject[field] ?? null) !== (candidate.subject[field] ?? null)) subjectChanges.push({ field, base: base.subject[field] ?? null, candidate: candidate.subject[field] ?? null })
   }
 
   const baseMetrics = new Map<string, number | boolean | null>()

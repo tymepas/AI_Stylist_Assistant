@@ -198,7 +198,7 @@ nothing and each informational block degrades on its own. Since backlog E
 `overall_recommendation` with `computeVerdict` over the six ratings and refuses
 the result if either differs; it never replaces them. Transport metadata, not
 part of this schema: a complete result's response carries
-`X-Verdict-Scoring-Version: verdict-score/2`. See `memory/ARCHITECTURE.md`,
+`X-Verdict-Scoring-Version: verdict-score/3` (Stage 3B-1 caps; `verdict-score/2` before). The caps add no field to this schema. See `memory/ARCHITECTURE.md`,
 "Browser response validation" and "Browser verdict integrity".
 
 ## Occasion context (analysis-output/4, Phase 4 Milestone 2)

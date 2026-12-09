@@ -38,7 +38,7 @@ function record(entry: EvalCase, fixtureName: string, mode: 'mock' | 'openai' = 
   const fixture = responseFixture(fixtureName)
   const fitted: EvalCase = { ...entry, occasion: fixture.request.occasion, mode: fixture.request.garmentMode, garments: entry.garments.slice(0, fixture.request.garmentCount) }
   const abstention = fixture.body.status === 'unable_to_analyze'
-  const evaluation = evaluateExchange(fitted, mode, exchangeFor(fitted, change(fixture.body), { analysisMode: mode, scoringVersion: abstention ? null : 'verdict-score/2' }))
+  const evaluation = evaluateExchange(fitted, mode, exchangeFor(fitted, change(fixture.body), { analysisMode: mode, scoringVersion: abstention ? null : 'verdict-score/3' }))
   return {
     format: CASE_RECORD_FORMAT,
     run_id: '20261207T101500Z-ab12',
@@ -48,7 +48,7 @@ function record(entry: EvalCase, fixtureName: string, mode: 'mock' | 'openai' = 
     finished_at: '2026-12-07T10:15:09.000Z',
     inputs: { garment_mode: fitted.mode, occasion: fitted.occasion, style_preferences: fitted.stylePreferences, favorite_colors: fitted.favoriteColors, style_dna: false, comparison_group: fitted.comparisonGroup, source: fitted.source, images: [{ slot: 'person', file: fitted.person, bytes: 1, sha256: 'd'.repeat(64) }, ...fitted.garments.map((file, index) => ({ slot: `garment ${index + 1}`, file, bytes: 1, sha256: 'e'.repeat(64) }))] },
     execution: { status: evaluation.outcome === 'complete' ? 'completed' : evaluation.outcome === 'abstained' ? 'abstained' : 'failed', outcome: evaluation.outcome, failed_step: null, failure: null, request_count: 1, http_status: 200, request_id: 'r', latency_ms: { response: 2204, rendered: 2278 } },
-    provenance: { expected: mode, actual: evaluation.provenance, scoring_version: abstention ? null : 'verdict-score/2' },
+    provenance: { expected: mode, actual: evaluation.provenance, scoring_version: abstention ? null : 'verdict-score/3' },
     analysis: evaluation.result,
     blocks: evaluation.result?.status === 'complete' ? blockAvailability(fitted, evaluation.result) : null,
     checks: evaluation.checks,

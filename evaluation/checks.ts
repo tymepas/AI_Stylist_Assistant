@@ -24,6 +24,8 @@
 
 import type { RawOpenAIConfidence, RawOpenAIDimensions } from '@/types/openai'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
+import { VERDICT_CALCULATIONS, type ReproducibleScoringVersion } from '@/lib/services/analysisService'
+import { CURRENT_SCORING_VERSION } from '@/lib/services/scoringVersion'
 import { validateRawOpenAIAnalysis } from '@/lib/services/openai/openAIAnalysisSchema'
 import { DIMENSION_KEYS, type Band, type BenchmarkCase, type DimensionKey } from '@/benchmark/harness'
 import { outcomeSignature, type RunDetail } from './metrics'
@@ -210,7 +212,7 @@ function checkConsistency(runs: RunDetail[]): CheckResult {
  * confirms that an output carrying its own verdict fields is rejected by the
  * output schema.
  */
-function checkVerdictIntegrity(benchmarkCase: BenchmarkCase, runs: RunDetail[]): CheckResult {
+function checkVerdictIntegrity(benchmarkCase: BenchmarkCase, runs: RunDetail[], scoringVersion: ReproducibleScoringVersion): CheckResult {
   if (benchmarkCase.expected.must_be_rejected) {
     const accepted = runs.filter((run) => !(run.outcome === 'error' && run.error_code === 'invalid_response'))
     if (runs.length === 0) return notApplicable('verdict_integrity')
@@ -227,7 +229,10 @@ function checkVerdictIntegrity(benchmarkCase: BenchmarkCase, runs: RunDetail[]):
     const dimensions = run.dimensions as RawOpenAIDimensions
     const verdictOf = (value: RawOpenAIDimensions, advisor?: Parameters<typeof buildCompleteAnalysisResult>[1], extras?: Parameters<typeof buildCompleteAnalysisResult>[2]) => {
       const result = buildCompleteAnalysisResult(value, advisor, extras)
-      return `${result.overall_recommendation}|${result.verdict_score}`
+      // A recording made under an earlier scoring contract is replayed under that contract, from the ratings the
+      // production builder kept; a current one is judged by the builder's own verdict.
+      const verdict = scoringVersion === CURRENT_SCORING_VERSION ? result : VERDICT_CALCULATIONS[scoringVersion](result.dimensions)
+      return `${verdict.overall_recommendation}|${verdict.verdict_score}`
     }
     const recorded = `${run.band}|${run.score}`
     const rewrite = (change: (key: DimensionKey) => Partial<RawOpenAIDimensions[DimensionKey]>): RawOpenAIDimensions =>
@@ -412,7 +417,7 @@ function checkExplanationProxy(runs: RunDetail[]): CheckResult {
  * Judges one case from its scored runs (withheld runs are left out by the caller).
  * A case with nothing to judge is `not_applicable`, never `pass`.
  */
-export function evaluateCase(benchmarkCase: BenchmarkCase, runs: RunDetail[], options: { carriesVisualEvidence?: boolean } = {}): CaseEvaluation {
+export function evaluateCase(benchmarkCase: BenchmarkCase, runs: RunDetail[], options: { carriesVisualEvidence?: boolean; scoringVersion?: ReproducibleScoringVersion } = {}): CaseEvaluation {
   const scored = runs.filter((run) => run.outcome !== 'withheld')
   const checks: CheckResult[] = [
     checkSchemaValidity(benchmarkCase, scored),
@@ -421,7 +426,7 @@ export function evaluateCase(benchmarkCase: BenchmarkCase, runs: RunDetail[], op
     checkUncertainty(benchmarkCase, scored),
     checkExpectedOutcome(benchmarkCase, scored),
     checkConsistency(scored),
-    checkVerdictIntegrity(benchmarkCase, scored),
+    checkVerdictIntegrity(benchmarkCase, scored, options.scoringVersion ?? CURRENT_SCORING_VERSION),
     checkVisualEvidence(benchmarkCase, scored, options.carriesVisualEvidence ?? true),
     checkOccasionProxy(benchmarkCase, scored),
     checkExplanationProxy(scored),

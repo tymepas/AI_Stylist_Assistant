@@ -293,7 +293,7 @@ describe('postFormData: scoring version (X-Verdict-Scoring-Version, backlog E)',
   const body = { status: 'complete' }
 
   it('reads the current version from the response that carried the body, next to the analysis mode', async () => {
-    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2', 'X-Verdict-Analysis-Mode': 'openai' } }))
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/3', 'X-Verdict-Analysis-Mode': 'openai' } }))
     expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: true, data: body, analysisMode: 'openai', scoringVersion: 'current' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
@@ -301,31 +301,32 @@ describe('postFormData: scoring version (X-Verdict-Scoring-Version, backlog E)',
   it.each([
     ['empty', ''],
     ['an earlier version', 'verdict-score/1'],
-    ['a later version', 'verdict-score/3'],
-    ['another case', 'Verdict-Score/2'],
-    ['a list', 'verdict-score/2,verdict-score/1'],
+    ['the historical version', 'verdict-score/2'],
+    ['a later version', 'verdict-score/4'],
+    ['another case', 'Verdict-Score/3'],
+    ['a list', 'verdict-score/3,verdict-score/1'],
   ])('reports %s as unsupported, never coerced', async (_label, value) => {
     fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': value } }))
     expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'unsupported' })
   })
 
   it('surrounding whitespace is removed by the Headers API before the browser sees it, so it cannot be detected', async () => {
-    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': ' verdict-score/2 ' } }))
+    fetchMock.mockResolvedValue(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': ' verdict-score/3 ' } }))
     expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'current' })
   })
 
   it('treats the header sent twice, read back combined, as unsupported', async () => {
     const headers = new Headers()
-    headers.append('X-Verdict-Scoring-Version', 'verdict-score/2')
-    headers.append('X-Verdict-Scoring-Version', 'verdict-score/2')
+    headers.append('X-Verdict-Scoring-Version', 'verdict-score/3')
+    headers.append('X-Verdict-Scoring-Version', 'verdict-score/3')
     fetchMock.mockResolvedValue(fakeResponse(200, body, { headers }))
     expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'unsupported' })
   })
 
   it('never carries a version from one response to the next', async () => {
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2' } }))
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, body))
     fetchMock.mockResolvedValueOnce(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/3' } }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, body))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, body, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2' } }))
     fetchMock.mockResolvedValueOnce(fakeResponse(200, body))
     const versions = []
     for (let i = 0; i < 4; i += 1) versions.push(((await postFormData('/api/analyze', new FormData())) as { scoringVersion: string }).scoringVersion)
@@ -333,12 +334,12 @@ describe('postFormData: scoring version (X-Verdict-Scoring-Version, backlog E)',
   })
 
   it('never takes the version from the body', async () => {
-    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete', scoring_version: 'verdict-score/2', scoringVersion: 'verdict-score/2' }))
+    fetchMock.mockResolvedValue(fakeResponse(200, { status: 'complete', scoring_version: 'verdict-score/3', scoringVersion: 'verdict-score/3' }))
     expect(await postFormData('/api/analyze', new FormData())).toMatchObject({ ok: true, scoringVersion: 'unversioned' })
   })
 
   it('leaves error responses as they were, even with the header', async () => {
-    fetchMock.mockResolvedValue(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2' } }))
+    fetchMock.mockResolvedValue(fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { headers: { 'X-Verdict-Scoring-Version': 'verdict-score/3' } }))
     expect(await postFormData('/api/analyze', new FormData())).toEqual({ ok: false, kind: 'unavailable', status: 503, errorCode: 'service_unavailable', title: 'Service Unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' })
   })
 

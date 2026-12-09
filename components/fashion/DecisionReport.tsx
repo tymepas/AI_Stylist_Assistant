@@ -15,7 +15,8 @@ import { labelOf } from '@/lib/services/evidenceSummary'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
 import { GARMENT_MODE_LABELS } from '@/lib/constants/garmentModes'
 import { BAND_TONE, RATING_TONE } from '@/lib/constants/verdictTones'
-import { DIMENSION_DISPLAY, describeEvidence, summarizeEvidence } from '@/lib/services/evidenceSummary'
+import { DIMENSION_DISPLAY, describeEvidence, describeVerdictCap, summarizeEvidence } from '@/lib/services/evidenceSummary'
+import { verdictCap } from '@/lib/services/analysisService'
 import { cn } from '@/lib/utils'
 import type { AnalysisMode } from '@/lib/services/analysisProvenance'
 import type { CompleteAnalysisResult, ComponentContribution, ConsistencyFlag, DimensionEvidence, DimensionResult, Observations, OutfitComponent } from '@/types/schema'
@@ -238,6 +239,9 @@ const DecisionReport = forwardRef<HTMLElement, DecisionReportProps>(function Dec
   const tone = BAND_TONE[result.overall_recommendation]
   const evidence = summarizeEvidence(result.dimensions)
   const evidenceNotes = describeEvidence(evidence)
+  // Stage 3B-1: when a cap lowered the score, say so. Derived from the ratings by the same rules as the verdict
+  // (the result was already checked against computeVerdict), never from anything the model wrote.
+  const capNotes = describeVerdictCap(verdictCap(result.dimensions))
   const outfitItems = result.outfit_components?.availability === 'available' ? result.outfit_components.items : []
   // An outfit of several items whose per-item notes did not come back in a usable form.
   const outfitNotesMissing = result.garment_mode === 'outfit_items' && outfitItems.length === 0
@@ -293,6 +297,16 @@ const DecisionReport = forwardRef<HTMLElement, DecisionReportProps>(function Dec
               </div>
             ) : null}
 
+            {capNotes.length > 0 ? (
+              <div role="note" data-testid="verdict-cap-note" className="mt-6 flex max-w-2xl items-start gap-3 rounded-xl border border-verdict-caution/30 bg-verdict-caution/[0.07] p-4 text-sm leading-relaxed text-foreground/90">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-verdict-caution" aria-hidden="true" />
+                <div className="space-y-1.5">
+                  <p className="font-medium text-foreground">Score capped</p>
+                  {capNotes.map((note) => <p key={note}>{note}</p>)}
+                </div>
+              </div>
+            ) : null}
+
             <p className="mt-6 text-xs leading-relaxed text-muted-foreground">Calculated by Verdict from the six ratings below. The AI rates each dimension; it never sets the verdict.</p>
           </div>
         </header>
@@ -311,7 +325,7 @@ const DecisionReport = forwardRef<HTMLElement, DecisionReportProps>(function Dec
             <p className="eyebrow-gold">How it was calculated</p>
             <h3 id="ratings-heading" className="mt-2 font-display text-4xl text-foreground">The six ratings</h3>
           </div>
-          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">Five ratings are weighted into the verdict. Style consistency is shown for context only.</p>
+          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">Five ratings are weighted into the verdict. A Poor occasion fit or formality rating, or an occasion fit that could not be evaluated, caps the score. Style consistency is shown for context only.</p>
         </div>
         <ul className="mt-6 grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {DIMENSION_DISPLAY.map((entry, index) => (

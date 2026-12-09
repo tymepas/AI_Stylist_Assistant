@@ -3,15 +3,25 @@
  * These pin the CURRENT weighted formula (memory/PRD.md "Verdict Calculation (v1)")
  * so that security and refactoring work cannot change verdicts unnoticed.
  * Any intentional formula change is a product decision and must update these tests.
+ *
+ * Stage 3B-1 (`verdict-score/3`) added the verdict caps: occasion or formality Poor
+ * caps the score at 3.4, both Poor at 2.4, occasion Unable to Evaluate at 3.4. The
+ * weighted formula underneath is unchanged and is pinned here through the frozen
+ * `computeVerdictV2`; the caps are proved exhaustively in verdictCaps.test.ts.
  */
 
 import { describe, expect, it } from '@jest/globals'
-import { computeVerdict } from '@/lib/services/analysisService'
+import { computeVerdict, computeVerdictV2 } from '@/lib/services/analysisService'
 import { allRated, makeDimensions, type WeightedRatings } from '../helpers/fixtures'
 import type { Dimensions } from '@/types/schema'
 
 function verdict(ratings: WeightedRatings) {
   return computeVerdict(makeDimensions(ratings) as Dimensions)
+}
+
+/** The weighted score without caps: verdict-score/2, frozen. */
+function weighted(ratings: WeightedRatings) {
+  return computeVerdictV2(makeDimensions(ratings) as Dimensions)
 }
 
 describe('computeVerdict — uniform ratings map to each band', () => {
@@ -51,13 +61,18 @@ describe('computeVerdict — band boundaries (scores rounded to one decimal befo
 
 describe('computeVerdict — weights', () => {
   it('weights occasion 30%, formality 25%, style preference 20%, color 15%, seasonality 10%', () => {
-    // Only one dimension Excellent, the rest Poor: score = 2 + 3 × weight.
+    // Only one dimension Excellent, the rest Poor: weighted score = 2 + 3 × weight.
     const base = { occasion: 'Poor', formality: 'Poor', style_preference_match: 'Poor', color: 'Poor', seasonality: 'Poor' } as const
-    expect(verdict({ ...base, occasion: 'Excellent' }).verdict_score).toBe(2.9)
-    expect(verdict({ ...base, formality: 'Excellent' }).verdict_score).toBe(2.8) // 2.75 rounds up
-    expect(verdict({ ...base, style_preference_match: 'Excellent' }).verdict_score).toBe(2.6)
-    expect(verdict({ ...base, color: 'Excellent' }).verdict_score).toBe(2.5) // 2.45 rounds up
-    expect(verdict({ ...base, seasonality: 'Excellent' }).verdict_score).toBe(2.3)
+    expect(weighted({ ...base, occasion: 'Excellent' }).verdict_score).toBe(2.9)
+    expect(weighted({ ...base, formality: 'Excellent' }).verdict_score).toBe(2.8) // 2.75 rounds up
+    expect(weighted({ ...base, style_preference_match: 'Excellent' }).verdict_score).toBe(2.6)
+    expect(weighted({ ...base, color: 'Excellent' }).verdict_score).toBe(2.5) // 2.45 rounds up
+    expect(weighted({ ...base, seasonality: 'Excellent' }).verdict_score).toBe(2.3)
+    // verdict-score/3: with occasion and formality both Poor the score is capped at 2.4 whatever the others are.
+    expect(verdict({ ...base, style_preference_match: 'Excellent' })).toEqual({ overall_recommendation: 'Not Recommended', verdict_score: 2.4 })
+    expect(verdict({ ...base, color: 'Excellent' })).toEqual({ overall_recommendation: 'Not Recommended', verdict_score: 2.4 })
+    // With only one of them Poor, the cap is 3.4, above these scores: nothing changes.
+    expect(verdict({ ...base, occasion: 'Excellent' })).toEqual({ overall_recommendation: 'Consider Alternatives', verdict_score: 2.9 })
   })
 
   it('excludes the style dimension from the calculation', () => {
@@ -69,14 +84,25 @@ describe('computeVerdict — weights', () => {
 
 describe('computeVerdict — Unable to Evaluate', () => {
   it('excludes unevaluated dimensions and renormalises the remaining weights', () => {
-    expect(verdict({ occasion: 'Excellent', formality: 'Poor', style_preference_match: 'Unable to Evaluate', color: 'Unable to Evaluate', seasonality: 'Unable to Evaluate' }))
-      // (5 × 0.30 + 2 × 0.25) / 0.55 = 3.64 → 3.6
-      .toEqual({ overall_recommendation: 'Recommended', verdict_score: 3.6 })
+    const ratings = { occasion: 'Excellent', formality: 'Good', style_preference_match: 'Unable to Evaluate', color: 'Unable to Evaluate', seasonality: 'Unable to Evaluate' } as const
+    // (5 × 30 + 4 × 25) / 55 = 4.545… → 4.5
+    expect(verdict(ratings)).toEqual({ overall_recommendation: 'Highly Recommended', verdict_score: 4.5 })
   })
 
-  it('current behaviour: a single evaluable dimension decides the verdict alone (abstention is a separate product decision)', () => {
-    expect(verdict({ occasion: 'Unable to Evaluate', formality: 'Unable to Evaluate', style_preference_match: 'Unable to Evaluate', color: 'Unable to Evaluate', seasonality: 'Excellent' }))
-      .toEqual({ overall_recommendation: 'Highly Recommended', verdict_score: 5 })
+  it('renormalises first, then caps: a Poor formality rating limits the result to 3.4', () => {
+    const ratings = { occasion: 'Excellent', formality: 'Poor', style_preference_match: 'Unable to Evaluate', color: 'Unable to Evaluate', seasonality: 'Unable to Evaluate' } as const
+    // (5 × 30 + 2 × 25) / 55 = 3.64 → 3.6 under verdict-score/2; capped at 3.4 under verdict-score/3.
+    expect(weighted(ratings)).toEqual({ overall_recommendation: 'Recommended', verdict_score: 3.6 })
+    expect(verdict(ratings)).toEqual({ overall_recommendation: 'Consider Alternatives', verdict_score: 3.4 })
+  })
+
+  it('a single evaluable dimension decides the score alone, but without an occasion rating the score is at most 3.4', () => {
+    const seasonalityOnly = { occasion: 'Unable to Evaluate', formality: 'Unable to Evaluate', style_preference_match: 'Unable to Evaluate', color: 'Unable to Evaluate', seasonality: 'Excellent' } as const
+    expect(weighted(seasonalityOnly)).toEqual({ overall_recommendation: 'Highly Recommended', verdict_score: 5 })
+    expect(verdict(seasonalityOnly)).toEqual({ overall_recommendation: 'Consider Alternatives', verdict_score: 3.4 })
+    // Occasion alone is rated: no cap applies, a missing formality rating is only missing evidence.
+    const occasionOnly = { occasion: 'Excellent', formality: 'Unable to Evaluate', style_preference_match: 'Unable to Evaluate', color: 'Unable to Evaluate', seasonality: 'Unable to Evaluate' } as const
+    expect(verdict(occasionOnly)).toEqual({ overall_recommendation: 'Highly Recommended', verdict_score: 5 })
   })
 
   it('returns Consider Alternatives with score 0 when nothing could be evaluated', () => {

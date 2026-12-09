@@ -57,6 +57,16 @@ Weighted average -> verdict: >=4.5 Highly Recommended · 3.5-4.4 Recommended · 
 
 The weighted average is rounded to one decimal, half up (4.45 is 4.5), before the band is chosen. The application computes this exactly with integer arithmetic (backlog D; it changes no rule above).
 
+**Verdict caps (`verdict-score/3`, Stage 3B-1, policy P7).** After rounding, the score is limited by the lowest applicable cap, as min(score, cap), and the band is taken from the result:
+
+| Ratings | Score at most | Best possible band |
+|---|---|---|
+| Occasion Compatibility **or** Formality is Poor | 3.4 | Consider Alternatives |
+| Occasion Compatibility **and** Formality are both Poor | 2.4 | Not Recommended |
+| Occasion Compatibility is Unable to Evaluate | 3.4 | Consider Alternatives |
+
+A single Poor on occasion or formality limits the verdict; it does not force Not Recommended. Unable to Evaluate is missing evidence, never a rating: it is excluded and the weights renormalised as before, it never counts as Poor, and only a missing occasion rating is capped (the occasion rating judges the setting; a missing formality rating is only missing evidence). When nothing weighted could be rated the result is still Consider Alternatives with no score. The report states when a cap lowered the score, with the score the ratings gave before it. `verdict-score/2`, the calculation without caps, is kept unchanged for replaying earlier results.
+
 ## Non Goals
 Virtual try on, wardrobe memory, authentication, payments, and saved history.
 

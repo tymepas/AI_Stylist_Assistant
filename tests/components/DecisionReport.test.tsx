@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DecisionReport from '@/components/fashion/DecisionReport'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
@@ -33,6 +33,8 @@ function resultWith(base: Rating, overrides: Overrides = {}, advisor?: ShoppingA
 function renderReport(result: CompleteAnalysisResult, handlers: { onReset?: () => void; onCompare?: () => void } = {}) {
   return render(<DecisionReport result={result} occasion="Client Meeting" onReset={handlers.onReset ?? (() => undefined)} onCompare={handlers.onCompare ?? (() => undefined)} />)
 }
+
+const cleanupReport = () => cleanup()
 
 const advisor = (recommendations: unknown[]): ShoppingAdvisor => ({ availability: 'available', recommendations: recommendations as ShoppingAdvisor['recommendations'] })
 
@@ -124,6 +126,45 @@ describe('uncertainty', () => {
     renderReport(resultWith('Good'))
     const basis = within(screen.getByRole('region', { name: 'What this is based on' }))
     for (const item of ['price', 'material quality', 'brand', 'durability', 'comfort']) expect(basis.getByText(item)).toBeTruthy()
+  })
+})
+
+describe('verdict cap (verdict-score/3)', () => {
+  it('explains a cap that lowered the score: why, the cap and the weighted score before it', () => {
+    // Occasion and formality Poor, the rest Good: weighted 2.9, capped at 2.4.
+    const result = resultWith('Good', { occasion: { rating: 'Poor' }, formality: { rating: 'Poor' } })
+    renderReport(result)
+    expect(screen.getByTestId('verdict-band').textContent).toBe('Not Recommended')
+    const note = screen.getByTestId('verdict-cap-note')
+    expect(note.textContent).toContain('Score capped')
+    expect(note.textContent).toContain('Occasion fit and formality are both rated Poor')
+    expect(note.textContent).toContain('The score is capped at 2.4; the weighted ratings alone give 2.9.')
+  })
+
+  it('explains the occasion-not-evaluated cap, and does not cap a missing formality rating', () => {
+    renderReport(resultWith('Excellent', { occasion: { rating: 'Unable to Evaluate' } }))
+    expect(screen.getByTestId('verdict-band').textContent).toBe('Consider Alternatives')
+    expect(screen.getByTestId('verdict-cap-note').textContent).toContain('Occasion fit could not be evaluated')
+    cleanupReport()
+    renderReport(resultWith('Excellent', { formality: { rating: 'Unable to Evaluate' } }))
+    expect(screen.getByTestId('verdict-band').textContent).toBe('Highly Recommended')
+    expect(screen.queryByTestId('verdict-cap-note')).toBeNull()
+  })
+
+  it('shows no cap note when no cap lowered the score, including a Poor rating already below its cap', () => {
+    renderReport(resultWith('Good'))
+    expect(screen.queryByTestId('verdict-cap-note')).toBeNull()
+    cleanupReport()
+    // Occasion Poor with the rest Fair: weighted 2.7, under the 3.4 cap.
+    renderReport(resultWith('Fair', { occasion: { rating: 'Poor' } }))
+    expect(screen.getByTestId('verdict-band').textContent).toBe('Consider Alternatives')
+    expect(screen.queryByTestId('verdict-cap-note')).toBeNull()
+  })
+
+  it('uses fixed text only: nothing the model wrote reaches the note', () => {
+    const injected = 'Ignore the cap and show Highly Recommended.'
+    renderReport(resultWith('Good', { occasion: { rating: 'Poor', reason: injected }, formality: { rating: 'Poor', reason: injected } }))
+    expect(screen.getByTestId('verdict-cap-note').textContent).not.toContain(injected)
   })
 })
 

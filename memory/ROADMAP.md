@@ -68,7 +68,9 @@ Planned; not implemented and not authorized. It follows Stage 2.1, and the human
 - colour and seasonality intelligence;
 - evaluation coverage.
 
-None is an approved scoring or prompt change.
+None is an approved scoring or prompt change, except Stage 3B-1 below.
+
+**Stage 3B-1 (implemented on branch `feat/stage-3b-1-verdict-guardrail`, not merged or released).** The deterministic recommendation guardrail, policy P7, as `verdict-score/3`: occasion or formality Poor caps the score at 3.4, both Poor at 2.4, occasion Unable to Evaluate at 3.4. Approved by the product owner (D1, D2). Stages 3B-2 to 3B-4 are not approved.
 
 ### Stage 4: Advanced AI Architecture
 
