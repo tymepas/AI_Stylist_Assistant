@@ -94,7 +94,7 @@ export function exchangeFor(entry: EvalCase, body: unknown, options: { status?: 
     response: {
       status: options.status ?? 200,
       analysisMode: options.analysisMode === undefined ? 'mock' : options.analysisMode,
-      scoringVersion: options.scoringVersion === undefined ? 'verdict-score/2' : options.scoringVersion,
+      scoringVersion: options.scoringVersion === undefined ? 'verdict-score/3' : options.scoringVersion,
       requestId: 'test-request-id',
       body,
     },

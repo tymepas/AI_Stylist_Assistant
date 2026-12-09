@@ -25,6 +25,8 @@ import { utf16Max } from '@/lib/services/validation/utf16Length'
 import type { RawOpenAIAnalysisResult } from '@/types/openai'
 import { REASONING_EFFORTS, SUPPORTED_MODEL_IDS, type NormalizedUsage } from '@/lib/services/openai/modelConfig'
 import { fingerprint } from '@/lib/services/openai/promptVersion'
+import { CURRENT_SCORING_VERSION, HISTORICAL_SCORING_VERSIONS } from '@/lib/services/scoringVersion'
+import type { ReproducibleScoringVersion } from '@/lib/services/analysisService'
 import type { AnalyzeFn, BenchmarkCase, PromptVersionsByMode, RunOptions } from '@/benchmark/harness'
 
 export const RECORDING_FORMAT = 'verdict-recording/1'
@@ -86,6 +88,12 @@ export const recordingSchema = z
      * from every earlier recording, which therefore reads and fingerprints exactly as before.
      */
     private_dataset: z.object({ dataset: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/) }).strict().optional(),
+    /**
+     * The scoring contract the recording's verdicts are calculated under (Stage 3B-1). Written into every new
+     * recording as the current version. Absent from every recording made before `verdict-score/3` existed: those
+     * are replayed under `verdict-score/2`, the rules they were made under, so their reports never change.
+     */
+    scoring_version: z.enum([...HISTORICAL_SCORING_VERSIONS, CURRENT_SCORING_VERSION]).optional(),
     entries: z.array(entrySchema).max(1000),
   })
   .strict()
@@ -102,6 +110,29 @@ export const recordingSchema = z
   })
 
 export type Recording = z.infer<typeof recordingSchema>
+
+/** Thrown for a recording that names a scoring version this code cannot reproduce. Never defaulted. */
+export class UnsupportedRecordingScoringVersionError extends Error {
+  constructor() {
+    super('The recording names a scoring version this code cannot reproduce.')
+    this.name = 'UnsupportedRecordingScoringVersionError'
+  }
+}
+
+const REPRODUCIBLE_SCORING_VERSIONS: readonly string[] = [...HISTORICAL_SCORING_VERSIONS, CURRENT_SCORING_VERSION]
+
+/**
+ * The scoring version a recording's verdicts are replayed under (Stage 3B-1). The ONLY place where a missing
+ * version means `verdict-score/2`: a recording without the field was made before `verdict-score/3` existed
+ * (legacy compatibility). A version that is present but not exactly one this code reproduces fails closed,
+ * even on data that did not go through `recordingSchema`: it is never read as `verdict-score/2`.
+ */
+export function scoringVersionOfRecording(recording: Pick<Recording, 'scoring_version'>): ReproducibleScoringVersion {
+  if (!Object.prototype.hasOwnProperty.call(recording, 'scoring_version')) return 'verdict-score/2'
+  const version: unknown = (recording as { scoring_version?: unknown }).scoring_version
+  if (typeof version === 'string' && REPRODUCIBLE_SCORING_VERSIONS.includes(version)) return version as ReproducibleScoringVersion
+  throw new UnsupportedRecordingScoringVersionError()
+}
 export type RecordingEntry = Recording['entries'][number]
 
 function sortKeys(value: unknown): unknown {
@@ -246,6 +277,7 @@ export function createRecorder(meta: RecordingMeta, now: () => number = Date.now
       dataset_fingerprint: datasetFingerprint(meta.cases),
       recorded_at: meta.recordedAt,
       ...(consented ? { private_dataset: { dataset: meta.dataset } } : {}),
+      scoring_version: CURRENT_SCORING_VERSION,
       entries: [...entries].sort((a, b) => a.case_id.localeCompare(b.case_id) || a.run - b.run),
     }),
   }

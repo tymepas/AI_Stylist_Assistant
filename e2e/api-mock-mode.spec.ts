@@ -90,7 +90,7 @@ test('a valid upload is answered by the mock analysis service', async ({ request
 
   if (body.status === 'complete') {
     // A complete result names the scoring contract its verdict was calculated under (backlog E).
-    expect(response.headers()['x-verdict-scoring-version']).toBe('verdict-score/2')
+    expect(response.headers()['x-verdict-scoring-version']).toBe('verdict-score/3')
     expect(Object.keys(body.dimensions).sort()).toEqual(['color', 'formality', 'occasion', 'seasonality', 'style', 'style_preference_match'])
     expect(body.occasion_context).toMatchObject({ occasion: 'Office Work', profile_version: 'occasion-profiles/1' })
     // No Style DNA was sent, so the advisor asks for one.

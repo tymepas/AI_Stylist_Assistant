@@ -651,8 +651,8 @@ describe('AnalysisPage: no summary without a report (A2)', () => {
     ['a failed request', () => fakeResponse(503, { error: 'service_unavailable', message: 'The analysis service is temporarily unavailable. Please try again later.' }, { 'X-Verdict-Analysis-Mode': 'mock' })],
     ['unable_to_analyze', () => fakeResponse(200, { status: 'unable_to_analyze', reason: 'No person is visible.', confidence: 'Low', next_step: 'Upload a clearer photo.' }, { 'X-Verdict-Analysis-Mode': 'openai' })],
     // Backlog E: a refused verdict never reaches the report, so nothing can save it.
-    ['a contradictory verdict', () => fakeResponse(200, completeResultBody({ overall_recommendation: 'Not Recommended', verdict_score: 2.3 }), { 'X-Verdict-Analysis-Mode': 'openai', 'X-Verdict-Scoring-Version': 'verdict-score/2' })],
-    ['an unsupported scoring version', () => fakeResponse(200, COMPLETE_RESULT, { 'X-Verdict-Analysis-Mode': 'openai', 'X-Verdict-Scoring-Version': 'verdict-score/3' })],
+    ['a contradictory verdict', () => fakeResponse(200, completeResultBody({ overall_recommendation: 'Not Recommended', verdict_score: 2.3 }), { 'X-Verdict-Analysis-Mode': 'openai', 'X-Verdict-Scoring-Version': 'verdict-score/3' })],
+    ['an unsupported scoring version', () => fakeResponse(200, COMPLETE_RESULT, { 'X-Verdict-Analysis-Mode': 'openai', 'X-Verdict-Scoring-Version': 'verdict-score/2' })],
   ] as const)('writes no saved summary for %s, even with automatic saving on', async (_label, response) => {
     const user = userEvent.setup()
     window.localStorage.setItem('verdict_saved_summaries_auto', 'true')
@@ -667,7 +667,7 @@ describe('AnalysisPage: no summary without a report (A2)', () => {
 describe('AnalysisPage verdict integrity (backlog E)', () => {
   const SCORING = 'X-Verdict-Scoring-Version'
   const MODE = 'X-Verdict-Analysis-Mode'
-  const CURRENT = { [SCORING]: 'verdict-score/2', [MODE]: 'openai' }
+  const CURRENT = { [SCORING]: 'verdict-score/3', [MODE]: 'openai' }
   // The ratings of COMPLETE_RESULT calculate to Recommended, 4.3.
   const CONTRADICTORY = completeResultBody({ overall_recommendation: 'Not Recommended', verdict_score: 2.3 })
   const NOT_VERIFIED = ['Verdict Could Not Be Verified', 'The analysis returned a score or recommendation that could not be verified against its ratings. No verdict has been displayed or saved.']
@@ -720,7 +720,7 @@ describe('AnalysisPage verdict integrity (backlog E)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['verdict-score/3', 'verdict-score/1', '', 'Verdict-Score/2', 'verdict-score/2, verdict-score/2'])(
+  it.each(['verdict-score/2', 'verdict-score/1', '', 'Verdict-Score/3', 'verdict-score/3, verdict-score/3'])(
     'refuses a complete result whose scoring version is %j, even when its numbers match, and does not reload',
     async (version) => {
       const user = userEvent.setup()
@@ -762,7 +762,7 @@ describe('AnalysisPage verdict integrity (backlog E)', () => {
 
   it('a verified report, then a refused one, then a verified one: the refusal shows nothing of the first, the last gets its own id and source', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [SCORING]: 'verdict-score/2', [MODE]: 'mock' }))
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, COMPLETE_RESULT, { [SCORING]: 'verdict-score/3', [MODE]: 'mock' }))
     fetchMock.mockResolvedValueOnce(fakeResponse(200, CONTRADICTORY, CURRENT))
     fetchMock.mockResolvedValueOnce(fakeResponse(200, highlyRecommendedResultBody()))
     await user.click(await fillForm(user))

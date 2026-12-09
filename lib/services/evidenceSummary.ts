@@ -1,4 +1,5 @@
 import type { Dimensions, OverallRecommendation } from '@/types/schema'
+import type { VerdictCap, VerdictCapReason } from '@/lib/services/analysisService'
 
 /**
  * How much evidence a verdict rests on, for display only.
@@ -69,6 +70,27 @@ function list(keys: DimensionKey[]): string {
   const labels = keys.map((key) => labelOf(key).toLowerCase())
   if (labels.length <= 1) return labels.join('')
   return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+}
+
+/** Why a cap applies, in one plain sentence each (Stage 3B-1, `verdict-score/3`). Fixed text: never model-written. */
+const CAP_SENTENCES: Record<VerdictCapReason, string> = {
+  occasion_and_formality_poor: 'Occasion fit and formality are both rated Poor, so this garment is not recommended for the occasion, whatever its other ratings.',
+  occasion_poor: 'Occasion fit is rated Poor, so the verdict can be no better than Consider Alternatives.',
+  formality_poor: 'Formality is rated Poor, so the verdict can be no better than Consider Alternatives.',
+  occasion_unable_to_evaluate: 'Occasion fit could not be evaluated, so this garment is not recommended for the occasion on the other ratings alone.',
+}
+
+/**
+ * The explanation of a verdict cap, for the report: why the score was capped, the cap, and the score
+ * the ratings gave before it. Derived from the ratings by `verdictCap`, the same rules `computeVerdict`
+ * applies, so it can never disagree with the verdict. Empty when no cap lowered the score.
+ */
+export function describeVerdictCap(cap: VerdictCap | null): string[] {
+  if (cap === null) return []
+  return [
+    ...cap.reasons.map((reason) => CAP_SENTENCES[reason]),
+    `The score is capped at ${cap.limit.toFixed(1)}; the weighted ratings alone give ${cap.uncapped_score.toFixed(1)}.`,
+  ]
 }
 
 /** One or two plain sentences for the report. Empty when the evidence is full. */

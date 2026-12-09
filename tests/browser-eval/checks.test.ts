@@ -113,7 +113,7 @@ describe('stop conditions', () => {
   })
 
   it('stops on an unsupported scoring version and on a body that is not a result', () => {
-    expect(evaluateExchange(fullCase, 'openai', exchangeFor(fullCase, full.body, { analysisMode: 'openai', scoringVersion: 'verdict-score/3' }))).toMatchObject({ outcome: 'integrity_refused', stop: 'response_integrity_failure' })
+    expect(evaluateExchange(fullCase, 'openai', exchangeFor(fullCase, full.body, { analysisMode: 'openai', scoringVersion: 'verdict-score/2' }))).toMatchObject({ outcome: 'integrity_refused', stop: 'response_integrity_failure' })
     for (const body of [undefined, 'text', { status: 'complete' }, { status: 'done' }, { ...full.body, dimensions: { ...(full.body.dimensions as object), color: { rating: 'Superb', reason: '', confidence: 'High' } } }]) {
       expect(evaluateExchange(fullCase, 'openai', exchangeFor(fullCase, body, { analysisMode: 'openai' }))).toMatchObject({ outcome: 'invalid_response', stop: 'invalid_response', result: null })
     }

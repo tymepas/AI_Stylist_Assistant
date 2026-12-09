@@ -35,9 +35,10 @@ The model rates; the application decides.
 1. The model rates six dimensions as Excellent, Good, Fair, Poor or Unable to Evaluate, each with a reason and a confidence.
 2. The application converts five of them to numbers (Excellent 5, Good 4, Fair 3, Poor 2) and computes a weighted average: occasion 30%, formality 25%, style preference match 20%, colour 15%, seasonality 10%. Style consistency is shown but not weighted. A dimension that could not be evaluated is left out and the remaining weights are rescaled.
 3. The score is rounded to one decimal, exactly half up, and mapped to a band: 4.5 and above **Highly Recommended**, 3.5 **Recommended**, 2.5 **Consider Alternatives**, below that **Not Recommended**.
-4. When nothing weighted could be evaluated, the calculation returns a score of 0 with Consider Alternatives. The report then shows that band with "No score" and a note that there was not enough to go on; the 0 is never displayed as a rating.
+4. The score is then capped (`verdict-score/3`): a Poor occasion or formality rating limits it to 3.4, at best **Consider Alternatives**; both Poor limit it to 2.4, **Not Recommended**; an occasion that could not be evaluated limits it to 3.4. A missing formality rating is not capped. The report says when a cap lowered the score.
+5. When nothing weighted could be evaluated, the calculation returns a score of 0 with Consider Alternatives. The report then shows that band with "No score" and a note that there was not enough to go on; the 0 is never displayed as a rating.
 
-The model is told it never decides the verdict, and the code never reads anything but the six ratings to calculate it (`computeVerdict` in `lib/services/analysisService.ts`). Explanations, observations, evidence, confidence and the Shopping Advisor inform the report; none of them can move the verdict. The current contracts are `analysis-output/4` for the model's output and `verdict-score/2` for the calculation.
+The model is told it never decides the verdict, and the code never reads anything but the six ratings to calculate it (`computeVerdict` in `lib/services/analysisService.ts`). Explanations, observations, evidence, confidence and the Shopping Advisor inform the report; none of them can move the verdict. The current contracts are `analysis-output/4` for the model's output and `verdict-score/3` for the calculation (`verdict-score/2`, the calculation without caps, is kept for replaying earlier results).
 
 ## Privacy and storage
 

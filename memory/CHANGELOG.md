@@ -753,3 +753,22 @@ Documentation only; no application, test, prompt, schema, scoring or dependency 
 - Release checkpoints brought up to PR #42; stage definitions, owner decisions and the practical evaluation added. H1 and H2 recorded as deferred, unmet
 - Cost wording: a reservation is an estimate from configured bounds, not a guaranteed maximum or the provider's bill
 - The July 2026 benchmark, the Phase 1 requirements, the original evaluation template and twelve Phase 3 specifications labelled as historical, with their original text kept
+
+---
+
+## Stage 3B-1 deterministic recommendation guardrail (`verdict-score/3`): unreleased
+
+Branch `feat/stage-3b-1-verdict-guardrail`, from `main` `24b0d4c`. Policy P7, approved by the product owner (decisions D1 and D2) on the basis of the Stage 3A design. No prompt, model, schema, spend or dependency change.
+
+### Changed
+
+- `computeVerdict` applies verdict caps after the unchanged weighted score, as min(score, cap): occasion or formality Poor, at most 3.4; both Poor, at most 2.4; occasion Unable to Evaluate, at most 3.4 (formality Unable to Evaluate is not capped). The band is taken from the capped score; the all-unrated result is unchanged
+- Over the 3,125 weighted combinations: 146 Highly Recommended, 988 Recommended, 1,776 Consider Alternatives, 215 Not Recommended; 623 combinations lower, none higher
+- `X-Verdict-Scoring-Version` is now `verdict-score/3`. The browser refuses a live result labelled `verdict-score/2`
+- The report shows a "Score capped" note, from fixed text derived from the ratings, when a cap lowered the score. The calculation copy in the report and on the dashboard mentions the caps
+
+### Kept
+
+- `computeVerdictV2`: `verdict-score/2`, frozen, for replaying earlier results (`VERDICT_CALCULATIONS`)
+- Saved summaries keep the score and verdict they were saved with; nothing recalculates them
+- Recorded evaluations are replayed under the scoring version they name; a recording without one predates `verdict-score/3` and is replayed under `verdict-score/2`. All four committed baselines are byte-identical. New recordings name the current version

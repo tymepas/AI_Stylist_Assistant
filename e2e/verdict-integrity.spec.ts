@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { computeVerdict } from '@/lib/services/analysisService'
+import { computeVerdict, computeVerdictV2, verdictCap } from '@/lib/services/analysisService'
 import type { CompleteAnalysisResult, Dimensions } from '@/types/schema'
 import { expect, test } from './support/test'
 import {
@@ -28,7 +28,7 @@ import { completeScenario } from './support/scenarios'
  * Every response is a synthetic fixture answered by the fail-closed network policy.
  */
 
-const SCORING_VERSION = { 'X-Verdict-Scoring-Version': 'verdict-score/2' }
+const SCORING_VERSION = { 'X-Verdict-Scoring-Version': 'verdict-score/3' }
 const MOCK_CURRENT = { ...SCORING_VERSION, 'X-Verdict-Analysis-Mode': 'mock' }
 const OPENAI_CURRENT = { ...SCORING_VERSION, 'X-Verdict-Analysis-Mode': 'openai' }
 
@@ -164,7 +164,7 @@ test.describe('a contradictory result is refused', () => {
 test.describe('an unsupported scoring version is refused', () => {
   test('even when its numbers happen to match: no report, nothing saved, refresh advised, no reload', async ({ page, api }) => {
     await seedStorage(page, { [SUMMARIES_KEY]: SEEDED_HISTORY, [AUTO_KEY]: 'true' })
-    const analyze = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: VERIFIED.body, headers: { 'X-Verdict-Scoring-Version': 'verdict-score/3', 'X-Verdict-Analysis-Mode': 'openai' } })
+    const analyze = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: VERIFIED.body, headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2', 'X-Verdict-Analysis-Mode': 'openai' } })
     await fillAnalysisForm(page, VERIFIED.request)
     let reloaded = false
     page.on('framenavigated', (frame) => {
@@ -183,6 +183,84 @@ test.describe('an unsupported scoring version is refused', () => {
     await expect(page.getByRole('heading', { name: STEP_HEADING.review })).toBeVisible()
     await expect(page.getByText(VERIFIED.request.occasion, { exact: true })).toBeVisible()
     expect(analyze.callCount).toBe(1)
+  })
+})
+
+/**
+ * Stage 3B-1, verdict-score/3: a synthetic, valid response whose ratings the P7 cap lowers. Occasion fit and
+ * formality Poor, every other weighted rating Good: the weighted score is 2.9 (Consider Alternatives under
+ * verdict-score/2); the cap makes it 2.4, Not Recommended.
+ */
+function cappedBody(): CompleteAnalysisResult {
+  const dimensions = Object.fromEntries(
+    Object.entries(VERIFIED.body.dimensions).map(([key, value]) => [key, ['occasion', 'formality'].includes(key) ? { ...value, rating: 'Poor' } : { ...value, rating: 'Good' }]),
+  ) as unknown as Dimensions
+  return { ...VERIFIED.body, dimensions, ...computeVerdict(dimensions) }
+}
+
+test.describe('a capped verdict-score/3 result (Stage 3B-1)', () => {
+  test('is shown exactly as calculated: the band, the score and the Score capped explanation agree, and it is saved capped', async ({ page, api }) => {
+    const body = cappedBody()
+    // The fixture really is capped, by the rules both server and browser use.
+    expect({ overall_recommendation: body.overall_recommendation, verdict_score: body.verdict_score }).toEqual({ overall_recommendation: 'Not Recommended', verdict_score: 2.4 })
+    expect(computeVerdictV2(body.dimensions)).toEqual({ overall_recommendation: 'Consider Alternatives', verdict_score: 2.9 })
+    expect(verdictCap(body.dimensions)).toEqual({ limit: 2.4, reasons: ['occasion_and_formality_poor'], uncapped_score: 2.9 })
+
+    await seedStorage(page, { [AUTO_KEY]: 'true' })
+    const analyze = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: body, headers: MOCK_CURRENT })
+    await fillAnalysisForm(page, VERIFIED.request)
+    await analyzeButton(page).click()
+
+    const report = decisionReport(page)
+    await expect(report.getByTestId('verdict-band')).toHaveText('Not Recommended')
+    await expect(report.getByRole('img', { name: 'Calculated score 2.4 out of 5, in the Not Recommended band' })).toBeVisible()
+    const note = report.getByTestId('verdict-cap-note')
+    await expect(note).toBeVisible()
+    await expect(note).toContainText('Score capped')
+    await expect(note).toContainText('Occasion fit and formality are both rated Poor, so this garment is not recommended for the occasion, whatever its other ratings.')
+    await expect(note).toContainText('The score is capped at 2.4; the weighted ratings alone give 2.9.')
+    // The explanation sits with the verdict it explains, and nothing shows the uncapped band.
+    await expect(report.getByText('Consider Alternatives', { exact: true })).toHaveCount(0)
+    await expect(report.getByTestId('save-summary')).toContainText('Saved automatically')
+    const stored = JSON.parse((await readStored(page)) as string)
+    expect(stored.summaries[0]).toMatchObject({ verdict: 'Not Recommended', score: 2.4, analysisMode: 'mock' })
+    expect(analyze.callCount).toBe(1)
+  })
+
+  test('the same ratings with the uncapped verdict-score/2 numbers are refused, labelled or not, with one request and no automatic retry', async ({ page, api }) => {
+    const capped = cappedBody()
+    const stale = { ...capped, ...computeVerdictV2(capped.dimensions) }
+    await seedStorage(page, { [SUMMARIES_KEY]: SEEDED_HISTORY, [AUTO_KEY]: 'true' })
+
+    // Labelled as the historical contract: version mismatch.
+    const labelled = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: stale, headers: { 'X-Verdict-Scoring-Version': 'verdict-score/2', 'X-Verdict-Analysis-Mode': 'openai' } })
+    await fillAnalysisForm(page, VERIFIED.request)
+    // From here on, any navigation of the page (a reload included) is recorded.
+    let reloaded = false
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) reloaded = true
+    })
+    await analyzeButton(page).click()
+    const mismatch = await expectRefused(page, VERSION_TITLE, VERSION_TEXT)
+    await expect(page.getByTestId('verdict-cap-note')).toHaveCount(0)
+    // Time passes: nothing is sent again by itself.
+    await page.waitForTimeout(1500)
+    expect(labelled.callCount).toBe(1)
+    expect(reloaded).toBe(false)
+    expect(await readStored(page)).toBe(SEEDED_HISTORY)
+
+    // Unlabelled: checked against the current calculation, so the uncapped numbers are a contradiction.
+    const unlabelled = api.mock('POST', ANALYZE_ENDPOINT, { status: 200, json: stale, headers: { 'X-Verdict-Analysis-Mode': 'openai' } })
+    await mismatch.getByRole('button', { name: 'Back to Review' }).click()
+    await expect(page.getByRole('heading', { name: STEP_HEADING.review })).toBeVisible()
+    expect(unlabelled.callCount).toBe(0)
+    await analyzeButton(page).click()
+    await expectRefused(page, NOT_VERIFIED_TITLE, NOT_VERIFIED_TEXT)
+    await page.waitForTimeout(1500)
+    expect(unlabelled.callCount).toBe(1)
+    expect(labelled.callCount).toBe(1)
+    expect(reloaded).toBe(false)
+    expect(await readStored(page)).toBe(SEEDED_HISTORY)
   })
 })
 
