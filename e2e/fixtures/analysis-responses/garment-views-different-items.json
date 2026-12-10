@@ -1,0 +1,206 @@
+{
+  "description": "Two photos submitted as views of one garment that show different garments: a red short-sleeved dress and a navy long-sleeved dress. The observations report a different item; the verdict from the ratings is positive.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Dinner Date",
+    "garmentMode": "same_garment_views",
+    "garmentCount": 2,
+    "styleDna": false,
+    "stylePreferences": {
+      "preferredStyles": [],
+      "favoriteColors": [],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "garment_mode": "same_garment_views",
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "dress",
+          "category": "dress",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "red"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "v neckline",
+            "short sleeves"
+          ],
+          "limits": []
+        },
+        {
+          "image": 2,
+          "garment": "dress",
+          "category": "dress",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "navy"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "long sleeves"
+          ],
+          "limits": []
+        }
+      ],
+      "views": {
+        "same_garment": "no",
+        "differences": [
+          "different_item"
+        ],
+        "conflicts": "One view is red with short sleeves, the other navy with long sleeves"
+      }
+    },
+    "evidence": {
+      "availability": "available",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d1"
+          ],
+          "support": "sufficient"
+        },
+        "color": {
+          "sources": [
+            "person_photo",
+            "garment_images"
+          ],
+          "cites": [
+            "g1.colour",
+            "g2.colour"
+          ],
+          "support": "partial",
+          "missing": "The two views differ in colour"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g2.d1"
+          ],
+          "support": "sufficient"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.d2"
+          ],
+          "support": "sufficient"
+        },
+        "style": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.pattern",
+            "g2.pattern"
+          ],
+          "support": "partial",
+          "missing": "The views differ in sleeve length"
+        },
+        "style_preference_match": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [],
+          "support": "insufficient",
+          "missing": "No style preferences were given"
+        }
+      }
+    },
+    "occasion_context": {
+      "occasion": "Dinner Date",
+      "profile_version": "occasion-profiles/1",
+      "formality": "smart casual",
+      "setting": "restaurant, evening",
+      "suits": "elevated casual pieces",
+      "varies": "restaurants range widely"
+    },
+    "consistency": {
+      "flags": []
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "A dress like this suits an evening at a restaurant."
+      },
+      "color": {
+        "rating": "Good",
+        "confidence": "Low",
+        "reason": "One view is red and the other navy, so the colour cannot be settled."
+      },
+      "formality": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The neckline and length sit comfortably in smart casual."
+      },
+      "seasonality": {
+        "rating": "Fair",
+        "confidence": "Medium",
+        "reason": "Short sleeves are less suited to a cold evening."
+      },
+      "style": {
+        "rating": "Good",
+        "confidence": "Low",
+        "reason": "Each view shows a simple shape, but the sleeves differ."
+      },
+      "style_preference_match": {
+        "rating": "Unable to Evaluate",
+        "confidence": "Low",
+        "reason": "No style preferences were given, so there is nothing to compare with."
+      }
+    },
+    "things_to_consider": [
+      "The photos appear to show different garments, so the ratings may not describe the garment you intend to buy. Upload views of one garment, or use \"Items of one outfit\" to rate several pieces together.",
+      "Seasonality: Short sleeves are less suited to a cold evening.",
+      "Style preference match: No style preferences were given, so there is nothing to compare with."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "These photos appear to show different garments, so this verdict may not describe the one you intend to buy. Upload views of one garment, or use \"Items of one outfit\".",
+    "shopping_advisor": {
+      "availability": "requires_style_dna",
+      "recommendations": []
+    },
+    "overall_recommendation": "Recommended",
+    "verdict_score": 3.9
+  }
+}

@@ -38,7 +38,8 @@ test('a complete analysis-output/4 result shows every section', async ({ page, a
   await test.step('verdict', async () => {
     await expect(report.getByText('Your verdict for Corporate Interview')).toBeVisible()
     await expect(report.getByRole('heading', { level: 2, name: 'Highly Recommended' })).toBeVisible()
-    await expect(report.getByText('You can move forward with this purchase with confidence.')).toBeVisible()
+    // The one garment photo has a lighting limit, so the positive verdict is qualified (Stage 3B-2).
+    await expect(report.getByTestId('verdict-text').locator('p')).toHaveText('Based on limited photo evidence; check the notes below before deciding.')
     await expect(report.getByRole('img', { name: 'Calculated score 4.9 out of 5, in the Highly Recommended band' })).toBeVisible()
     await expect(report.getByText('Calculated by Verdict from the six ratings below. The AI rates each dimension; it never sets the verdict.')).toBeVisible()
     // Every weighted rating was evaluated with at least medium confidence: no caveat next to the verdict.
@@ -119,7 +120,9 @@ test('a complete analysis-output/4 result shows every section', async ({ page, a
   })
 
   await test.step('considerations and basis', async () => {
-    await expect(section(page, 'Things to consider').getByRole('listitem')).toHaveText(['No major conflicts were identified across the evaluated dimensions.'])
+    await expect(section(page, 'Things to consider').getByRole('listitem')).toHaveText([
+      'The garment photo limits this assessment: lighting may affect the colours. Ratings limited by this: color harmony. A clearer, more complete photo would give a firmer answer.',
+    ])
     const basis = section(page, 'What this is based on')
     await expect(basis.getByRole('listitem')).toHaveText(['photo', 'garment', 'occasion', 'style preference', 'price', 'material quality', 'brand', 'durability', 'comfort'])
     await expect(basis).toContainText('Verdict cannot see price, material quality, brand, durability or comfort in a photo, so it does not judge them.')

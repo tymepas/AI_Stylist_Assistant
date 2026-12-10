@@ -158,7 +158,11 @@
     "things_to_consider": [
       "Occasion compatibility: A tailored piece like this would be right at a job interview.",
       "Seasonality: The photo does not show enough of the garment to judge the season.",
-      "Style preference match: No style preferences were given, so there is nothing to compare with."
+      "Style preference match: No style preferences were given, so there is nothing to compare with.",
+      "The garment photo limits this assessment: strong shadows; partly out of frame; blurred; garment not clearly identified; colour uncertain. Ratings limited by this: color harmony and formality. A clearer, more complete photo would give a firmer answer.",
+      "Occasion fit: the explanation may refer to a different occasion from the one you chose, so check it before relying on that rating.",
+      "Formality: rated with high model confidence although its evidence is only partial. Model confidence is the model's own statement, not an independent check.",
+      "The evidence behind style preference match is not available, so that rating is shown without supporting detail."
     ],
     "analysis_based_on": {
       "considered": [
@@ -175,7 +179,7 @@
         "comfort"
       ]
     },
-    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "next_step": "Based on limited photo evidence; check the notes below before deciding.",
     "shopping_advisor": {
       "availability": "requires_style_dna",
       "recommendations": []

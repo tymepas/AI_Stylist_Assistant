@@ -1,12 +1,15 @@
 import type { CompleteAnalysisResult } from '@/types/schema'
 import { computeVerdict } from '@/lib/services/analysisService'
+import { buildReportSummary } from '@/lib/services/reportSummary'
 
 /**
  * One complete analysis per verdict band, for layout tests and screenshots.
  *
  * Each body is internally consistent: the band and score are calculated by the
  * application's own computeVerdict from the six ratings (never typed in), and
- * the reasons, things to consider and next step describe those ratings. A test
+ * the things to consider and the next step are written by the application's own
+ * summary policy (buildReportSummary) from those ratings and the body's blocks,
+ * as the server would write them. A test
  * that needs a band uses one of these instead of overriding the band or score
  * of a fixture, which would show, for example, "Not Recommended" above six
  * Excellent ratings: a report the application can never produce.
@@ -22,20 +25,10 @@ type Rated = 'Excellent' | 'Good' | 'Fair' | 'Poor'
 type Dimension = { rating: Rated; reason: string; confidence: 'High' | 'Medium' | 'Low' }
 type BandDimensions = Record<'occasion' | 'color' | 'formality' | 'seasonality' | 'style' | 'style_preference_match', Dimension>
 
-const LABELS: Record<keyof BandDimensions, string> = {
-  occasion: 'Occasion compatibility',
-  color: 'Color harmony',
-  formality: 'Formality',
-  seasonality: 'Seasonality',
-  style: 'Style consistency',
-  style_preference_match: 'Style preference match',
-}
-
-const BANDS: Record<Band, { observedGarment: boolean; nextStep: string; dimensions: BandDimensions }> = {
+const BANDS: Record<Band, { observedGarment: boolean; dimensions: BandDimensions }> = {
   // 4.9: the base fixture's own ratings for the navy blazer it observed.
   'Highly Recommended': {
     observedGarment: true,
-    nextStep: 'You can move forward with this purchase with confidence.',
     dimensions: {
       occasion: { rating: 'Excellent', confidence: 'High', reason: 'The structured blazer fits what a corporate interview usually expects.' },
       color: { rating: 'Excellent', confidence: 'Medium', reason: 'Navy with a white trim reads as calm and professional, though the lighting leaves the exact tone uncertain.' },
@@ -48,7 +41,6 @@ const BANDS: Record<Band, { observedGarment: boolean; nextStep: string; dimensio
   // 4.1
   Recommended: {
     observedGarment: false,
-    nextStep: 'A sound choice for the interview; check the fit of the shoulders in person before you buy.',
     dimensions: {
       occasion: { rating: 'Good', confidence: 'High', reason: 'A charcoal blazer suits an interview, though the soft shoulders read slightly less sharp.' },
       color: { rating: 'Good', confidence: 'Medium', reason: 'Charcoal is calm and professional and works with most shirts.' },
@@ -61,7 +53,6 @@ const BANDS: Record<Band, { observedGarment: boolean; nextStep: string; dimensio
   // 3.1
   'Consider Alternatives': {
     observedGarment: false,
-    nextStep: 'Compare this with a few alternatives before purchasing.',
     dimensions: {
       occasion: { rating: 'Fair', confidence: 'High', reason: 'A corduroy blazer is acceptable at an interview, but its texture reads as relaxed.' },
       color: { rating: 'Poor', confidence: 'Medium', reason: 'The bright mustard shade draws attention in a conservative setting.' },
@@ -74,7 +65,6 @@ const BANDS: Record<Band, { observedGarment: boolean; nextStep: string; dimensio
   // 2.3
   'Not Recommended': {
     observedGarment: false,
-    nextStep: 'Consider choosing a different garment for this occasion.',
     dimensions: {
       occasion: { rating: 'Poor', confidence: 'High', reason: 'A distressed denim jacket falls well short of what a corporate interview expects.' },
       color: { rating: 'Poor', confidence: 'Medium', reason: 'The faded wash looks worn rather than polished.' },
@@ -92,20 +82,24 @@ export function bandScenarioBody(base: CompleteAnalysisResult, band: Band): Comp
   const dimensions = spec.dimensions as unknown as CompleteAnalysisResult['dimensions']
   const verdict = computeVerdict(dimensions)
   if (verdict.overall_recommendation !== band) throw new Error(`the ${band} ratings calculate to ${verdict.overall_recommendation} ${verdict.verdict_score}`)
-  const weak = (Object.keys(spec.dimensions) as (keyof BandDimensions)[]).filter((key) => ['Fair', 'Poor'].includes(spec.dimensions[key].rating))
-  const body: CompleteAnalysisResult = {
-    ...base,
-    dimensions,
-    things_to_consider: weak.length ? weak.map((key) => `${LABELS[key]}: ${spec.dimensions[key].reason}`) : ['No major conflicts were identified across the evaluated dimensions.'],
-    next_step: spec.nextStep,
-    ...verdict,
-  }
+  const body: CompleteAnalysisResult = { ...base, dimensions, ...verdict }
   if (!spec.observedGarment) {
     if ('observations' in base) Object.assign(body, { observations: { availability: 'unavailable', images: [] } })
     if ('evidence' in base) Object.assign(body, { evidence: { availability: 'unavailable', dimensions: {} } })
     if ('consistency' in base) Object.assign(body, { consistency: { flags: [] } })
   }
-  return body
+  // The summary text the server writes for exactly this body: its ratings, its band and the blocks it carries.
+  return {
+    ...body,
+    ...buildReportSummary({
+      dimensions,
+      overall_recommendation: verdict.overall_recommendation,
+      garmentMode: body.garment_mode,
+      observations: body.observations,
+      evidence: body.evidence,
+      flags: body.consistency?.flags,
+    }),
+  }
 }
 
 export const VERDICT_BANDS = Object.keys(BANDS) as Band[]

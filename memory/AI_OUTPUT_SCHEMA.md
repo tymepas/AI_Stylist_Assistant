@@ -180,7 +180,11 @@ Exactly one entry per garment image. Ignored in every other mode. `garment_type`
 
 The application computes `overall_recommendation` and `verdict_score` from the
 six ratings with `computeVerdict` (`lib/services/analysisService.ts`), and adds
-`things_to_consider`, `analysis_based_on` and `next_step`. It attaches the
+`things_to_consider`, `analysis_based_on` and `next_step`. The two texts are
+written by the application's summary policy (`lib/services/reportSummary.ts`,
+Stage 3B-2) from the ratings, the verdict and the validated blocks below: fixed
+sentences plus the rating reasons, never model-written summaries, and with no
+effect on the verdict. It attaches the
 informational blocks in the application's own shape:
 
 - `observations`: `{ "availability": "available" | "unavailable", "images": [...], "views"?: {...} }`

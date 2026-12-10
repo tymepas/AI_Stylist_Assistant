@@ -72,7 +72,8 @@
     },
     "things_to_consider": [
       "Color harmony: The two items are close in tone and blur into each other.",
-      "Style preference match: No style preferences were given, so there is nothing to compare with."
+      "Style preference match: No style preferences were given, so there is nothing to compare with.",
+      "The photo observations and the evidence behind the ratings are not available for this result. The ratings stand as given, but they could not be checked against what was seen in the photos."
     ],
     "analysis_based_on": {
       "considered": [
@@ -89,7 +90,7 @@
         "comfort"
       ]
     },
-    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "next_step": "The photo details behind these ratings are unavailable, so treat this verdict as provisional and check the considerations before deciding.",
     "shopping_advisor": {
       "availability": "unavailable",
       "recommendations": []

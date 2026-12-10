@@ -180,6 +180,7 @@
       }
     },
     "things_to_consider": [
+      "It is unclear whether the photos show the same garment, so the ratings may not describe one garment. Clearer views of the same garment would settle this.",
       "Seasonality: Short sleeves are less suited to a cold evening.",
       "Style preference match: No style preferences were given, so there is nothing to compare with."
     ],
@@ -198,7 +199,7 @@
         "comfort"
       ]
     },
-    "next_step": "This is a strong option; review the considerations before making your decision.",
+    "next_step": "It is unclear whether these photos show the same garment; check the views before relying on this verdict.",
     "shopping_advisor": {
       "availability": "requires_style_dna",
       "recommendations": []

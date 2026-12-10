@@ -68,9 +68,11 @@ Planned; not implemented and not authorized. It follows Stage 2.1, and the human
 - colour and seasonality intelligence;
 - evaluation coverage.
 
-None is an approved scoring or prompt change, except Stage 3B-1 below.
+None is an approved scoring or prompt change, except Stages 3B-1 and 3B-2 below.
 
-**Stage 3B-1 (implemented on branch `feat/stage-3b-1-verdict-guardrail`, not merged or released).** The deterministic recommendation guardrail, policy P7, as `verdict-score/3`: occasion or formality Poor caps the score at 3.4, both Poor at 2.4, occasion Unable to Evaluate at 3.4. Approved by the product owner (D1, D2). Stages 3B-2 to 3B-4 are not approved.
+**Stage 3B-1 (released: PR #44, merged 2026-12-09 UTC).** The deterministic recommendation guardrail, policy P7, as `verdict-score/3`: occasion or formality Poor caps the score at 3.4, both Poor at 2.4, occasion Unable to Evaluate at 3.4. Approved by the product owner (D1, D2).
+
+**Stage 3B-2 (implemented on branch `feat/stage-3b-2-honest-summaries`; not merged or released).** Accurate summaries and conflict warnings: `things_to_consider` and `next_step` are written by a deterministic, advisory summary policy that reads the validated observations, evidence, confidence and consistency flags as well as the ratings. No rating, score, verdict, prompt, model, schema or response field changes. It makes no claim about fashion accuracy. Three further consistency flags and an outfit tension statement from the Stage 3A design are deferred. Stages 3B-3 and 3B-4 are not approved.
 
 ### Stage 4: Advanced AI Architecture
 

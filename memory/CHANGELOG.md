@@ -15,6 +15,7 @@ Entries are in the order the work was done. Version numbers (v0.1.0 to v0.4.0) w
 | Phase 4 Milestone 0 | #20 | 2026-11-17 |
 | Phase 4 Milestones 1 to 4 | #21 | 2026-11-30 |
 | Consented evaluation infrastructure (H1-A3), headed "pending review" | #39 | 2026-12-05 |
+| Stage 3B-1 deterministic recommendation guardrail | #44 | 2026-12-09 |
 
 ---
 
@@ -772,3 +773,52 @@ Branch `feat/stage-3b-1-verdict-guardrail`, from `main` `24b0d4c`. Policy P7, ap
 - `computeVerdictV2`: `verdict-score/2`, frozen, for replaying earlier results (`VERDICT_CALCULATIONS`)
 - Saved summaries keep the score and verdict they were saved with; nothing recalculates them
 - Recorded evaluations are replayed under the scoring version they name; a recording without one predates `verdict-score/3` and is replayed under `verdict-score/2`. All four committed baselines are byte-identical. New recordings name the current version
+
+---
+
+## Stage 3B-2 accurate summaries and conflict warnings: unreleased
+
+Branch `feat/stage-3b-2-honest-summaries`, from `main` `2db0617`. Not merged or deployed. It changes how a result is described, not the result: no rating, confidence, score, verdict, prompt, model, schema, spend, dependency or response-field change, and no new AI call. It makes no claim that fashion accuracy improved.
+
+### Changed
+
+- `things_to_consider` and `next_step` are written by a deterministic summary policy, `lib/services/reportSummary.ts`, called by `buildCompleteAnalysisResult` after `computeVerdict`. It reads the ratings, the calculated band, the validated observations and evidence, the garment mode and the consistency flags. The earlier text read the ratings and the band only
+- The unconditional "No major conflicts were identified across the evaluated dimensions." is gone. A result with nothing to consider shows "No significant concerns were identified in the available assessment."; any material limitation removes that line
+- A positive verdict is qualified, first match wins: views reported as different garments; views unclear; observations or evidence unavailable; every photo limited ("Based on limited photo evidence; check the notes below before deciding."); a key rating uncertain, missing or flagged; occasion fit or formality Fair ("Works for this occasion with care; check the considerations first.")
+- Consider Alternatives keeps its sentence and gains one reason for caution in front of it, taken from the ratings alone: occasion fit not evaluated, or occasion fit or formality Poor or Fair, worst first; otherwise the other weighted ratings rated Poor, or failing that Fair ("Formality is rated Poor and occasion fit is rated Fair. Compare this with a few alternatives before purchasing."). A rating the model was unsure of is marked "with low model confidence". No cause is given for a rating. Under an apparent different-garment conflict the conflict is stated and no rating is named. The neutral sentence remains the fallback
+- When nothing weighted could be rated, the next step says there was not enough information for a meaningful purchase recommendation. The no-score display is unchanged
+- The considerations add, where the validated data states it: the views conflict, unavailable observations or evidence, the photo limits with the ratings whose evidence cites them, several items in one photo, Low confidence on occasion fit or formality, flagged explanations, and evidence missing for some ratings. The rating lines keep their wording and order
+- Response fixtures follow the builder: four changed in their two summary texts only, and two were added (`single-garment-clean`, `garment-views-different-items`). `e2e/support/bandScenarios.ts` takes its summary text from the policy
+
+### Kept
+
+- `computeVerdict` and `verdict-score/3`, the frozen `computeVerdictV2`, the "Score capped" explanation, the all-unrated result and the abstention path: unchanged
+- The Not Recommended sentence and both clean positive sentences: unchanged
+- Saved summaries, the evaluation, the benchmark and the four committed baselines read neither text: unchanged. Recorded browser evaluations keep the text they were recorded with
+
+### Rule precedence
+
+Documented in `lib/services/reportSummary.ts` and in ARCHITECTURE.md, "Summary text". A negative verdict keeps its own sentence; a capped verdict is never positive; an explicit different-garment conflict is stated under every band.
+
+### Historical replay (private, read-only; case-level results are not committed)
+
+The 29 scored responses and the one abstention of the December 2026 practical evaluation, replayed through the policy from the recorded blocks:
+
+- 29 of 29 `verdict-score/3` scores and bands identical with and without the summary; 29 of 29 recorded results reproduced by `verdict-score/2`; the abstention is still an abstention; the recordings were only read (tree hash unchanged)
+- Next step, against `main`: 12 of 29 changed (5 "with care", 3 "limited photo evidence", 1 different-garment conflict, 3 Consider Alternatives now carrying their reason); 17 unchanged, including all 5 Not Recommended
+- The old reassuring line appeared in 14 recorded responses: 3 now state a limitation instead, 11 show the restrained line
+- Considerations added: 5 photo-limit lines, 3 several-items notes, 1 unavailable-blocks line, 1 views-conflict line. None removed except the old line
+- This matches the Stage 3A expected list, with four documented differences: the different-garment case gets the views sentence in place of the general limited-evidence sentence; the three Consider Alternatives next steps change, by an owner amendment of that list; the three consistency flags proposed in Stage 3A and the outfit tension line were deferred by the product owner
+- Correction to the Stage 3A summary: the blurred-photo response never contained the "No major conflicts" line (it listed a seasonality note); only its next step overstated
+
+### Verification
+
+- `tests/core/reportSummary.test.ts`: each rule, the precedence, determinism, and on all 3,125 weighted combinations under seven advisory input sets: every verdict equals `computeVerdict`, no rating changes, and the next step agrees with the band
+- `e2e/summary-warnings.spec.ts`: five results on a desktop and a phone viewport, mock only
+
+### Known limitations
+
+- The summary reports what the validated blocks state; it does not verify them. Evidence validation and confidence calibration are later work packages
+- The Not Recommended next step does not name a reason; the considerations and the "Score capped" note do. The Consider Alternatives reason names ratings, not their causes
+- `colour_not_observed` does not qualify a verdict; it stays beside its rating
+- Wording was reviewed against recorded responses of one evaluation set with one reviewer; it is not validated with users
