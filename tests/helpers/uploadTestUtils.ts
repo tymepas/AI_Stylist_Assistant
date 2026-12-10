@@ -87,7 +87,7 @@ export function completeResultBody(overrides: Record<string, unknown> = {}) {
       style: dimension('Good'),
       style_preference_match: dimension('Good'),
     },
-    things_to_consider: ['No major conflicts were identified across the evaluated dimensions.'],
+    things_to_consider: ['No significant concerns were identified in the available assessment.'],
     analysis_based_on: { considered: ['photo', 'garment', 'occasion', 'style_preference'], not_considered: ['price'] },
     next_step: 'This is a strong option; review the considerations before making your decision.',
     shopping_advisor: { availability: 'unavailable', recommendations: [] },

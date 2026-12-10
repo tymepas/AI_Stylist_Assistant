@@ -1,0 +1,223 @@
+{
+  "description": "One garment photo with nothing limiting it. Every block is available: observations without a photo limit, sufficient evidence for all six ratings, occasion context and no consistency flags. The summary has nothing to warn about.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Corporate Interview",
+    "garmentMode": "single",
+    "garmentCount": 1,
+    "styleDna": true,
+    "stylePreferences": {
+      "preferredStyles": [
+        "Classic",
+        "Minimalist"
+      ],
+      "favoriteColors": [
+        "Navy"
+      ],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "blazer",
+          "category": "suiting",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "navy"
+            ],
+            "secondary": [
+              "white"
+            ]
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "notched lapel",
+            "two front buttons",
+            "structured shoulders"
+          ],
+          "limits": []
+        }
+      ]
+    },
+    "evidence": {
+      "availability": "available",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d1"
+          ],
+          "support": "sufficient"
+        },
+        "color": {
+          "sources": [
+            "person_photo",
+            "garment_images"
+          ],
+          "cites": [
+            "g1.colour"
+          ],
+          "support": "sufficient"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d3"
+          ],
+          "support": "sufficient"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.type"
+          ],
+          "support": "sufficient"
+        },
+        "style": {
+          "sources": [
+            "garment_images",
+            "style_preferences"
+          ],
+          "cites": [
+            "g1.pattern",
+            "g1.d1"
+          ],
+          "support": "sufficient"
+        },
+        "style_preference_match": {
+          "sources": [
+            "garment_images",
+            "style_preferences",
+            "style_dna"
+          ],
+          "cites": [
+            "g1.colour",
+            "g1.type"
+          ],
+          "support": "sufficient"
+        }
+      }
+    },
+    "occasion_context": {
+      "occasion": "Corporate Interview",
+      "profile_version": "occasion-profiles/1",
+      "formality": "business formal",
+      "setting": "job interview at a company",
+      "suits": "conservative, tidy pieces",
+      "varies": "some expect a suit, some less"
+    },
+    "consistency": {
+      "flags": []
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Excellent",
+        "confidence": "High",
+        "reason": "The structured blazer fits what a corporate interview usually expects."
+      },
+      "color": {
+        "rating": "Excellent",
+        "confidence": "High",
+        "reason": "Navy with a white trim reads as calm and professional."
+      },
+      "formality": {
+        "rating": "Excellent",
+        "confidence": "High",
+        "reason": "Clean tailoring and a notched lapel sit at the business formal end of the range."
+      },
+      "seasonality": {
+        "rating": "Good",
+        "confidence": "Medium",
+        "reason": "The lined, structured cut works indoors for most of the year."
+      },
+      "style": {
+        "rating": "Good",
+        "confidence": "High",
+        "reason": "The clean cut is consistent across the whole piece."
+      },
+      "style_preference_match": {
+        "rating": "Excellent",
+        "confidence": "High",
+        "reason": "It matches the classic, minimalist styles and the navy you said you like."
+      }
+    },
+    "things_to_consider": [
+      "No significant concerns were identified in the available assessment."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "You can move forward with this purchase with confidence.",
+    "shopping_advisor": {
+      "availability": "available",
+      "recommendations": [
+        {
+          "title": "Tailored charcoal trousers",
+          "garment_type": "bottom",
+          "color_direction": "Charcoal or mid grey",
+          "style_direction": "Straight leg with a clean front",
+          "rationale": "A matching tailored bottom completes the interview look without adding contrast.",
+          "addresses": [
+            "occasion",
+            "formality"
+          ],
+          "match_level": "Excellent Match"
+        },
+        {
+          "title": "Crisp white shirt",
+          "garment_type": "top",
+          "color_direction": "White or pale blue",
+          "style_direction": "Plain collar, no visible logo",
+          "rationale": "A plain shirt keeps the outfit minimal and lets the blazer lead.",
+          "addresses": [
+            "style_preference_match"
+          ],
+          "match_level": "Strong Match"
+        },
+        {
+          "title": "Dark oxford shoes",
+          "garment_type": "footwear",
+          "color_direction": "Black or dark brown",
+          "style_direction": "Polished, closed toe",
+          "rationale": "Closed, polished shoes match the formality this occasion usually expects.",
+          "addresses": [
+            "formality"
+          ],
+          "match_level": "Good Match"
+        }
+      ]
+    },
+    "overall_recommendation": "Highly Recommended",
+    "verdict_score": 4.9
+  }
+}

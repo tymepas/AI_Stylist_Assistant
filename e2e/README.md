@@ -88,6 +88,7 @@ e2e/
 | `homepage.spec.ts` | The bounded hero from 320 px to ultrawide, with the example verdict inside its card. The hero is painted with JavaScript disabled, using its real opacity, because Playwright counts opacity 0 as visible. The hero photograph is the local file, unfiltered, in a frame sized by its aspect ratio. The example walk-through is labelled as an example, has keyboard tabs and Pause, and does not advance on its own with reduced motion. |
 | `mobile.spec.ts` | The same journey and report at 375 x 812 with touch input. |
 | `network-policy.spec.ts` | The safety net itself: unmocked API calls, other hosts and WebSockets are blocked, and a test that causes one fails. |
+| `summary-warnings.spec.ts` | Stage 3B-2: the next step and the considerations state a different-garment conflict or limited evidence under a positive verdict, agree with a capped Not Recommended, name the rating behind a Consider Alternatives, and add nothing to a clean result; on a desktop and a phone viewport. |
 | `fixture-contract.spec.ts` | No browser: every response fixture is what the real server code would build. |
 | `api-mock-mode.spec.ts` | No browser: the real `/api/analyze` route, in the app's mock mode. |
 
@@ -175,9 +176,11 @@ The journey helpers fill in the form from `request` (the occasion, how many garm
 
 | Fixture | What it is |
 | --- | --- |
-| `single-garment-full` | Every block available; Shopping Advisor with three suggestions. |
+| `single-garment-full` | Every block available, with one photo limit (lighting); Shopping Advisor with three suggestions. |
+| `single-garment-clean` | The same garment with nothing limiting the photo or the evidence: the summary has nothing to warn about. |
 | `single-garment-limited-flagged` | Two ratings not evaluated, low confidence, photo limits, partial evidence, three consistency flags; Shopping Advisor asks for Style DNA. |
-| `garment-views-differences` | Two views of one garment that do not fully agree. |
+| `garment-views-differences` | Two views of one garment that do not fully agree; whether they show one garment is unclear. |
+| `garment-views-different-items` | Two different garments submitted as views of one garment, with a positive verdict. |
 | `outfit-items-contributions` | Three outfit items; two say how they affect the ratings, one does not. |
 | `outfit-items-optional-blocks-unavailable` | Observations, evidence, outfit notes and Shopping Advisor all unavailable; ratings and verdict complete. |
 | `legacy-analysis-output-3`, `legacy-analysis-output-1` | Older result formats the report still has to render. |

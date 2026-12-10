@@ -73,7 +73,7 @@ The model rates; the application decides. The boundary is enforced in code (`com
 | Produced by the model | Produced by the application |
 |---|---|
 | Six dimension ratings, each with a reason and a confidence (`High`, `Medium`, `Low`) | The score and the verdict band, from the ratings only |
-| Observations, rating evidence, outfit item notes, Shopping Advisor suggestions (all optional, each validated on its own) | `things_to_consider`, `analysis_based_on`, `next_step` text assembly, occasion context, consistency flags, retailer search links |
+| Observations, rating evidence, outfit item notes, Shopping Advisor suggestions (all optional, each validated on its own) | `things_to_consider` and `next_step` (the summary policy, see "Summary text" below), `analysis_based_on`, occasion context, consistency flags, retailer search links |
 
 **Rating values.** `Excellent` = 5, `Good` = 4, `Fair` = 3, `Poor` = 2. `Unable to Evaluate` has no value.
 
@@ -244,6 +244,33 @@ How they are handled:
 ## Evidence summary and the decision report
 
 `lib/services/evidenceSummary.ts` describes how much a verdict rests on: which weighted dimensions were rated, which were left "Unable to Evaluate", and which have Low confidence. It is display only. The report (`components/fashion/DecisionReport.tsx`) uses it to state, next to the verdict, when the verdict rests on few or uncertain ratings, and to show no score when nothing that counts could be evaluated. It never changes a rating, the score or the band.
+
+### Summary text: things to consider and the next step (Stage 3B-2, not released)
+
+`lib/services/reportSummary.ts` writes `things_to_consider` and `next_step` for a complete result; `buildCompleteAnalysisResult` calls it after `computeVerdict`. It replaces the earlier rule (the weak ratings or "No major conflicts…", and one fixed sentence per band), which read neither the observations, the evidence, the confidence nor the consistency flags and so could reassure over a reported conflict.
+
+**Advisory only.** It reads the six ratings, the band `computeVerdict` calculated, the validated observations and evidence, the garment mode and the consistency flags, and returns two pieces of text. It never changes a rating, a confidence, the score or the band, nothing it returns is read by the verdict calculation, and it adds no response field. Every sentence is fixed text; the only model-written words are the rating reasons, as before. It infers nothing: an absent block (an older result, the benchmark, the evaluation) says nothing; a block that is present but unavailable is reported as unavailable; a suspected conflict is worded as suspected ("appear to show"). An abstention (`unable_to_analyze`) never reaches it.
+
+**Material signals** (they qualify a positive next step and remove the "no significant concerns" line): views of one garment reported as different items, or as unclear; the observations block or the whole evidence block unavailable; every garment photo limited (an image limit other than text in the photo, or a garment or colour not clearly observed); Low model confidence on occasion fit or formality, or formality not evaluated under a positive verdict; the flags `occasion_not_selected` and `confident_on_partial_evidence`.
+
+**Deliberately not material:** partial evidence on its own (seasonality is partial whenever no season is stated); a limit on one photo among several (a detail crop is expected to be cropped; the limitations section lists it); Low confidence outside occasion fit and formality (the note beside the verdict states it); `colour_not_observed` (shown beside its rating; too unreliable to qualify a verdict).
+
+**Next step, first match wins:**
+
+1. nothing weighted could be rated: "There was not enough information to make a meaningful purchase recommendation…" (the no-score behaviour is unchanged);
+2. Not Recommended: the band's own sentence, unchanged and never softened; an explicit different-garment conflict is added after it;
+3. Consider Alternatives: the band's own sentence, never softened, with the one most relevant reason for caution (below);
+4. a positive band: (a) views reported as different garments; (b) views unclear; (c) observations or evidence unavailable; (d) every photo limited: "Based on limited photo evidence…"; (e) a key rating uncertain, missing or flagged; (f) occasion fit or formality Fair: "Works for this occasion with care…"; (g) otherwise the band's own positive sentence, unchanged.
+
+**The reason for caution under Consider Alternatives, first match wins:** (a) views reported as different garments: the band's sentence, then the conflict, worded as apparent, and no rating is named, because it is not certain which garment the ratings describe; (b) occasion fit not evaluated, or occasion fit or formality rated Poor or Fair: those ratings, worst first, before the band's sentence ("Formality is rated Poor and occasion fit is rated Fair. Compare this with a few alternatives before purchasing."); (c) otherwise the other weighted ratings rated Poor, or failing that Fair; (d) otherwise the band's sentence alone. A rating is stated as given, with "with low model confidence" when the model said so; a missing rating is stated as not evaluated, never as poor. No cause is given for a rating: a photo limit, an unavailable block or a flag is never named as the reason for it. Style consistency is not weighted and is never given as the reason. On every weighted combination that calculates to Consider Alternatives a reason exists; the neutral sentence is the fallback.
+
+A capped verdict is never in a positive band, so a positive sentence cannot sit above a "Score capped" note; the cap explanation itself (`describeVerdictCap`) is unchanged and no second calculation exists.
+
+**Things to consider, in order:** not enough information; the views conflict; the Fair, Poor and Unable to Evaluate ratings with their reasons (wording and order unchanged); unavailable blocks; photo limits, with the ratings whose own evidence cites them; several items in one photo; then Low confidence on a key rating, flagged explanations and evidence missing for some ratings. When nothing applies: "No significant concerns were identified in the available assessment."
+
+**Tests.** `tests/core/reportSummary.test.ts` pins each rule and the precedence on synthetic fixtures, and proves on all 3,125 weighted combinations, under seven sets of advisory inputs, that every verdict equals `computeVerdict`, that no rating changes, and that the next step agrees with the band. `e2e/summary-warnings.spec.ts` checks five results on a desktop and a phone viewport. The response fixtures follow the builder (`e2e/fixture-contract.spec.ts`).
+
+**Known limits.** The wording reports what the model's validated blocks state; it does not check them (evidence validation and confidence calibration are later work packages). The Not Recommended sentence does not name a reason; the considerations and the "Score capped" note do. The Consider Alternatives reason names ratings only and at most the key ones. No new consistency flag and no outfit tension statement was added (both deferred by the product owner). Saved summaries, the evaluation, the benchmark and the committed baselines do not read either text and are unchanged; recorded browser evaluations keep the text they were recorded with.
 
 The report also shows each dimension's weight and the band boundaries on the score scale. Those are display copies of the values inside `computeVerdict`; `tests/core/evidenceSummary.test.ts` derives the real values from `computeVerdict` and fails if a copy disagrees.
 

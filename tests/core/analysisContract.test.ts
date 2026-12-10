@@ -99,16 +99,16 @@ describe('buildCompleteAnalysisResult', () => {
         considered: ['photo', 'garment', 'occasion', 'style_preference'],
         not_considered: ['price', 'material_quality', 'brand', 'durability', 'comfort'],
       },
-      things_to_consider: ['No major conflicts were identified across the evaluated dimensions.'],
+      things_to_consider: ['No significant concerns were identified in the available assessment.'],
     })
   })
 
   it.each([
     ['Excellent', 'You can move forward with this purchase with confidence.'],
     ['Good', 'This is a strong option; review the considerations before making your decision.'],
-    ['Fair', 'Compare this with a few alternatives before purchasing.'],
+    ['Fair', 'Occasion fit and formality are rated Fair. Compare this with a few alternatives before purchasing.'],
     ['Poor', 'Consider choosing a different garment for this occasion.'],
-  ] as const)('maps all-%s ratings to its fixed next step', (rating, nextStep) => {
+  ] as const)('maps all-%s ratings to its next step', (rating, nextStep) => {
     expect(buildCompleteAnalysisResult(allRated(rating)).next_step).toBe(nextStep)
   })
 
