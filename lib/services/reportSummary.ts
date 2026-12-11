@@ -145,6 +145,12 @@ export interface ReportSummaryInput {
   evidence?: RatingEvidence
   /** The consistency flags already raised for this result. */
   flags?: readonly ConsistencyFlag[]
+  /**
+   * Stage 3C-1: garment images the model marked `several_items` in an observation block that was refused
+   * only because such a photo was described inconsistently. Read only while the observations are
+   * unavailable, and only to keep the several-items line; the block itself is never read here.
+   */
+  severalItemsDeclaredIn?: readonly number[]
 }
 
 /** What the validated result data says, reduced to the signals the summary reads. Exported for tests. */
@@ -196,7 +202,13 @@ function evidenceLimits(limits: readonly ImageLimitation[]): ImageLimitation[] {
   return limits.filter((limit) => limit !== 'image_text' && limit !== 'several_items')
 }
 
-export function summarySignals({ dimensions, garmentMode, observations, evidence, flags = [] }: ReportSummaryInput): SummarySignals {
+/** Image numbers 1 to 3, each once, in order. Anything else in the list is dropped, so a malformed value adds no line. */
+function declaredImages(values: readonly number[] | undefined): number[] {
+  if (!Array.isArray(values)) return []
+  return [...new Set(values.filter((value) => Number.isInteger(value) && value >= 1 && value <= 3))].sort((a, b) => a - b)
+}
+
+export function summarySignals({ dimensions, garmentMode, observations, evidence, flags = [], severalItemsDeclaredIn }: ReportSummaryInput): SummarySignals {
   const rated = summarizeEvidence(dimensions)
   const available = observations?.availability === 'available' && Array.isArray(observations.images) ? observations : undefined
   const images = available?.images ?? []
@@ -241,7 +253,11 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
     photoLimits: [...new Set(photoLimits)],
     ratingsCitingLimits: everyPhotoLimited ? keys.filter((key) => dimensions[key].rating !== 'Unable to Evaluate' && citesLimit(key)) : [],
     ratingsPotentiallyAffected: everyPhotoLimited ? excellentDespiteLimit.filter((key) => !citesLimit(key)) : [],
-    severalItemsIn: images.filter((entry) => entry.limits.includes('several_items')).map((entry) => entry.image),
+    // From the validated observations when there are any. When they were refused, only the images the model
+    // itself marked `several_items` (Stage 3C-1); an absent block says nothing, as before.
+    severalItemsIn: available
+      ? images.filter((entry) => entry.limits.includes('several_items')).map((entry) => entry.image)
+      : observations !== undefined && observations.availability !== 'available' ? declaredImages(severalItemsDeclaredIn) : [],
     lowConfidenceCore: rated.lowConfidence.filter((key) => CORE_DIMENSIONS.includes(key)),
     formalityUnrated: dimensions.formality.rating === 'Unable to Evaluate',
     coreFair: CORE_DIMENSIONS.filter((key) => dimensions[key].rating === 'Fair'),

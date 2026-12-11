@@ -338,6 +338,9 @@ async function handleRoute(request, { params }) {
                 : { garmentMode, outfitComponents: buildOutfitComponents(rawAnalysis.outfit_components, garmentMode, garments.length, requestId, visual.observations) }),
               observations: visual.observations,
               evidence: visual.evidence,
+              // Stage 3C-1: summary text only. Set when the observations were refused although the model
+              // marked a photo as showing several items; the observations stay unavailable.
+              severalItemsDeclaredIn: visual.severalItemsDeclaredIn,
               occasionContext: occasionContextOf(occasion),
               // For the consistency check only (backlog F): the validated favourite colours, so a colour the
               // explanation attributes to them is not read as a garment colour. Not part of the result.

@@ -874,7 +874,7 @@ Verified on released `main` `f78ff56` (2026-12-11). The guidance the Stage 3B-4 
 
 ## Runtime analysis text-budget check
 
-Branch `feat/analysis-runtime-text-budget`, from `main` `f78ff56`; not on `main` until its pull request merges. No prompt, model, price, reasoning effort, token limit, image assumption, timeout, spend limit, rate or concurrency limit, scoring, validation, response schema or dependency change, and no new AI call. The check was first written during Stage 3B-3; only the check is taken from there, with `main`'s 8,000 bound.
+Branch `feat/analysis-runtime-text-budget`, from `main` `f78ff56`; released as pull request #47, merged to `main` on 2026-12-11 (UTC) as `3dbab63`. No prompt, model, price, reasoning effort, token limit, image assumption, timeout, spend limit, rate or concurrency limit, scoring, validation, response schema or dependency change, and no new AI call. The check was first written during Stage 3B-3; only the check is taken from there, with `main`'s 8,000 bound.
 
 ### Added
 
@@ -898,3 +898,32 @@ Branch `feat/analysis-runtime-text-budget`, from `main` `f78ff56`; not on `main`
 - A byte comparison, not a tokenizer measurement, and not a provider-enforced or billing limit: it keeps a request within the text assumption of the reservation. The per-image bound remains an assumption
 - Analysis only. The profile operation's text bound is still enforced by tests alone
 - One byte is left in outfit mode for a benchmark's longest occasion, and 29 bytes for the largest request the route accepts. A prompt edit that needs more room now fails closed with a configuration error instead of exceeding the bound
+
+## Stage 3C-1: several-items guidance when the observations are refused (2026-12-12)
+
+Branch `feat/stage-3c-1-evidence-guidance`, from `main` `3dbab63`; not on `main` until its pull request merges. No prompt, model, price, limit, scoring, validation rule, response schema, consistency warning or dependency change, and no new AI call.
+
+### Fixed
+
+- **The several-items advice no longer disappears with a refused observation block.** When one photo shows several items, the model sometimes writes a single entry that names what it sees (`identification: observed`) but gives it no single category (`category: unclear`). The validator refuses that entry as inconsistent, so the observations and the rating evidence become unavailable. The report then said only that the photo details were unavailable, although the model had marked the photo `several_items`. The report now also shows its existing line: "The garment photo shows several items, so the ratings may describe only one of them. To rate items together, use "Items of one outfit" with one photo per item."
+
+### How it stays fail closed
+
+- The block is still refused: the observations stay `unavailable` with no images, and evidence that cites them is still refused. No garment name, category, colour, detail or other model text from the refused block is restored, shown, logged or sent to the browser.
+- `inspectObservations` returns one extra value on a refusal, `severalItemsDeclaredIn`: the numbers of the images whose limits contain the closed value `several_items`. It is returned only when the block's shape passed the strict schema, `identification_inconsistent` is the only problem, every inconsistent entry is the "observed but category unclear" form, and every such entry itself carries `several_items`. Any other problem, a wrong shape, an unknown limit value, the "not visible" form of the inconsistency, or an inconsistency without the mark returns nothing.
+- Several items are never inferred from the unclear category or the inconsistency; only the model's explicit mark counts, exactly as it does when the block is valid.
+- The value travels server-side to the summary text only (`VisualEvidence` to `AnalysisResultExtras` to `ReportSummaryInput`). It is not part of the response, it is read only while the observations are unavailable, and image numbers outside 1 to 3 are dropped.
+
+### Behaviour
+
+- Ratings, model confidence, the score, the verdict, the next step, the consistency warnings, the other "Things to consider" lines and their order are unchanged. The mode is not switched and no further request is made.
+
+### Verification
+
+- 15 unit tests (`tests/stage3c1/severalItemsGuidance.test.ts`) and 4 mock-only browser tests (`e2e/several-items-guidance.spec.ts`) cover the valid path, the refused path and the malformed or contradictory signals.
+- Private replay of 134 recorded responses through the application's own pipeline, before and after: 8 responses (three cases, each previously refused for this inconsistency with the mark present) gain exactly that one line; in all 134 everything else is byte-identical. Every response whose observations were unavailable in that set is one of the 8. The recordings are private and are not part of the repository.
+
+### Known limitations
+
+- The line rests on the model's own mark, as it does for valid observations: it is not an independent check that the photo holds several items.
+- The observations and the rating evidence of such a response remain unavailable. Describing a several-items photo consistently is a prompt matter and is not addressed here.
