@@ -178,7 +178,8 @@ The journey helpers fill in the form from `request` (the occasion, how many garm
 | --- | --- |
 | `single-garment-full` | Every block available, with one photo limit (lighting); Shopping Advisor with three suggestions. |
 | `single-garment-clean` | The same garment with nothing limiting the photo or the evidence: the summary has nothing to warn about. |
-| `single-garment-limited-flagged` | Two ratings not evaluated, low confidence, photo limits, partial evidence, three consistency flags; Shopping Advisor asks for Style DNA. |
+| `single-garment-limited-flagged` | Two ratings not evaluated, low confidence, photo limits, partial evidence, four consistency flags; Shopping Advisor asks for Style DNA. |
+| `single-garment-evidence-warnings` | Synthetic: a blurred photo with Excellent occasion fit and formality, and formality evidence citing the personal photo (Stage 3B-4a warnings). |
 | `garment-views-differences` | Two views of one garment that do not fully agree; whether they show one garment is unclear. |
 | `garment-views-different-items` | Two different garments submitted as views of one garment, with a positive verdict. |
 | `outfit-items-contributions` | Three outfit items; two say how they affect the ratings, one does not. |

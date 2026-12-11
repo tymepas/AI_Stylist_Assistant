@@ -30,6 +30,21 @@ import type { ConsistencyFlag, Dimensions, ImageLimitation, Observations, Overal
  * - the consistency flags `occasion_not_selected` or
  *   `confident_on_partial_evidence` were raised.
  *
+ * STAGE 3B-4a WARNINGS (advisory; they never change a rating, the score or the band):
+ * - `excellent_despite_image_limit` adds its rating to the photo-limits line,
+ *   which always appears with it, because the flag needs every garment photo to
+ *   be limited: under "Ratings limited by this" when the rating's own evidence
+ *   cites the limit, otherwise under "Ratings potentially affected" (the rule
+ *   infers a possible effect; it does not establish one). No separate line
+ *   repeats it, and it never changes the next step (that photo-limits case
+ *   already selects the limited-evidence next step).
+ * - `person_photo_cited` adds one line naming the ratings whose evidence cites
+ *   the personal photo where garment-photo evidence is expected. Under a
+ *   positive band it qualifies the next step only where the band's own,
+ *   unqualified sentence would otherwise be written (step 4h below); every
+ *   earlier step keeps precedence.
+ * Every result without these flags reads exactly as before.
+ *
  * NOT MATERIAL, and why: partial evidence on its own (seasonality is partial
  * whenever no season is stated, so it carries no meaning); Low confidence on a
  * dimension other than occasion fit and formality (the note next to the verdict
@@ -50,7 +65,9 @@ import type { ConsistencyFlag, Dimensions, ImageLimitation, Observations, Overal
  *    d. every photo is limited;
  *    e. a key rating is uncertain, missing or flagged;
  *    f. occasion fit or formality is Fair;
- *    g. otherwise the band's own positive sentence.
+ *    g. a rating's evidence cites the personal photo (`person_photo_cited`,
+ *       Stage 3B-4a): check that assessment against the garment photo;
+ *    h. otherwise the band's own positive sentence.
  *
  * THE REASON FOR CAUTION under Consider Alternatives, first match wins:
  * a. the views are reported as different garments: the band's sentence, then
@@ -102,6 +119,7 @@ export const NEXT_STEP_SENTENCES = {
   limited_photo_evidence: 'Based on limited photo evidence; check the notes below before deciding.',
   check_ratings: 'Some ratings need a closer look; check the considerations before deciding.',
   with_care: 'Works for this occasion with care; check the considerations first.',
+  check_garment_photo: 'Some assessments cite your personal photo rather than the garment photo; check them against the garment photo before deciding.',
 } as const
 
 export type NextStepKind = keyof typeof NEXT_STEP_SENTENCES
@@ -146,6 +164,8 @@ export interface SummarySignals {
   photoLimits: string[]
   /** Rated dimensions whose own evidence cites one of those image limits. Several items in one photo is reported apart. */
   ratingsCitingLimits: DimensionKey[]
+  /** Excellent ratings flagged `excellent_despite_image_limit` whose evidence does not cite the limit (Stage 3B-4a). */
+  ratingsPotentiallyAffected: DimensionKey[]
   /** Photos reported to show several items. */
   severalItemsIn: number[]
   /** Occasion fit or formality, rated with Low model confidence. */
@@ -154,9 +174,16 @@ export interface SummarySignals {
   formalityUnrated: boolean
   /** Occasion fit or formality rated Fair. */
   coreFair: DimensionKey[]
-  /** Flags that qualify the summary: every code except `colour_not_observed`. */
+  /** Flags that qualify the summary: every code except `colour_not_observed` and the two Stage 3B-4a warnings. */
   explanationFlags: ConsistencyFlag[]
+  /** Excellent ratings made while every garment photo reports a limit that can hide what decides them (Stage 3B-4a). */
+  excellentDespiteLimit: DimensionKey[]
+  /** Ratings other than colour harmony whose evidence cites the personal photo (Stage 3B-4a). */
+  personPhotoCited: DimensionKey[]
 }
+
+/** The Stage 3B-4a warnings: shown, but never an input to the next step (see the module comment). */
+const ADVISORY_ONLY_FLAGS: ReadonlySet<ConsistencyFlag['code']> = new Set(['excellent_despite_image_limit', 'person_photo_cited'])
 
 function joinLabels(keys: readonly DimensionKey[]): string {
   const labels = keys.map((key) => labelOf(key).toLowerCase())
@@ -201,6 +228,9 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
       return Boolean(match && limits.includes(match[2] as ImageLimitation))
     })
 
+  const flaggedKeys = (code: ConsistencyFlag['code']) => keys.filter((key) => flags.some((flag) => flag.code === code && flag.dimension === key))
+  const excellentDespiteLimit = flaggedKeys('excellent_despite_image_limit')
+
   return {
     allUnrated: rated.level === 'insufficient',
     viewsConflict,
@@ -210,11 +240,14 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
     everyPhotoLimited,
     photoLimits: [...new Set(photoLimits)],
     ratingsCitingLimits: everyPhotoLimited ? keys.filter((key) => dimensions[key].rating !== 'Unable to Evaluate' && citesLimit(key)) : [],
+    ratingsPotentiallyAffected: everyPhotoLimited ? excellentDespiteLimit.filter((key) => !citesLimit(key)) : [],
     severalItemsIn: images.filter((entry) => entry.limits.includes('several_items')).map((entry) => entry.image),
     lowConfidenceCore: rated.lowConfidence.filter((key) => CORE_DIMENSIONS.includes(key)),
     formalityUnrated: dimensions.formality.rating === 'Unable to Evaluate',
     coreFair: CORE_DIMENSIONS.filter((key) => dimensions[key].rating === 'Fair'),
-    explanationFlags: flags.filter((flag) => flag.code !== 'colour_not_observed'),
+    explanationFlags: flags.filter((flag) => flag.code !== 'colour_not_observed' && !ADVISORY_ONLY_FLAGS.has(flag.code)),
+    excellentDespiteLimit,
+    personPhotoCited: flaggedKeys('person_photo_cited'),
   }
 }
 
@@ -228,6 +261,7 @@ export function nextStepKind(band: OverallRecommendation, signals: SummarySignal
   if (signals.everyPhotoLimited) return 'limited_photo_evidence'
   if (signals.lowConfidenceCore.length > 0 || signals.formalityUnrated || signals.explanationFlags.length > 0) return 'check_ratings'
   if (signals.coreFair.length > 0) return 'with_care'
+  if (signals.personPhotoCited.length > 0) return 'check_garment_photo'
   return BAND_SENTENCE[band]
 }
 
@@ -305,7 +339,8 @@ function buildThingsToConsider(input: ReportSummaryInput, signals: SummarySignal
   if (signals.everyPhotoLimited && signals.photoLimits.length > 0) {
     const single = (input.observations?.images.length ?? 0) <= 1
     const affected = signals.ratingsCitingLimits.length > 0 ? ` Ratings limited by this: ${joinLabels(signals.ratingsCitingLimits)}.` : ''
-    lines.push(`${single ? 'The garment photo limits' : 'The photos limit'} this assessment: ${signals.photoLimits.join('; ')}.${affected} ${single ? 'A clearer, more complete photo' : 'Clearer, more complete photos'} would give a firmer answer.`)
+    const potential = signals.ratingsPotentiallyAffected.length > 0 ? ` Ratings potentially affected: ${joinLabels(signals.ratingsPotentiallyAffected)}.` : ''
+    lines.push(`${single ? 'The garment photo limits' : 'The photos limit'} this assessment: ${signals.photoLimits.join('; ')}.${affected}${potential} ${single ? 'A clearer, more complete photo' : 'Clearer, more complete photos'} would give a firmer answer.`)
   }
 
   for (const image of signals.severalItemsIn) {
@@ -317,6 +352,10 @@ function buildThingsToConsider(input: ReportSummaryInput, signals: SummarySignal
     lines.push(`${capitalise(joinLabels(signals.lowConfidenceCore))}: rated with low model confidence, so treat ${signals.lowConfidenceCore.length === 1 ? 'that rating' : 'those ratings'} as tentative.`)
   }
   for (const flag of signals.explanationFlags) lines.push(flagLine(flag))
+  if (signals.personPhotoCited.length > 0) {
+    const several = signals.personPhotoCited.length > 1
+    lines.push(`${capitalise(joinLabels(signals.personPhotoCited))}: ${several ? 'these assessments cite' : 'this assessment cites'} your personal photo where evidence from the garment photo is expected, so check ${several ? 'them' : 'it'} against the garment photo before relying on ${several ? 'those ratings' : 'that rating'}.`)
+  }
   if (signals.evidenceMissingFor.length > 0) {
     lines.push(`The evidence behind ${joinLabels(signals.evidenceMissingFor)} is not available, so ${signals.evidenceMissingFor.length === 1 ? 'that rating is' : 'those ratings are'} shown without supporting detail.`)
   }

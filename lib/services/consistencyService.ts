@@ -1,6 +1,6 @@
 import { COLOUR_FAMILIES } from '@/lib/services/openai/observationsSchema'
 import { OCCASION_PROFILES, occasionProfile } from '@/lib/constants/occasionProfiles'
-import type { ConsistencyFlag, Dimensions, Observations, RatingEvidence } from '@/types/schema'
+import type { ConsistencyFlag, Dimensions, ImageLimitation, Observations, RatingEvidence } from '@/types/schema'
 
 /**
  * Consistency between each rating, its explanation, the observations and the
@@ -32,6 +32,20 @@ import type { ConsistencyFlag, Dimensions, Observations, RatingEvidence } from '
  *   vacation).
  * - `confident_on_partial_evidence`: an Excellent rating stated with High
  *   confidence while its own evidence says the support is only partial.
+ * - `excellent_despite_image_limit` (Stage 3B-4a): an Excellent rating while
+ *   EVERY garment photo reports an image limit that can hide what decides that
+ *   rating (`LIMITS_THAT_CAN_HIDE`). It reads only the validated observations
+ *   and the rating: not the evidence's own support label, not any text. One
+ *   limited photo among several does not count (another view or item may show
+ *   what decides the rating), and neither do lighting or shadow for anything but
+ *   colour, several items, text in a photo or an unusual angle. It is a possible
+ *   evidence limitation, not proof that the rating is wrong, and it does not
+ *   verify what the photo shows.
+ * - `person_photo_cited` (Stage 3B-4a): the validated evidence of a rating other
+ *   than colour harmony lists the personal photo as a source, where evidence
+ *   from the garment photos is expected. Colour harmony may use the personal
+ *   photo (visible colouring). It reads only the declared source, nothing about
+ *   the photo itself, and does not establish that the explanation is wrong.
  *
  * Evidence that cites something unseen, or that contradicts its rating, is
  * already refused by validation (ratingEvidenceSchema.ts) and is not repeated here.
@@ -255,7 +269,40 @@ export function checkConsistency({ dimensions, observations, evidence, occasion,
       flags.push({ dimension: key, code: 'confident_on_partial_evidence' })
     }
   }
+
+  // Excellent while every garment photo reports a limit that can hide what decides that rating.
+  if (observations?.availability === 'available' && observations.images.length > 0) {
+    for (const key of keys) {
+      if (dimensions[key].rating !== 'Excellent') continue
+      const relevant = LIMITS_THAT_CAN_HIDE[key]
+      const perImage = observations.images.map((entry) => entry.limits.filter((limit) => relevant.includes(limit)))
+      if (perImage.every((limits) => limits.length > 0)) {
+        flags.push({ dimension: key, code: 'excellent_despite_image_limit', detail: [...new Set(perImage.flat())].sort().join(', ') })
+      }
+    }
+  }
+
+  // A rating other than colour harmony whose validated evidence names the personal photo as a source.
+  for (const key of keys) {
+    if (key === 'color') continue
+    if (evidence?.dimensions[key]?.sources.includes('person_photo')) flags.push({ dimension: key, code: 'person_photo_cited' })
+  }
   return flags
+}
+
+/**
+ * Which reported image limits can hide what decides each rating (Stage 3B-4a, fixed). Blur, low resolution, a crop,
+ * too little of the garment or an occlusion can hide construction, detail and shape. Lighting and shadow change how
+ * colours look, not the garment's construction, so they count for colour harmony only. An unusual angle, several items
+ * and text in a photo are not counted: they say nothing on their own about whether the deciding features are visible.
+ */
+export const LIMITS_THAT_CAN_HIDE: Readonly<Record<keyof Dimensions, readonly ImageLimitation[]>> = {
+  occasion: ['blur', 'low_resolution', 'cropped', 'partial_view', 'occlusion'],
+  formality: ['blur', 'low_resolution', 'cropped', 'partial_view', 'occlusion'],
+  style: ['blur', 'low_resolution', 'cropped', 'partial_view', 'occlusion'],
+  style_preference_match: ['blur', 'low_resolution', 'cropped', 'partial_view', 'occlusion'],
+  seasonality: ['blur', 'low_resolution', 'cropped', 'partial_view', 'occlusion'],
+  color: ['lighting', 'shadow'],
 }
 
 /** Occasion labels, exported so a test can confirm every distinctive term belongs to a real occasion. */

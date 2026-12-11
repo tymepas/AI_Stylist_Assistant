@@ -47,6 +47,7 @@ export const COMPLETE_SCENARIOS = [
   'single-garment-full',
   'single-garment-clean',
   'single-garment-limited-flagged',
+  'single-garment-evidence-warnings',
   'garment-views-differences',
   'garment-views-different-items',
   'outfit-items-contributions',

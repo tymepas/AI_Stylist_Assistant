@@ -128,7 +128,13 @@
       "varies": "some expect a suit, some less"
     },
     "consistency": {
-      "flags": []
+      "flags": [
+        {
+          "dimension": "color",
+          "code": "excellent_despite_image_limit",
+          "detail": "lighting"
+        }
+      ]
     },
     "status": "complete",
     "dimensions": {

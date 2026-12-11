@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { utf16Min, utf16Max } from '@/lib/services/validation/utf16Length'
 import { isGarmentMode } from '@/lib/constants/garmentModes'
+import { CONSISTENCY_FLAG_CODES } from '@/lib/constants/consistencyFlags'
 import {
   COLOUR_FAMILIES,
   IMAGE_LIMITS,
@@ -163,7 +164,7 @@ const occasionContextSchema = z.object({
 
 const consistencyFlagSchema = z.object({
   dimension: dimensionKeySchema,
-  code: z.enum(['colour_not_observed', 'occasion_not_selected', 'confident_on_partial_evidence']),
+  code: z.enum(CONSISTENCY_FLAG_CODES),
   detail: z.string().check(utf16Max(200)).optional(),
 })
 

@@ -244,3 +244,9 @@ Each is a source or configuration change and therefore out of scope for a docume
 - **Observation.** The evaluation runner replays a recording against a different manifest as a diagnostic: it warns, marks every report (`dataset.matches_recording: false`), names the reports apart and never lets them become a baseline, but it still scores them. That is intended. Item C needed strict historical evidence, so its refusal of the first Case C recording was a task-level preflight with the repository's `loadCases`, `loadRecording` and `datasetFingerprint`, not a runner feature.
 - **Possible direction (not designed).** An opt-in flag for `npm run eval:replay` that refuses, before scoring, a recording whose dataset fingerprint differs from the manifest's. The default diagnostic behaviour would stay as it is.
 - **Boundary.** The replay command and its tests only. Fingerprints, reports, baselines and the regression rules unchanged. Needs its own decision.
+
+## O. Shopping Advisor: an empty recommendation list
+
+- **Status.** Deferred by the product owner (2026-12-11). **Not designed and not implemented.**
+- **Observation.** With Style DNA present, the analysis prompt asks for one to three alternatives for weak dimensions, and validation requires at least one recommendation. When the model rates nothing as weak it may return an empty list, and the whole Shopping Advisor block is then refused. Seen once in a synthetic smoke test of an unreleased prompt candidate (Stage 3B-3).
+- **Proposed direction (owner).** Permit an empty list when no meaningful weakness warrants an alternative, after a separate contract design and validation. No change to the Shopping Advisor prompt, schema or validation until then.

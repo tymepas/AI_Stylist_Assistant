@@ -555,6 +555,8 @@ const ADVISORY_VARIANTS: Array<[string, Omit<Case, 'dimensions'>]> = [
   ['unavailable observations and evidence', { observations: UNAVAILABLE_OBSERVATIONS, evidence: UNAVAILABLE_EVIDENCE }],
   ['a blurred, cropped photo of several items', { observations: observed([image({ limits: ['blur', 'cropped', 'several_items'], identification: 'uncertain', colour_status: 'not_visible' })]), evidence: evidenceFor({}, ['color']) }],
   ['an outfit of three items', { garmentMode: 'outfit_items', observations: observed([image({ image: 1 }), image({ image: 2 }), image({ image: 3 })]), evidence: evidenceFor() }],
+  // Stage 3B-4a: a blur that can raise excellent_despite_image_limit, and evidence citing the personal photo (person_photo_cited).
+  ['a blurred photo, with evidence citing the personal photo', { observations: observed([image({ limits: ['blur'] })]), evidence: evidenceFor({ occasion: { sources: ['garment_images', 'person_photo'] }, formality: { sources: ['person_photo'], cites: [] }, color: { sources: ['garment_images', 'person_photo'] } }) }],
 ]
 
 function* everyCombination(): Generator<Dimensions> {
@@ -586,6 +588,8 @@ describe('scoring invariance: the summary is advisory only', () => {
       { dimension: 'occasion', code: 'occasion_not_selected', detail: 'beach' },
       { dimension: 'formality', code: 'confident_on_partial_evidence' },
       { dimension: 'color', code: 'colour_not_observed', detail: 'red' },
+      { dimension: 'occasion', code: 'excellent_despite_image_limit', detail: 'blur' },
+      { dimension: 'style', code: 'person_photo_cited' },
     ]
     for (const dimensions of everyCombination()) {
       const verdict = computeVerdict(dimensions)

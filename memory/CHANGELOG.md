@@ -16,6 +16,7 @@ Entries are in the order the work was done. Version numbers (v0.1.0 to v0.4.0) w
 | Phase 4 Milestones 1 to 4 | #21 | 2026-11-30 |
 | Consented evaluation infrastructure (H1-A3), headed "pending review" | #39 | 2026-12-05 |
 | Stage 3B-1 deterministic recommendation guardrail | #44 | 2026-12-09 |
+| Stage 3B-2 accurate summaries and conflict warnings | #45 | 2026-12-10 |
 
 ---
 
@@ -822,3 +823,42 @@ The 29 scored responses and the one abstention of the December 2026 practical ev
 - The Not Recommended next step does not name a reason; the considerations and the "Score capped" note do. The Consider Alternatives reason names ratings, not their causes
 - `colour_not_observed` does not qualify a verdict; it stays beside its rating
 - Wording was reviewed against recorded responses of one evaluation set with one reviewer; it is not validated with users
+
+---
+
+## Stage 3B-3 occasion, formality and preference calibration: closed, not released
+
+Two prompt candidates were implemented and evaluated locally against the released prompt (authorized live comparisons on an adapted development set of the December 2026 practical evaluation). Both improved agreement on clearly suitable garments; neither was approved for release because of rating, evidence and recommendation regressions. Nothing from Stage 3B-3 is on `main`: the analysis prompt, the text bound and the model configuration are unchanged here.
+
+---
+
+## Stage 3B-4a deterministic evidence consistency warnings: unreleased
+
+Branch `feat/stage-3b-4a-evidence-consistency`, from `main` `e7af8e8`. Local and uncommitted. No prompt, model output schema, scoring, validator, model, spend or dependency change, and no new AI call. It makes no claim that fashion accuracy improved.
+
+### Added
+
+- `excellent_despite_image_limit`: an Excellent rating while every garment photo reports an image limit that can hide what decides that rating (`LIMITS_THAT_CAN_HIDE` in `lib/services/consistencyService.ts`). Blur, low resolution, a crop, too little of the garment and an occlusion count for every rating except colour harmony; lighting and shadow count for colour harmony only; an unusual angle, several items and text in a photo never count. One limited photo among several never fires. It reads the validated observations and the rating only, not the evidence's own support label and not any text. The detail names the limits, from the fixed vocabulary
+- `person_photo_cited`: a rating other than colour harmony whose validated evidence lists the personal photo as a source. Colour harmony is exempt. It reads only the declared source
+- One vocabulary for every consumer, `lib/constants/consistencyFlags.ts`: the result type, the browser's response validation and benchmark manifests
+
+### Changed
+
+- The report shows each new flag beside its rating ("Check this explanation", a fixed sentence, "The rating itself is shown as given"). The photo-limits line names a flagged Excellent rating under "Ratings potentially affected" when its evidence does not cite the limit (the existing "Ratings limited by this" keeps the ratings that cite it); `person_photo_cited` adds one line naming the ratings concerned
+- Next step: under Highly Recommended or Recommended, `person_photo_cited` replaces only the band's own unqualified sentence with "Some assessments cite your personal photo rather than the garment photo; check them against the garment photo before deciding." Every earlier rule keeps precedence; Consider Alternatives and Not Recommended are unchanged; `excellent_despite_image_limit` never changes the next step. Results without the flags read exactly as before
+- Two response fixtures follow the builder: `single-garment-full` (Excellent colour harmony on a photo with lighting) and `single-garment-limited-flagged` (Excellent formality on a blurred, cropped photo) gain `excellent_despite_image_limit`; one synthetic fixture was added (`single-garment-evidence-warnings`)
+
+### Compatibility
+
+- `analysis-output/4`, `verdict-score/3`, the frozen `verdict-score/2`, every validator, every rating and confidence, saved summaries, recordings and the four baselines are unchanged
+- A browser built before this change drops the two unknown codes, as it drops any unknown code, and keeps the result and its verdict
+
+### Verification
+
+- Unit tests for each rule, the fixed table, several photos, missing and legacy blocks, the summary lines, the browser vocabulary and scoring invariance over all 3,125 combinations; a Playwright spec on desktop and phone
+- Private historical replay of recorded development responses: detection counts matched the design's frozen expectations exactly; every verdict, score, rating, confidence and existing flag was identical to the released code; every result without a new flag had a byte-identical summary and next step; one next step changed, a Recommended result citing the personal photo
+
+### Known limitations
+
+- The rules read what the model reported. A limit the model did not report, or a personal-photo dependence it did not declare, is not detected; a flagged rating may still be right
+- In outfit mode an Excellent rating is flagged only when every item photo is limited

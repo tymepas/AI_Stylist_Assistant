@@ -10,7 +10,7 @@ import OccasionContext from '@/components/fashion/OccasionContext'
 import LimitationsSummary, { limitationSentences } from '@/components/fashion/LimitationsSummary'
 import ReportSectionBoundary from '@/components/fashion/ReportSectionBoundary'
 import SaveSummaryPanel from '@/components/fashion/SaveSummaryPanel'
-import { SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites } from '@/lib/services/visualEvidenceDisplay'
+import { LIMIT_LABELS, SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites } from '@/lib/services/visualEvidenceDisplay'
 import { labelOf } from '@/lib/services/evidenceSummary'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
 import { GARMENT_MODE_LABELS } from '@/lib/constants/garmentModes'
@@ -85,10 +85,18 @@ function ItemContribution({ contribution, observations }: { contribution: Compon
   )
 }
 
+/** The image limits named by a flag's detail, in their display words. Only known limits are shown; anything else is left out. */
+function limitWords(detail: string | undefined): string {
+  const words = (detail ?? '').split(',').map((part) => part.trim()).filter((part): part is keyof typeof LIMIT_LABELS => part in LIMIT_LABELS).map((limit) => LIMIT_LABELS[limit].toLowerCase())
+  return words.length > 0 ? ` (${words.join('; ')})` : ''
+}
+
 /** One plain sentence for a consistency flag. The detail comes from fixed vocabularies, never from model text. */
 function flagSentence(flag: ConsistencyFlag): string {
   if (flag.code === 'colour_not_observed') return `It mentions ${flag.detail}, which was not among the colours observed in your photos.`
   if (flag.code === 'occasion_not_selected') return `It refers to ${flag.detail}, not the occasion you chose.`
+  if (flag.code === 'excellent_despite_image_limit') return `It is rated Excellent although the garment photo is limited${limitWords(flag.detail)}, so the details that decide it may not be fully visible. This is a possible evidence limitation, not a correction of the rating.`
+  if (flag.code === 'person_photo_cited') return 'It cites your personal photo where evidence from the garment photo is expected.'
   return 'It is rated with high confidence, although its evidence is only partial.'
 }
 

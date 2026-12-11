@@ -29,6 +29,7 @@ import {
 import { computeCostMicroUsd } from '@/lib/services/openai/modelConfig'
 import { effectiveMaxOutputTokens, effectiveReasoningEffort } from '@/lib/services/openai/responsesClient'
 import { GARMENT_MODES, MAX_GARMENT_IMAGES, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
+import { CONSISTENCY_FLAG_CODES } from '@/lib/constants/consistencyFlags'
 import { ANALYSIS_OUTPUT_SCHEMA_VERSION } from '@/lib/services/openai/openAIAnalysisSchema'
 import { BLOCK_VALIDITY_FAILURE, measureRunBlocks, summarizeBlockValidity, type BlockValidityFailure, type BlockValiditySummary, type RunBlockValidity } from './blockValidity'
 
@@ -206,7 +207,7 @@ const caseSchema = z
             /** Outfit item contributions (analysis-output/4): for every item, for some, or for none. */
             contributions: z.enum(['available', 'partial', 'unavailable']).optional(),
             /** The consistency flags the application must raise for every run, exactly (analysis-output/4). An empty list means none. */
-            consistency: z.array(z.enum(['colour_not_observed', 'occasion_not_selected', 'confident_on_partial_evidence'])).max(3).optional(),
+            consistency: z.array(z.enum(CONSISTENCY_FLAG_CODES)).max(CONSISTENCY_FLAG_CODES.length).optional(),
             problems: z.array(z.string().regex(/^[a-z_]{1,40}$/)).min(1).max(10).optional(),
           })
           .strict()
