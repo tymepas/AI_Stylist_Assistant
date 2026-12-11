@@ -54,6 +54,21 @@ export const LIMIT_LABELS: Record<ImageLimitation, string> = {
   several_items: 'Several items in one photo',
 }
 
+/**
+ * The display words of the image limits named in a consistency flag's detail ("blur, cropped"), in the order given.
+ * The detail is checked by the browser only as a bounded string, so anything that is not one of the fixed limit
+ * names is ignored: unknown words, empty parts and names inherited by every object ("constructor", "toString",
+ * "__proto__") never reach the text and never throw. Only the object's own keys count.
+ */
+export function limitDetailWords(detail: unknown): string[] {
+  if (typeof detail !== 'string') return []
+  return detail
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part): part is ImageLimitation => Object.prototype.hasOwnProperty.call(LIMIT_LABELS, part))
+    .map((limit) => LIMIT_LABELS[limit].toLowerCase())
+}
+
 /** Reference swatches for broad colour families. Approximate by design: a family is not a shade. */
 export const COLOUR_SWATCHES: Record<ColourFamily, string> = {
   black: '#1c1c1c',

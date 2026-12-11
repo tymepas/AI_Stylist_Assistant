@@ -234,8 +234,10 @@ the item's note or the block. The API adds `outfit_components.contributions`:
 for a limit of that image that weakened the rating; the citation is refused unless the image reported that limit.
 
 The API result adds `consistency`: `{ "flags": [{ "dimension", "code", "detail"? }] }`, computed by the application after
-the verdict; codes `colour_not_observed`, `occasion_not_selected`, `confident_on_partial_evidence`. Flags never change a
-rating, an explanation or the verdict.
+the verdict; codes `colour_not_observed`, `occasion_not_selected`, `confident_on_partial_evidence`, and since Stage 3B-4a
+`excellent_despite_image_limit` (detail: the image limits involved) and `person_photo_cited`. Flags never change a
+rating, a confidence, an explanation or the verdict. The model output contract (`analysis-output/4`) is unchanged by them;
+a browser that does not know a code drops that flag and keeps the result.
 
 ## Version history
 

@@ -61,8 +61,8 @@ export interface CompleteAnalysisResult {
 /** One inconsistency between a rating's explanation and what was observed. It flags; it never changes the rating. */
 export interface ConsistencyFlag {
   dimension: keyof Dimensions
-  code: 'colour_not_observed' | 'occasion_not_selected' | 'confident_on_partial_evidence'
-  /** The colour families or occasion words involved, from fixed vocabularies. Never free model text. */
+  code: import('@/lib/constants/consistencyFlags').ConsistencyFlagCode
+  /** The colour families, occasion words or image limits involved, from fixed vocabularies. Never free model text. */
   detail?: string
 }
 

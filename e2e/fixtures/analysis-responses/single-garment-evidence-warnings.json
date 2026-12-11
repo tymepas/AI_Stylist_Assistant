@@ -1,0 +1,203 @@
+{
+  "description": "Synthetic. One blurred garment photo with two ratings rated Excellent, and formality evidence that cites the personal photo: raises excellent_despite_image_limit and person_photo_cited (Stage 3B-4a). Advisory only; the verdict is unchanged.",
+  "format": "analysis-output/4",
+  "request": {
+    "occasion": "Client Meeting",
+    "garmentMode": "single",
+    "garmentCount": 1,
+    "styleDna": false,
+    "stylePreferences": {
+      "preferredStyles": [
+        "Classic"
+      ],
+      "favoriteColors": [
+        "Navy"
+      ],
+      "occasionPreferences": []
+    }
+  },
+  "status": 200,
+  "body": {
+    "observations": {
+      "availability": "available",
+      "images": [
+        {
+          "image": 1,
+          "garment": "Blazer",
+          "category": "suiting",
+          "identification": "observed",
+          "colours": {
+            "dominant": [
+              "navy"
+            ],
+            "secondary": []
+          },
+          "colour_status": "observed",
+          "pattern": "solid",
+          "details": [
+            "Notched lapels",
+            "Two-button front"
+          ],
+          "limits": [
+            "blur"
+          ]
+        }
+      ]
+    },
+    "evidence": {
+      "availability": "available",
+      "dimensions": {
+        "occasion": {
+          "sources": [
+            "garment_images",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d1"
+          ],
+          "support": "sufficient"
+        },
+        "color": {
+          "sources": [
+            "garment_images",
+            "person_photo"
+          ],
+          "cites": [
+            "g1.colour"
+          ],
+          "support": "sufficient"
+        },
+        "formality": {
+          "sources": [
+            "garment_images",
+            "person_photo",
+            "occasion"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.d2"
+          ],
+          "support": "sufficient"
+        },
+        "seasonality": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.blur"
+          ],
+          "support": "partial",
+          "missing": "No season is stated and the weight is unclear."
+        },
+        "style": {
+          "sources": [
+            "garment_images"
+          ],
+          "cites": [
+            "g1.d1",
+            "g1.d2"
+          ],
+          "support": "sufficient"
+        },
+        "style_preference_match": {
+          "sources": [
+            "garment_images",
+            "style_preferences"
+          ],
+          "cites": [
+            "g1.type",
+            "g1.colour"
+          ],
+          "support": "sufficient"
+        }
+      }
+    },
+    "occasion_context": {
+      "occasion": "Client Meeting",
+      "profile_version": "occasion-profiles/1",
+      "formality": "business casual to business formal",
+      "setting": "meeting with clients",
+      "suits": "polished, put-together pieces",
+      "varies": "industry norms differ"
+    },
+    "consistency": {
+      "flags": [
+        {
+          "dimension": "occasion",
+          "code": "excellent_despite_image_limit",
+          "detail": "blur"
+        },
+        {
+          "dimension": "formality",
+          "code": "excellent_despite_image_limit",
+          "detail": "blur"
+        },
+        {
+          "dimension": "formality",
+          "code": "person_photo_cited"
+        }
+      ]
+    },
+    "status": "complete",
+    "dimensions": {
+      "occasion": {
+        "rating": "Excellent",
+        "reason": "The tailored blazer is a polished, conventional choice for meeting clients.",
+        "confidence": "Medium"
+      },
+      "color": {
+        "rating": "Good",
+        "reason": "The deep navy reads as restrained and professional.",
+        "confidence": "Medium"
+      },
+      "formality": {
+        "rating": "Excellent",
+        "reason": "The structured cut and notched lapels sit within the business casual to business formal range.",
+        "confidence": "Medium"
+      },
+      "seasonality": {
+        "rating": "Good",
+        "reason": "A mid-weight-looking blazer can be layered across several seasons.",
+        "confidence": "Medium"
+      },
+      "style": {
+        "rating": "Good",
+        "reason": "The lapels and button front form a coherent, classic design.",
+        "confidence": "Medium"
+      },
+      "style_preference_match": {
+        "rating": "Good",
+        "reason": "The classic tailoring fits the stated Classic preference.",
+        "confidence": "Medium"
+      }
+    },
+    "things_to_consider": [
+      "The garment photo limits this assessment: blurred. Ratings limited by this: seasonality. Ratings potentially affected: occasion fit and formality. A clearer, more complete photo would give a firmer answer.",
+      "Formality: this assessment cites your personal photo where evidence from the garment photo is expected, so check it against the garment photo before relying on that rating."
+    ],
+    "analysis_based_on": {
+      "considered": [
+        "photo",
+        "garment",
+        "occasion",
+        "style_preference"
+      ],
+      "not_considered": [
+        "price",
+        "material_quality",
+        "brand",
+        "durability",
+        "comfort"
+      ]
+    },
+    "next_step": "Based on limited photo evidence; check the notes below before deciding.",
+    "shopping_advisor": {
+      "availability": "requires_style_dna",
+      "recommendations": []
+    },
+    "overall_recommendation": "Highly Recommended",
+    "verdict_score": 4.6
+  }
+}

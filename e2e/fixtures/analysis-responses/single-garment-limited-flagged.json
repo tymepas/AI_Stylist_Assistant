@@ -119,6 +119,11 @@
         {
           "dimension": "formality",
           "code": "confident_on_partial_evidence"
+        },
+        {
+          "dimension": "formality",
+          "code": "excellent_despite_image_limit",
+          "detail": "blur, cropped"
         }
       ]
     },

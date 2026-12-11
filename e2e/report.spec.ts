@@ -114,8 +114,13 @@ test('a complete analysis-output/4 result shows every section', async ({ page, a
     await expect(preference.getByText('Based on: Garment photos, Your style preferences, Your Style DNA')).toBeVisible()
   })
 
-  await test.step('no consistency flags, no outfit notes', async () => {
-    await expect(consistencyFlags(page)).toHaveCount(0)
+  await test.step('one advisory flag (Stage 3B-4a), no outfit notes', async () => {
+    // Colour harmony is Excellent while the only photo reports lighting that may affect the colours.
+    await expect(consistencyFlags(page)).toHaveCount(1)
+    await expect(ratingRow(page, 'Color harmony').getByRole('note')).toHaveText(
+      'Check this explanation. It is rated Excellent although the garment photo is limited (lighting may affect the colours), so the details that decide it may not be fully visible. This is a possible evidence limitation, not a correction of the rating. The rating itself is shown as given.'
+    )
+    await expect(ratingRow(page, 'Color harmony')).toContainText('Excellent')
     await expect(report.getByRole('heading', { name: 'The pieces of the outfit' })).toHaveCount(0)
   })
 
@@ -197,7 +202,7 @@ test('limited evidence, photo limits and consistency flags are stated next to wh
       'Check this explanation. It refers to interview, not the occasion you chose. The rating itself is shown as given.'
     )
     await expect(ratingRow(page, 'Formality').getByRole('note')).toHaveText(
-      'Check this explanation. It is rated with high confidence, although its evidence is only partial. The rating itself is shown as given.'
+      'Check this explanation. It is rated with high confidence, although its evidence is only partial. It is rated Excellent although the garment photo is limited (blurred; partly out of frame), so the details that decide it may not be fully visible. This is a possible evidence limitation, not a correction of the rating. The rating itself is shown as given.'
     )
     // A flag never changes the rating it sits next to.
     await expect(ratingRow(page, 'Formality')).toContainText('Excellent')
