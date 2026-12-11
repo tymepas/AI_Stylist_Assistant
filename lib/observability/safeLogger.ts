@@ -20,6 +20,8 @@ export type ConfigIssue =
   | 'missing_api_key_and_model'
   | 'unsupported_model'
   | 'prompt_unreadable'
+  /** The assembled analysis text exceeds maxTextInputTokens; the request was refused before the call. */
+  | 'prompt_text_over_bound'
   | 'spend_store_not_configured'
   | 'spend_config_invalid'
 

@@ -24,7 +24,9 @@ export interface OperationLimits {
   /**
    * Upper bound on text input tokens (instructions + user context + labels).
    * Derived from byte length, which is a safe bound for byte-level BPE tokenizers
-   * (every token covers at least one byte). Enforced by tests/spend/costBounds.test.ts.
+   * (every token covers at least one byte). The worst case is measured by tests
+   * (tests/helpers/promptBudget.ts); an analysis request is also checked against
+   * it at runtime, before the call (promptTextBudget.ts).
    */
   maxTextInputTokens: number
 }
