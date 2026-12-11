@@ -17,6 +17,7 @@ Entries are in the order the work was done. Version numbers (v0.1.0 to v0.4.0) w
 | Consented evaluation infrastructure (H1-A3), headed "pending review" | #39 | 2026-12-05 |
 | Stage 3B-1 deterministic recommendation guardrail | #44 | 2026-12-09 |
 | Stage 3B-2 accurate summaries and conflict warnings | #45 | 2026-12-10 |
+| Stage 3B-4a deterministic evidence consistency warnings | #46 | 2026-12-11 |
 
 ---
 
@@ -862,3 +863,38 @@ Branch `feat/stage-3b-4a-evidence-consistency`, from `main` `e7af8e8`. Local and
 
 - The rules read what the model reported. A limit the model did not report, or a personal-photo dependence it did not declare, is not detected; a flagged rating may still be right
 - In outfit mode an Excellent rating is flagged only when every item photo is limited
+
+---
+
+## Stage 3B-4b several-items guidance: verified and closed without changes
+
+Verified on released `main` `f78ff56` (2026-12-11). The guidance the Stage 3B-4 design assigned to 3B-4b was already released with Stage 3B-2 (PR #45): a garment photo reported to show several items adds "…shows several items, so the ratings may describe only one of them", with "To rate items together, use "Items of one outfit" with one photo per item." for one garment photo or views of one garment, and "Use one photo per item." in outfit mode. The mode name comes from the mode labels the interface uses. The text never switches the mode, starts another analysis or changes a rating, a confidence, the score or the band, and it is not written when the observations are unavailable or were refused (the summary says they are unavailable instead). No application change and no new test was needed; the 169 focused tests of the summary, the garment modes and the Stage 3B-4a warnings passed.
+
+---
+
+## Runtime analysis text-budget check
+
+Branch `feat/analysis-runtime-text-budget`, from `main` `f78ff56`; not on `main` until its pull request merges. No prompt, model, price, reasoning effort, token limit, image assumption, timeout, spend limit, rate or concurrency limit, scoring, validation, response schema or dependency change, and no new AI call. The check was first written during Stage 3B-3; only the check is taken from there, with `main`'s 8,000 bound.
+
+### Added
+
+- `lib/services/openai/promptTextBudget.ts`: the UTF-8 byte size of an analysis request's text, that is the system instructions, every text part of the user message (mode rules, request context and image labels) and a 200-byte allowance. Image parts and their base64 data are never counted
+- `analyzeWithOpenAI` builds the request content once, measures it, and refuses text over the selected model's `maxTextInputTokens` before the provider call, with the existing configuration error. The content that was measured is the content that is sent. Nothing is truncated or retried
+- Config issue `prompt_text_over_bound`, the only thing logged for a refused request
+
+### Behaviour
+
+- A refused request makes no provider call. Through the API route it is answered as any configuration error (HTTP 500, "The analysis service is not configured. Please try again later."), its reservation is settled at zero and its concurrency lease is released, by the settlement path that already existed
+- The largest request text the tests construct from input the route accepts is 7,971 bytes, and 7,999 with the unknown 64-character occasion only a benchmark manifest can carry; both are within 8,000, so the tested request shapes are sent as before
+
+### Verification
+
+- The budget helper and the runtime check share one measurement, and the helper fails if they differ. The released worst case is reproduced: single 7,532, views 7,961, outfit items 7,999
+- Unit tests: exactly at the bound (sent) and one byte over (refused) for both models; far larger text; two-, three- and four-byte characters; the largest accepted request in each garment mode for every occasion; a benchmark model override; image data not counted. The largest inputs are checked against the route's own parsers and the Style DNA schema rather than assumed
+- Route tests with the in-memory spend store: no provider call, settlement at zero, no remaining lease, no spend counted, the safe error body and no prompt, user input or credential in the logs, for one garment and for a three-item outfit
+
+### Known limitations
+
+- A byte comparison, not a tokenizer measurement, and not a provider-enforced or billing limit: it keeps a request within the text assumption of the reservation. The per-image bound remains an assumption
+- Analysis only. The profile operation's text bound is still enforced by tests alone
+- One byte is left in outfit mode for a benchmark's longest occasion, and 29 bytes for the largest request the route accepts. A prompt edit that needs more room now fails closed with a configuration error instead of exceeding the bound

@@ -12,6 +12,7 @@ import { fingerprint, IMAGE_PLACEHOLDER } from './promptVersion'
 import { OCCASION_PROFILES, OCCASION_PROFILE_VERSION, occasionProfile, occasionProfileLine } from '@/lib/constants/occasionProfiles'
 import { MAX_GARMENT_IMAGES, garmentCountProblem, type GarmentMode } from '@/lib/constants/garmentModes'
 import { callResponsesApi, type InputContentPart, type RunOverrides } from './responsesClient'
+import { fitsTextBound } from './promptTextBudget'
 
 export { OpenAIAnalysisError } from './openAIErrors'
 export type { OpenAIAnalysisErrorCode } from './openAIErrors'
@@ -298,13 +299,21 @@ export async function analyzeWithOpenAI({
     throw new OpenAIAnalysisError('api_error', 'The uploaded images could not be prepared.')
   }
   const garmentContext: GarmentContext | undefined = garmentMode === 'single' ? undefined : { mode: garmentMode, count: garments.length }
+  const content = buildAnalysisContent(buildUserContext(occasion, styleProfile, aiStyleProfile, garmentContext), photoDataUrl, garmentDataUrls, garmentMode)
+
+  // The reservation was computed from maxTextInputTokens. Text that could exceed it is refused before the call,
+  // never truncated. Nothing is sent, so the route settles the reservation at zero. Only the issue is logged.
+  if (!fitsTextBound(instructions, content, modelConfig.operations.analysis.maxTextInputTokens)) {
+    logConfigIssue(requestId, 'prompt_text_over_bound')
+    throw new OpenAIAnalysisError('configuration_error', 'The analysis request text exceeds its configured bound.')
+  }
 
   return callResponsesApi({
     operation: 'analysis',
     apiKey,
     modelConfig,
     instructions,
-    content: buildAnalysisContent(buildUserContext(occasion, styleProfile, aiStyleProfile, garmentContext), photoDataUrl, garmentDataUrls, garmentMode),
+    content,
     validate: validateRawOpenAIAnalysis,
     outcomeOf: (result) => result.status,
     requestId,

@@ -17,11 +17,12 @@ import path from 'node:path'
 import { GARMENT_MODES, MAX_GARMENT_IMAGES, type GarmentMode } from '@/lib/constants/garmentModes'
 import { OCCASION_PROFILES } from '@/lib/constants/occasionProfiles'
 import { buildAnalysisContent, buildUserContext } from '@/lib/services/openai/openAIAnalysisService'
+import { analysisTextBytes, PROMPT_FRAMING_ALLOWANCE_BYTES } from '@/lib/services/openai/promptTextBudget'
 import { MAX_OCCASION_LENGTH, MAX_STYLE_PROFILE_BYTES, utf8ByteLength } from '@/lib/services/requestLimits'
 import { VALID_COMPLETE_PROFILE } from '../phase3/fixtures'
 
-/** Bytes kept free for message framing and anything not counted here. */
-export const FRAMING_ALLOWANCE = 200
+/** Bytes kept free for message framing and anything not counted here. The runtime check uses the same value. */
+export const FRAMING_ALLOWANCE = PROMPT_FRAMING_ALLOWANCE_BYTES
 
 export function systemPrompt(): string {
   return readFileSync(path.join(process.cwd(), 'memory', 'SYSTEM_PROMPT.md'), 'utf8')
@@ -44,9 +45,10 @@ function largestStyleProfile() {
   return profile
 }
 
-const styleProfile = largestStyleProfile()
+/** Exported with `aiProfile`, so the runtime check is tested with the same largest inputs. */
+export const styleProfile = largestStyleProfile()
 /** The longest value of every Style DNA field that reaches the prompt; keywords may repeat. */
-const aiProfile = {
+export const aiProfile = {
   ...VALID_COMPLETE_PROFILE,
   coloring: { ...VALID_COMPLETE_PROFILE.coloring, hair_color: WIDE.repeat(40), skin_tone_depth: 'medium light' as const, skin_tone_undertone: 'neutral' as const, high_contrast: false },
   aesthetic_signals: { ...VALID_COMPLETE_PROFILE.aesthetic_signals, current_outfit_formality: 'business casual' as const },
@@ -59,14 +61,25 @@ export function occasionsToCheck(): string[] {
   return [...OCCASION_PROFILES.map((profile) => profile.label), WIDE.repeat(MAX_OCCASION_LENGTH)]
 }
 
-export function promptTextBytes(mode: GarmentMode, occasion: string, prompt = systemPrompt()): number {
+/** The request content of the worst case in one mode, with stand-ins for the images (images are not text). */
+export function worstCaseContent(mode: GarmentMode, occasion: string) {
   const count = mode === 'single' ? 1 : MAX_GARMENT_IMAGES
   const context = buildUserContext(occasion, styleProfile, aiProfile, { mode, count })
-  const labels = buildAnalysisContent('', 'p', Array.from({ length: count }, () => 'g'), mode)
+  return buildAnalysisContent(context, 'p', Array.from({ length: count }, () => 'g'), mode)
+}
+
+export function promptTextBytes(mode: GarmentMode, occasion: string, prompt = systemPrompt()): number {
+  const content = worstCaseContent(mode, occasion)
+  const labels = content
+    .slice(1)
     .filter((part) => part.type === 'input_text')
     .map((part) => (part as { text: string }).text)
     .join('')
-  return utf8ByteLength(prompt) + utf8ByteLength(context) + utf8ByteLength(labels) + FRAMING_ALLOWANCE
+  const context = (content[0] as { text: string }).text
+  const bytes = utf8ByteLength(prompt) + utf8ByteLength(context) + utf8ByteLength(labels) + FRAMING_ALLOWANCE
+  // The runtime check (lib/services/openai/promptTextBudget.ts) must measure exactly the same number.
+  if (bytes !== analysisTextBytes(prompt, content)) throw new Error('The runtime text measurement differs from the budget helper.')
+  return bytes
 }
 
 /** The worst case over every mode and occasion, with where it occurs. */
