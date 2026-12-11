@@ -87,7 +87,7 @@ for (const viewport of VIEWPORTS) {
         const verdict = computeVerdict(dimensions)
         await expect(report.getByRole('img', { name: `Calculated score ${verdict.verdict_score.toFixed(1)} out of 5, in the ${verdict.overall_recommendation} band` })).toBeVisible()
         // The qualified next step replaces the unqualified positive one; it does not say the rating is wrong.
-        await expect(report.getByTestId('verdict-text').locator('p')).toHaveText('Some assessments cite your personal photo rather than the garment photo; check them against the garment photo before deciding.')
+        await expect(report.getByTestId('verdict-text').locator('p')).toHaveText('Some assessments cite your personal photo where garment-specific evidence is expected; check them against the garment photo before deciding.')
         for (const sentence of ['You can move forward with this purchase with confidence.', 'This is a strong option; review the considerations before making your decision.']) await expect(report.getByText(sentence)).toHaveCount(0)
         await expect(report.getByRole('region', { name: 'Things to consider', exact: true }).getByRole('listitem')).toHaveText([
           'Formality: this assessment cites your personal photo where evidence from the garment photo is expected, so check it against the garment photo before relying on that rating.',

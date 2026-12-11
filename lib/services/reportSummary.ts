@@ -119,7 +119,7 @@ export const NEXT_STEP_SENTENCES = {
   limited_photo_evidence: 'Based on limited photo evidence; check the notes below before deciding.',
   check_ratings: 'Some ratings need a closer look; check the considerations before deciding.',
   with_care: 'Works for this occasion with care; check the considerations first.',
-  check_garment_photo: 'Some assessments cite your personal photo rather than the garment photo; check them against the garment photo before deciding.',
+  check_garment_photo: 'Some assessments cite your personal photo where garment-specific evidence is expected; check them against the garment photo before deciding.',
 } as const
 
 export type NextStepKind = keyof typeof NEXT_STEP_SENTENCES

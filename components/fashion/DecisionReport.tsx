@@ -10,7 +10,7 @@ import OccasionContext from '@/components/fashion/OccasionContext'
 import LimitationsSummary, { limitationSentences } from '@/components/fashion/LimitationsSummary'
 import ReportSectionBoundary from '@/components/fashion/ReportSectionBoundary'
 import SaveSummaryPanel from '@/components/fashion/SaveSummaryPanel'
-import { LIMIT_LABELS, SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites } from '@/lib/services/visualEvidenceDisplay'
+import { SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites, limitDetailWords } from '@/lib/services/visualEvidenceDisplay'
 import { labelOf } from '@/lib/services/evidenceSummary'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
 import { GARMENT_MODE_LABELS } from '@/lib/constants/garmentModes'
@@ -87,7 +87,7 @@ function ItemContribution({ contribution, observations }: { contribution: Compon
 
 /** The image limits named by a flag's detail, in their display words. Only known limits are shown; anything else is left out. */
 function limitWords(detail: string | undefined): string {
-  const words = (detail ?? '').split(',').map((part) => part.trim()).filter((part): part is keyof typeof LIMIT_LABELS => part in LIMIT_LABELS).map((limit) => LIMIT_LABELS[limit].toLowerCase())
+  const words = limitDetailWords(detail)
   return words.length > 0 ? ` (${words.join('; ')})` : ''
 }
 

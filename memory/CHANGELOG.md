@@ -845,7 +845,7 @@ Branch `feat/stage-3b-4a-evidence-consistency`, from `main` `e7af8e8`. Local and
 ### Changed
 
 - The report shows each new flag beside its rating ("Check this explanation", a fixed sentence, "The rating itself is shown as given"). The photo-limits line names a flagged Excellent rating under "Ratings potentially affected" when its evidence does not cite the limit (the existing "Ratings limited by this" keeps the ratings that cite it); `person_photo_cited` adds one line naming the ratings concerned
-- Next step: under Highly Recommended or Recommended, `person_photo_cited` replaces only the band's own unqualified sentence with "Some assessments cite your personal photo rather than the garment photo; check them against the garment photo before deciding." Every earlier rule keeps precedence; Consider Alternatives and Not Recommended are unchanged; `excellent_despite_image_limit` never changes the next step. Results without the flags read exactly as before
+- Next step: under Highly Recommended or Recommended, `person_photo_cited` replaces only the band's own unqualified sentence with "Some assessments cite your personal photo where garment-specific evidence is expected; check them against the garment photo before deciding." Every earlier rule keeps precedence; Consider Alternatives and Not Recommended are unchanged; `excellent_despite_image_limit` never changes the next step. Results without the flags read exactly as before
 - Two response fixtures follow the builder: `single-garment-full` (Excellent colour harmony on a photo with lighting) and `single-garment-limited-flagged` (Excellent formality on a blurred, cropped photo) gain `excellent_despite_image_limit`; one synthetic fixture was added (`single-garment-evidence-warnings`)
 
 ### Compatibility

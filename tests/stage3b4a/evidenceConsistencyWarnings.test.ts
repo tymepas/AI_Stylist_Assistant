@@ -209,7 +209,7 @@ describe('the report summary', () => {
     const summary = summarise(ALL_EXCELLENT, observed(image(1)), evidenceFor({ style: { sources: ['garment_images', 'person_photo'] } }))
     expect(computeVerdict(ALL_EXCELLENT).overall_recommendation).toBe('Highly Recommended')
     expect(summary.next_step).toBe(NEXT_STEP_SENTENCES.check_garment_photo)
-    expect(summary.next_step).toBe('Some assessments cite your personal photo rather than the garment photo; check them against the garment photo before deciding.')
+    expect(summary.next_step).toBe('Some assessments cite your personal photo where garment-specific evidence is expected; check them against the garment photo before deciding.')
     // Without the flag the same result keeps its own sentence.
     expect(summarise(ALL_EXCELLENT, observed(image(1)), evidenceFor()).next_step).toBe(NEXT_STEP_SENTENCES.highly_recommended)
   })
