@@ -18,7 +18,7 @@ export interface AnalysisResultExtras {
   /**
    * Stage 3C-1: the images the model marked `several_items` in an observation block that was refused for
    * that one inconsistency (`VisualEvidence.severalItemsDeclaredIn`). Read only by the summary text, for
-   * its existing several-items line. Not part of the result.
+   * a several-items line worded as a possibility. Not part of the result.
    */
   severalItemsDeclaredIn?: readonly number[]
   /**

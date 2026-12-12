@@ -6,8 +6,10 @@
  * - the block is still refused, and nothing from it is restored (fail closed);
  * - the only thing kept is the image numbers carrying the closed `several_items` value, and only when the
  *   refusal has that one explained cause;
- * - the summary gains the existing several-items line and nothing else changes: ratings, confidence, score,
- *   verdict, next step, flags and the other lines are the same with and without the signal.
+ * - only the inconsistent entries that carry the mark are recovered, never another image of the same block;
+ * - the summary gains one line, worded as a possibility ("may contain several items"), and nothing else
+ *   changes: ratings, confidence, score, verdict, next step, flags and the other lines are the same with and
+ *   without the signal. The wording for validated observations ("shows several items") is unchanged.
  *
  * They cannot show that a photo really holds several items: the signal is the model's own statement, as it is
  * when the block is valid. Every fixture is synthetic.
@@ -23,6 +25,7 @@ import type { Observations } from '@/types/schema'
 
 const SINGLE = { mode: 'single', garmentCount: 1 } as const
 const SEVERAL_LINE = 'The garment photo shows several items, so the ratings may describe only one of them. To rate items together, use "Items of one outfit" with one photo per item.'
+const RECOVERED_LINE = 'The garment photo may contain several items, so the ratings may not describe every item shown. To rate items together, use "Items of one outfit" with one photo per item.'
 const UNAVAILABLE_LINE = 'The photo observations and the evidence behind the ratings are not available for this result. The ratings stand as given, but they could not be checked against what was seen in the photos.'
 const UNAVAILABLE: Observations = { availability: 'unavailable', images: [] }
 
@@ -108,15 +111,66 @@ describe('inspectObservations: the one signal kept from a refused block', () => 
     }
   })
 
-  it('with two photos, an inconsistency that several_items does not explain gives nothing', () => {
-    const context = { mode: 'outfit_items', garmentCount: 2 } as const
-    const unexplained = inspectObservations({ images: [entry({ limits: [] }), entry({ image: 2, garment: 'Blazer', category: 'outerwear' })] }, context)
-    expect(unexplained.problems).toEqual(['identification_inconsistent'])
-    expect(unexplained.severalItemsDeclaredIn).toBeUndefined()
+  describe('with several photos, only the eligible inconsistent entries are recovered', () => {
+    const two = { mode: 'outfit_items', garmentCount: 2 } as const
+    const three = { mode: 'outfit_items', garmentCount: 3 } as const
+    const valid = (over: Record<string, unknown> = {}) => entry({ garment: 'Blazer', category: 'outerwear', limits: [], ...over })
+    /** A consistent entry for a photo in which no garment could be identified. */
+    const notVisible = (over: Record<string, unknown> = {}) => entry({ garment: null, category: 'unclear', identification: 'not_visible', colours: { dominant: [], secondary: [] }, colour_status: 'not_visible', details: [], ...over })
 
-    const explained = inspectObservations({ images: [entry({ garment: 'Blazer', category: 'outerwear', limits: [] }), entry({ image: 2 })] }, context)
-    expect(explained.problems).toEqual(['identification_inconsistent'])
-    expect(explained.severalItemsDeclaredIn).toEqual([2])
+    it('an eligible entry beside a plain valid image', () => {
+      const inspection = inspectObservations({ images: [valid(), entry({ image: 2 })] }, two)
+      expect(inspection.problems).toEqual(['identification_inconsistent'])
+      expect(inspection.severalItemsDeclaredIn).toEqual([2])
+    })
+
+    it('an eligible entry beside an otherwise valid image that also carries several_items: only the eligible one', () => {
+      const inspection = inspectObservations({ images: [entry(), valid({ image: 2, limits: ['several_items'] })] }, two)
+      expect(inspection.problems).toEqual(['identification_inconsistent'])
+      expect(inspection.severalItemsDeclaredIn).toEqual([1])
+    })
+
+    it('an eligible entry beside a consistent not_visible image that carries several_items: only the eligible one', () => {
+      const inspection = inspectObservations({ images: [entry(), notVisible({ image: 2 })] }, two)
+      expect(inspection.problems).toEqual(['identification_inconsistent'])
+      expect(inspection.severalItemsDeclaredIn).toEqual([1])
+    })
+
+    it('several eligible inconsistent entries are all recovered, in order', () => {
+      const inspection = inspectObservations({ images: [entry({ image: 3 }), valid({ image: 2, limits: ['several_items'] }), entry({ image: 1 })] }, three)
+      expect(inspection.problems).toEqual(['identification_inconsistent'])
+      expect(inspection.severalItemsDeclaredIn).toEqual([1, 3])
+    })
+
+    it('an inconsistency without the mark gives nothing, even beside an eligible entry', () => {
+      const alone = inspectObservations({ images: [entry({ limits: [] }), valid({ image: 2, limits: ['several_items'] })] }, two)
+      expect(alone.problems).toEqual(['identification_inconsistent'])
+      expect(alone.severalItemsDeclaredIn).toBeUndefined()
+      const mixed = inspectObservations({ images: [entry({ limits: [] }), entry({ image: 2 })] }, two)
+      expect(mixed.severalItemsDeclaredIn).toBeUndefined()
+    })
+
+    it('another validation problem anywhere in the block gives nothing', () => {
+      const inspection = inspectObservations({ images: [entry(), valid({ image: 2, details: ['Flap pockets', 'flap pockets'] })] }, two)
+      expect(inspection.problems).toEqual(['identification_inconsistent', 'duplicate_detail'])
+      expect(inspection.severalItemsDeclaredIn).toBeUndefined()
+    })
+
+    it('a malformed image mapping gives nothing', () => {
+      for (const images of [[entry(), entry()], [entry({ image: 2 }), entry({ image: 3 })], [entry()]]) {
+        const inspection = inspectObservations({ images }, two)
+        expect(inspection.problems).toContain('image_mapping')
+        expect(inspection.severalItemsDeclaredIn).toBeUndefined()
+      }
+    })
+
+    it('available observations are returned exactly as before, with no signal', () => {
+      const raw = { images: [valid({ limits: ['several_items'] }), notVisible({ image: 2 })] }
+      const inspection = inspectObservations(raw, two)
+      expect(inspection.problems).toEqual([])
+      expect(inspection).not.toHaveProperty('severalItemsDeclaredIn')
+      expect(inspection.value).toEqual({ availability: 'available', images: raw.images })
+    })
   })
 })
 
@@ -151,8 +205,9 @@ describe('the summary: one existing line more, nothing else', () => {
   const result = (severalItemsDeclaredIn?: readonly number[], observations: Observations | undefined = UNAVAILABLE) =>
     buildCompleteAnalysisResult(DIMENSIONS, undefined, { observations, evidence: { availability: 'unavailable', dimensions: {} }, severalItemsDeclaredIn })
 
-  it('adds the existing several-items line after the unavailable line', () => {
-    expect(result([1]).things_to_consider).toEqual([UNAVAILABLE_LINE, SEVERAL_LINE])
+  it('adds one line, worded as a possibility, after the unavailable line', () => {
+    expect(result([1]).things_to_consider).toEqual([UNAVAILABLE_LINE, RECOVERED_LINE])
+    expect(result([1]).things_to_consider).not.toContain(SEVERAL_LINE)
     expect(result().things_to_consider).toEqual([UNAVAILABLE_LINE])
   })
 
@@ -160,19 +215,32 @@ describe('the summary: one existing line more, nothing else', () => {
     const { things_to_consider: withLine, ...withSignal } = result([1])
     const { things_to_consider: without, ...withoutSignal } = result()
     expect(withSignal).toEqual(withoutSignal)
-    expect(withLine.filter((line) => line !== SEVERAL_LINE)).toEqual(without)
+    expect(withLine.filter((line) => line !== RECOVERED_LINE)).toEqual(without)
     expect(result([1]).observations).toEqual(UNAVAILABLE)
     expect(JSON.stringify(result([1]))).not.toContain('severalItemsDeclaredIn')
   })
 
   it('is ignored when the observations are available or absent', () => {
     const available: Observations = { availability: 'available', images: [{ image: 1, garment: 'Blazer', category: 'outerwear', identification: 'observed', colours: { dominant: ['navy'], secondary: [] }, colour_status: 'observed', pattern: 'solid', details: [], limits: [] }] } as Observations
-    expect(summarySignals({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', observations: available, severalItemsDeclaredIn: [1] }).severalItemsIn).toEqual([])
-    expect(summarySignals({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', severalItemsDeclaredIn: [1] }).severalItemsIn).toEqual([])
+    for (const observations of [available, undefined]) {
+      const signals = summarySignals({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', observations, severalItemsDeclaredIn: [1] })
+      expect(signals.severalItemsIn).toEqual([])
+      expect(signals.severalItemsDeclaredIn).toEqual([])
+    }
+  })
+
+  it('validated observations keep the unqualified wording, and the two are never mixed', () => {
+    const validated: Observations = { availability: 'available', images: [{ image: 1, garment: 'Blazer', category: 'outerwear', identification: 'observed', colours: { dominant: ['navy'], secondary: [] }, colour_status: 'observed', pattern: 'solid', details: [], limits: ['several_items'] }] } as Observations
+    const lines = buildReportSummary({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', observations: validated, severalItemsDeclaredIn: [1] }).things_to_consider
+    expect(lines).toContain(SEVERAL_LINE)
+    expect(lines).not.toContain(RECOVERED_LINE)
+    const signals = summarySignals({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', observations: UNAVAILABLE, severalItemsDeclaredIn: [1] })
+    expect(signals.severalItemsIn).toEqual([])
+    expect(signals.severalItemsDeclaredIn).toEqual([1])
   })
 
   it('a missing or malformed signal adds no line', () => {
-    const signals = (value: unknown) => summarySignals({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', observations: UNAVAILABLE, severalItemsDeclaredIn: value as number[] }).severalItemsIn
+    const signals = (value: unknown) => summarySignals({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', observations: UNAVAILABLE, severalItemsDeclaredIn: value as number[] }).severalItemsDeclaredIn
     expect(signals(undefined)).toEqual([])
     expect(signals(null)).toEqual([])
     expect(signals('1')).toEqual([])
@@ -183,8 +251,10 @@ describe('the summary: one existing line more, nothing else', () => {
 
   it('uses the existing wording of each mode and never switches the mode', () => {
     const outfit = buildReportSummary({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', garmentMode: 'outfit_items', observations: UNAVAILABLE, severalItemsDeclaredIn: [2] })
-    expect(outfit.things_to_consider.filter((line) => line.includes('shows several items'))).toHaveLength(1)
-    expect(outfit.things_to_consider.find((line) => line.includes('shows several items'))).toMatch(/shows several items, so the ratings may describe only one of them\. Use one photo per item\.$/)
+    expect(outfit.things_to_consider.filter((line) => line.includes('several items'))).toHaveLength(1)
+    expect(outfit.things_to_consider.find((line) => line.includes('several items'))).toMatch(/^Item 2 .*may contain several items, so the ratings may not describe every item shown\. Use one photo per item\.$/)
+    const views = buildReportSummary({ dimensions: DIMENSIONS, overall_recommendation: 'Recommended', garmentMode: 'same_garment_views', observations: UNAVAILABLE, severalItemsDeclaredIn: [1] })
+    expect(views.things_to_consider.find((line) => line.includes('several items'))).toMatch(/may contain several items, so the ratings may not describe every item shown\. To rate items together, use "Items of one outfit" with one photo per item\.$/)
     const built = buildCompleteAnalysisResult(DIMENSIONS, undefined, { garmentMode: 'outfit_items', observations: UNAVAILABLE, severalItemsDeclaredIn: [2] })
     expect(built.garment_mode).toBe('outfit_items')
   })

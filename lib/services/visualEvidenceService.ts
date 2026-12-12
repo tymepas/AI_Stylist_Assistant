@@ -35,8 +35,8 @@ export interface VisualEvidence {
   evidence: RatingEvidence
   /**
    * Stage 3C-1. Present only when the observations were refused for the one inconsistency that a photo of
-   * several items produces: the images the model marked `several_items` (see `inspectObservations`).
-   * Read only by the report summary, for its existing several-items line. The observations stay
+   * several items produces: the inconsistent entries the model marked `several_items` (see
+   * `inspectObservations`). Read only by the report summary, for a several-items line worded as a possibility. The observations stay
    * `unavailable`, this is not part of the result sent to the browser, and it never reaches the verdict.
    */
   severalItemsDeclaredIn?: number[]

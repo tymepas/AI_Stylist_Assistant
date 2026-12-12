@@ -15,7 +15,7 @@ import type { CompleteAnalysisResult } from '@/types/schema'
  * Mock only. Each body is built here by the server's own buildVisualEvidence and
  * buildCompleteAnalysisResult from a synthetic observation block, exactly as the route builds it. No request
  * leaves the browser. The refused block is never shown: the report says the photo details are unavailable and,
- * in the existing words, that the photo shows several items.
+ * as a possibility, that the photo may contain several items. Validated observations keep the existing wording.
  */
 
 const VIEWPORTS = [
@@ -24,6 +24,7 @@ const VIEWPORTS = [
 ] as const
 
 const SEVERAL_LINE = 'The garment photo shows several items, so the ratings may describe only one of them. To rate items together, use "Items of one outfit" with one photo per item.'
+const RECOVERED_LINE = 'The garment photo may contain several items, so the ratings may not describe every item shown. To rate items together, use "Items of one outfit" with one photo per item.'
 const UNAVAILABLE_LINE = 'The photo observations and the evidence behind the ratings are not available for this result. The ratings stand as given, but they could not be checked against what was seen in the photos.'
 const REFUSED_NAME = 'Shirt and trousers'
 
@@ -66,7 +67,7 @@ async function showReport(page: Page, api: NetworkGuard, viewport: { width: numb
 
 for (const viewport of VIEWPORTS) {
   test.describe(`on a ${viewport.name} (${viewport.width}px)`, () => {
-    test('refused observations still say the photo shows several items, and show nothing from the refused block', async ({ page, api }) => {
+    test('refused observations say the photo may contain several items, and show nothing from the refused block', async ({ page, api }) => {
       const body = build(false)
       // What the server built: the observations are refused and empty, and the signal is not part of the result.
       expect(body.observations).toEqual({ availability: 'unavailable', images: [] })
@@ -75,12 +76,14 @@ for (const viewport of VIEWPORTS) {
       // The ratings and the verdict are those of the same result built without the signal.
       const plain = buildCompleteAnalysisResult(fixture.dimensions, undefined, { observations: body.observations, evidence: body.evidence, occasionContext: occasionContextOf(request.occasion) })
       expect({ ...body, things_to_consider: [] }).toEqual({ ...plain, things_to_consider: [] })
-      expect(body.things_to_consider.filter((line) => line !== SEVERAL_LINE)).toEqual(plain.things_to_consider)
+      expect(body.things_to_consider.filter((line) => line !== RECOVERED_LINE)).toEqual(plain.things_to_consider)
+      expect(body.things_to_consider).not.toContain(SEVERAL_LINE)
 
       await showReport(page, api, viewport, body)
       const verdict = computeVerdict(body.dimensions)
       await expect(decisionReport(page).getByTestId('verdict-band')).toHaveText(verdict.overall_recommendation)
-      await expect(considerations(page).filter({ hasText: 'shows several items' })).toHaveText([SEVERAL_LINE])
+      await expect(considerations(page).filter({ hasText: 'may contain several items' })).toHaveText([RECOVERED_LINE])
+      await expect(considerations(page).filter({ hasText: 'shows several items' })).toHaveCount(0)
       await expect(considerations(page).filter({ hasText: 'are not available for this result' })).toHaveText([UNAVAILABLE_LINE])
       await expect(decisionReport(page).getByText(REFUSED_NAME)).toHaveCount(0)
       await expect(decisionReport(page).getByText('Button-down collar')).toHaveCount(0)
@@ -95,6 +98,7 @@ for (const viewport of VIEWPORTS) {
 
       await showReport(page, api, viewport, body)
       await expect(considerations(page).filter({ hasText: 'shows several items' })).toHaveText([SEVERAL_LINE])
+      await expect(considerations(page).filter({ hasText: 'may contain several items' })).toHaveCount(0)
       await expect(considerations(page).filter({ hasText: 'are not available for this result' })).toHaveCount(0)
       await expectNoHorizontalOverflow(page)
     })

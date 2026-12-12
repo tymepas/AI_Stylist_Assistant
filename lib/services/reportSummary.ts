@@ -148,7 +148,7 @@ export interface ReportSummaryInput {
   /**
    * Stage 3C-1: garment images the model marked `several_items` in an observation block that was refused
    * only because such a photo was described inconsistently. Read only while the observations are
-   * unavailable, and only to keep the several-items line; the block itself is never read here.
+   * unavailable, and only for a several-items line worded as a possibility; the block itself is never read here.
    */
   severalItemsDeclaredIn?: readonly number[]
 }
@@ -172,8 +172,13 @@ export interface SummarySignals {
   ratingsCitingLimits: DimensionKey[]
   /** Excellent ratings flagged `excellent_despite_image_limit` whose evidence does not cite the limit (Stage 3B-4a). */
   ratingsPotentiallyAffected: DimensionKey[]
-  /** Photos reported to show several items. */
+  /** Photos reported to show several items, from validated observations. */
   severalItemsIn: number[]
+  /**
+   * Photos the model marked `several_items` in an observation block that was refused (Stage 3C-1). Kept apart from
+   * `severalItemsIn`: this is a statement recovered from a refused block, so its line is worded as a possibility.
+   */
+  severalItemsDeclaredIn: number[]
   /** Occasion fit or formality, rated with Low model confidence. */
   lowConfidenceCore: DimensionKey[]
   /** Formality could not be evaluated. (Occasion fit that could not be evaluated caps the verdict below a positive band.) */
@@ -253,11 +258,9 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
     photoLimits: [...new Set(photoLimits)],
     ratingsCitingLimits: everyPhotoLimited ? keys.filter((key) => dimensions[key].rating !== 'Unable to Evaluate' && citesLimit(key)) : [],
     ratingsPotentiallyAffected: everyPhotoLimited ? excellentDespiteLimit.filter((key) => !citesLimit(key)) : [],
-    // From the validated observations when there are any. When they were refused, only the images the model
-    // itself marked `several_items` (Stage 3C-1); an absent block says nothing, as before.
-    severalItemsIn: available
-      ? images.filter((entry) => entry.limits.includes('several_items')).map((entry) => entry.image)
-      : observations !== undefined && observations.availability !== 'available' ? declaredImages(severalItemsDeclaredIn) : [],
+    severalItemsIn: images.filter((entry) => entry.limits.includes('several_items')).map((entry) => entry.image),
+    // Only while the observations are present and unavailable (Stage 3C-1); an absent block says nothing, as before.
+    severalItemsDeclaredIn: observations !== undefined && observations.availability !== 'available' ? declaredImages(severalItemsDeclaredIn) : [],
     lowConfidenceCore: rated.lowConfidence.filter((key) => CORE_DIMENSIONS.includes(key)),
     formalityUnrated: dimensions.formality.rating === 'Unable to Evaluate',
     coreFair: CORE_DIMENSIONS.filter((key) => dimensions[key].rating === 'Fair'),
@@ -362,6 +365,13 @@ function buildThingsToConsider(input: ReportSummaryInput, signals: SummarySignal
   for (const image of signals.severalItemsIn) {
     const advice = garmentMode === 'outfit_items' ? 'Use one photo per item.' : `To rate items together, use ${OUTFIT_MODE} with one photo per item.`
     lines.push(`${capitalise(photoName(garmentMode, image))} shows several items, so the ratings may describe only one of them. ${advice}`)
+  }
+
+  // Stage 3C-1: the same advice from a refused block, said as a possibility. The observations could not be used, so
+  // this rests only on the model's own mark; it is never worded as something the photo was seen to show.
+  for (const image of signals.severalItemsDeclaredIn) {
+    const advice = garmentMode === 'outfit_items' ? 'Use one photo per item.' : `To rate items together, use ${OUTFIT_MODE} with one photo per item.`
+    lines.push(`${capitalise(photoName(garmentMode, image))} may contain several items, so the ratings may not describe every item shown. ${advice}`)
   }
 
   if (signals.lowConfidenceCore.length > 0) {

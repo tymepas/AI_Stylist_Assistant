@@ -106,8 +106,8 @@ export interface ObservationInspection {
   /** Zod issues when the shape itself was wrong; for safe logging of paths only. */
   schemaError?: unknown
   /**
-   * Set only on a refused block, and only in the one case `severalItemsDeclared` describes: the garment
-   * images the model marked `several_items`. Image numbers and nothing else. The block stays refused.
+   * Set only on a refused block, and only in the one case `severalItemsDeclared` describes: the
+   * inconsistent entries the model marked `several_items`. Image numbers and nothing else. The block stays refused.
    */
   severalItemsDeclaredIn?: number[]
 }
@@ -133,9 +133,11 @@ function imageProblems(entry: z.infer<typeof imageObservationSchema>): Observati
  *
  * A photo of several items is often described as one entry that names what is seen but cannot give it a
  * single category (`identification: observed`, `category: unclear`). That entry is inconsistent, so the
- * block is refused, and it stays refused: nothing here restores it. What is returned is only the image
- * numbers carrying the closed `several_items` value, which has already passed the strict schema and the
- * image numbering check, so the report can still say that a photo shows several items.
+ * block is refused, and it stays refused: nothing here restores it. What is returned is only the numbers
+ * of those inconsistent entries that carry the closed `several_items` value, which has already passed the
+ * strict schema and the image numbering check, so the report can still say that such a photo may contain
+ * several items. It is the model's own statement, kept as advice; it verifies nothing about the photo, and
+ * no other field of a refused block is ever kept this way.
  *
  * Returned only when all of this holds, and empty otherwise:
  * - the block's shape is valid and `identification_inconsistent` is its only problem;
@@ -143,14 +145,16 @@ function imageProblems(entry: z.infer<typeof imageObservationSchema>): Observati
  *   which contradicts a claim to see several items);
  * - every inconsistent entry itself declares `several_items`, so the inconsistency is explained by it.
  * Several items are never inferred from the unclear category or from the inconsistency: only the
- * model's explicit `several_items` value counts.
+ * model's explicit `several_items` value counts. Another image that carries `several_items` but is not
+ * one of the inconsistent entries is not returned: its entry was refused with the block for no reason of
+ * its own, and nothing is recovered from it.
  */
 function severalItemsDeclared(images: ReadonlyArray<z.infer<typeof imageObservationSchema>>, problems: readonly ObservationProblem[]): number[] {
   if (problems.length !== 1 || problems[0] !== 'identification_inconsistent') return []
   const inconsistent = images.filter((entry) => imageProblems(entry).includes('identification_inconsistent'))
   const explained = inconsistent.length > 0 && inconsistent.every((entry) => entry.identification === 'observed' && entry.category === 'unclear' && entry.limits.includes('several_items'))
   if (!explained) return []
-  return images.filter((entry) => entry.limits.includes('several_items')).map((entry) => entry.image).sort((a, b) => a - b)
+  return inconsistent.map((entry) => entry.image).sort((a, b) => a - b)
 }
 
 /**
