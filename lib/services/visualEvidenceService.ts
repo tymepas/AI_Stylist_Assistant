@@ -33,6 +33,13 @@ export interface VisualEvidenceInput {
 export interface VisualEvidence {
   observations: Observations
   evidence: RatingEvidence
+  /**
+   * Stage 3C-1. Present only when the observations were refused for the one inconsistency that a photo of
+   * several items produces: the inconsistent entries the model marked `several_items` (see
+   * `inspectObservations`). Read only by the report summary, for a several-items line worded as a possibility. The observations stay
+   * `unavailable`, this is not part of the result sent to the browser, and it never reaches the verdict.
+   */
+  severalItemsDeclaredIn?: number[]
 }
 
 const UNAVAILABLE_OBSERVATIONS: Observations = { availability: 'unavailable', images: [] }
@@ -47,12 +54,14 @@ export function buildVisualEvidence(input: VisualEvidenceInput): VisualEvidence 
   const { requestId } = input
 
   let observations = UNAVAILABLE_OBSERVATIONS
+  let severalItemsDeclaredIn: number[] | undefined
   if (input.rawObservations === undefined) {
     logEvent('warn', 'observations_unavailable', { request_id: requestId, operation: 'analysis', validation: 'absent' })
   } else {
     const inspection = inspectObservations(input.rawObservations, { mode: input.garmentMode, garmentCount: input.garmentCount })
     if (inspection.value) observations = inspection.value
     else {
+      severalItemsDeclaredIn = inspection.severalItemsDeclaredIn
       logEvent('warn', 'observations_unavailable', {
         request_id: requestId,
         operation: 'analysis',
@@ -87,5 +96,5 @@ export function buildVisualEvidence(input: VisualEvidenceInput): VisualEvidence 
     }
   }
 
-  return { observations, evidence }
+  return { observations, evidence, ...(severalItemsDeclaredIn ? { severalItemsDeclaredIn } : {}) }
 }

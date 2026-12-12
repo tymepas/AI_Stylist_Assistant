@@ -16,6 +16,12 @@ export interface AnalysisResultExtras {
   /** The selected occasion and its profile. Display only. */
   occasionContext?: OccasionContext | null
   /**
+   * Stage 3C-1: the images the model marked `several_items` in an observation block that was refused for
+   * that one inconsistency (`VisualEvidence.severalItemsDeclaredIn`). Read only by the summary text, for
+   * a several-items line worded as a possibility. Not part of the result.
+   */
+  severalItemsDeclaredIn?: readonly number[]
+  /**
    * The validated style preferences' favourite colours (backlog F). Read only by the consistency check, to recognise
    * a colour attributed to them; never copied into the result, logged or stored.
    */
@@ -43,6 +49,7 @@ export function buildCompleteAnalysisResult(
     observations: extras.observations,
     evidence: extras.evidence,
     flags: consistency?.flags,
+    severalItemsDeclaredIn: extras.severalItemsDeclaredIn,
   })
 
   return {
