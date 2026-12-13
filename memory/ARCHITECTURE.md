@@ -276,7 +276,7 @@ A capped verdict is never in a positive band, so a positive sentence cannot sit 
 
 **Known limits.** The wording reports what the model's validated blocks state; it does not check them (evidence validation and confidence calibration are later work packages). The Not Recommended sentence does not name a reason; the considerations and the "Score capped" note do. The Consider Alternatives reason names ratings only and at most the key ones. No new consistency flag and no outfit tension statement was added (both deferred by the product owner). Saved summaries, the evaluation, the benchmark and the committed baselines do not read either text and are unchanged; recorded browser evaluations keep the text they were recorded with.
 
-### Photo evidence and the measured-brightness advisory (R1, experimental)
+### Photo evidence and the measured-brightness advisory (R1; released 2026-12-13, not validated on real photographs)
 
 **What it is for.** The report now states two things apart: how suitable the garment is on the ratings given (the verdict, unchanged), and what is known about the garment photos. Before R1 the second rested entirely on what the model reported about each photo, and the model does not report a limit consistently: for one deliberately darkened test image it listed a lighting limit in 8 of 13 recorded responses, and a response without it read as an unqualified recommendation.
 
