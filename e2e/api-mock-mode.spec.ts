@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import sharp from 'sharp'
 import { expect, test } from './support/test'
 import { GARMENT_PHOTOS, PERSON_PHOTO, TEXT_FILE } from './support/files'
 import { errorScenario } from './support/scenarios'
@@ -95,6 +96,8 @@ test('a valid upload is answered by the mock analysis service', async ({ request
     expect(body.occasion_context).toMatchObject({ occasion: 'Office Work', profile_version: 'occasion-profiles/1' })
     // No Style DNA was sent, so the advisor asks for one.
     expect(body.shopping_advisor).toEqual({ availability: 'requires_style_dna', recommendations: [] })
+    // R1: the application measured the real garment photo. A normally lit synthetic image is not low.
+    expect(body.photo_checks).toEqual({ version: 'photo-checks/1', garment_images: [{ image: 1, brightness: 'not_low' }] })
     // Mock mode says plainly that no image was analysed.
     expect(body.observations.availability).toBe('available')
     expect(body.observations.images[0].details).toEqual(['Mock example: no image was analysed'])
@@ -103,4 +106,31 @@ test('a valid upload is answered by the mock analysis service', async ({ request
     expect(response.headers()['x-verdict-scoring-version']).toBeUndefined()
     expect(body).toMatchObject({ confidence: 'Low', reason: expect.any(String), next_step: expect.any(String) })
   }
+})
+
+test('the route measures the garment photo: a dark upload is reported as low brightness, apart from the mock observations', async ({ request }) => {
+  // A flat dark synthetic picture, generated here. The mock service answers at random and an abstention carries no
+  // photo checks, so the request is repeated until a complete result comes back (eight abstentions in a row: about 0.01%).
+  const dark = { name: 'garment.png', mimeType: 'image/png', buffer: await sharp({ create: { width: 640, height: 800, channels: 3, background: { r: 30, g: 34, b: 60 } } }).png().toBuffer() }
+  let body: Record<string, any> | null = null
+  for (let attempt = 0; attempt < 8 && (!body || body.status !== 'complete'); attempt += 1) {
+    const response = await request.post(ENDPOINT, { multipart: { occasion: 'Office Work', photo: PHOTO, garment: dark, garmentMode: 'single', styleProfile: JSON.stringify({ preferredStyles: [], favoriteColors: [], occasionPreferences: [] }) } })
+    expect(response.status()).toBe(200)
+    expect(response.headers()['x-verdict-analysis-mode']).toBe('mock')
+    body = await response.json()
+    if (body && body.status !== 'complete') expect('photo_checks' in body).toBe(false)
+  }
+  expect(body?.status).toBe('complete')
+  expect(body?.photo_checks).toEqual({ version: 'photo-checks/1', garment_images: [{ image: 1, brightness: 'low' }] })
+  expect(body?.things_to_consider).toContain('The garment photo has low measured brightness, which may make colour and garment details harder to assess.')
+  // The measurement is application metadata: the mock observations say what they always said, and list no lighting limit.
+  expect(body?.observations.images[0].details).toEqual(['Mock example: no image was analysed'])
+  expect(body?.observations.images[0].limits).not.toContain('lighting')
+  // A positive demo verdict is qualified; a negative one keeps its own sentence. The band is whatever the mock ratings give.
+  if (['Highly Recommended', 'Recommended'].includes(body?.overall_recommendation)) {
+    expect(body?.next_step).toBe('The ratings are positive, but low photo brightness was measured; check the garment with a clearer photo before purchasing.')
+  } else {
+    expect(body?.next_step).not.toMatch(/brightness/)
+  }
+  expect(JSON.stringify(body)).not.toContain('with confidence')
 })

@@ -89,7 +89,7 @@ export function completeResultBody(overrides: Record<string, unknown> = {}) {
     },
     things_to_consider: ['No significant concerns were identified in the available assessment.'],
     analysis_based_on: { considered: ['photo', 'garment', 'occasion', 'style_preference'], not_considered: ['price'] },
-    next_step: 'This is a strong option; review the considerations before making your decision.',
+    next_step: 'The ratings indicate a good fit for this occasion; review the considerations before deciding.',
     shopping_advisor: { availability: 'unavailable', recommendations: [] },
     ...overrides,
   }

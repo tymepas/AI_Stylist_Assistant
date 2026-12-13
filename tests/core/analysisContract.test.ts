@@ -94,7 +94,7 @@ describe('buildCompleteAnalysisResult', () => {
       status: 'complete',
       overall_recommendation: 'Highly Recommended',
       verdict_score: 5,
-      next_step: 'You can move forward with this purchase with confidence.',
+      next_step: 'The ratings indicate a strong fit for this occasion.',
       analysis_based_on: {
         considered: ['photo', 'garment', 'occasion', 'style_preference'],
         not_considered: ['price', 'material_quality', 'brand', 'durability', 'comfort'],
@@ -104,8 +104,8 @@ describe('buildCompleteAnalysisResult', () => {
   })
 
   it.each([
-    ['Excellent', 'You can move forward with this purchase with confidence.'],
-    ['Good', 'This is a strong option; review the considerations before making your decision.'],
+    ['Excellent', 'The ratings indicate a strong fit for this occasion.'],
+    ['Good', 'The ratings indicate a good fit for this occasion; review the considerations before deciding.'],
     ['Fair', 'Occasion fit and formality are rated Fair. Compare this with a few alternatives before purchasing.'],
     ['Poor', 'Consider choosing a different garment for this occasion.'],
   ] as const)('maps all-%s ratings to its next step', (rating, nextStep) => {

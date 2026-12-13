@@ -44,8 +44,8 @@ for (const viewport of VIEWPORTS) {
       await expect(report.getByTestId('verdict-band')).toHaveText('Highly Recommended')
       await expect(report.getByRole('img', { name: `Calculated score ${verdict.verdict_score.toFixed(1)} out of 5, in the ${verdict.overall_recommendation} band` })).toBeVisible()
       // The positive band keeps the limited-evidence next step it already had; no confident wording is shown.
-      await expect(report.getByTestId('verdict-text').locator('p')).toHaveText('Based on limited photo evidence; check the notes below before deciding.')
-      await expect(report.getByText('You can move forward with this purchase with confidence.')).toHaveCount(0)
+      await expect(report.getByTestId('verdict-text').locator('p')).toHaveText('The ratings are positive, but they rest on limited photo evidence; check the garment with clearer photos before purchasing.')
+      await expect(report.getByText('The ratings indicate a strong fit for this occasion.')).toHaveCount(0)
 
       // Beside the ratings: one note per rating card, the rating itself shown as given.
       await expect(ratingRow(page, 'Occasion fit').getByRole('note')).toHaveText(`Check this explanation. ${LIMIT_NOTE} The rating itself is shown as given.`)
@@ -88,7 +88,7 @@ for (const viewport of VIEWPORTS) {
         await expect(report.getByRole('img', { name: `Calculated score ${verdict.verdict_score.toFixed(1)} out of 5, in the ${verdict.overall_recommendation} band` })).toBeVisible()
         // The qualified next step replaces the unqualified positive one; it does not say the rating is wrong.
         await expect(report.getByTestId('verdict-text').locator('p')).toHaveText('Some assessments cite your personal photo where garment-specific evidence is expected; check them against the garment photo before deciding.')
-        for (const sentence of ['You can move forward with this purchase with confidence.', 'This is a strong option; review the considerations before making your decision.']) await expect(report.getByText(sentence)).toHaveCount(0)
+        for (const sentence of ['The ratings indicate a strong fit for this occasion.', 'The ratings indicate a good fit for this occasion; review the considerations before deciding.']) await expect(report.getByText(sentence)).toHaveCount(0)
         await expect(report.getByRole('region', { name: 'Things to consider', exact: true }).getByRole('listitem')).toHaveText([
           'Formality: this assessment cites your personal photo where evidence from the garment photo is expected, so check it against the garment photo before relying on that rating.',
         ])

@@ -384,7 +384,7 @@ function buildMockA(): CompleteAnalysisResult {
       considered: ['photo', 'garment', 'occasion', 'style_preference'],
       not_considered: ['price', 'material_quality', 'brand', 'durability', 'comfort'],
     },
-    next_step: 'You can move forward with this purchase with confidence.',
+    next_step: 'The ratings indicate a strong fit for this occasion.',
     shopping_advisor: {
       availability: 'available',
       recommendations: [

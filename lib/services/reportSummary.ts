@@ -1,5 +1,7 @@
 import { GARMENT_MODE_LABELS, type GarmentMode } from '@/lib/constants/garmentModes'
+import type { PhotoChecks } from '@/lib/constants/photoChecks'
 import { labelOf, summarizeEvidence, type DimensionKey } from '@/lib/services/evidenceSummary'
+import { measuredBrightnessSentence, measuredLowBrightness, photoNames } from '@/lib/services/photoEvidence'
 import { LIMIT_LABELS, capitalise, photoName } from '@/lib/services/visualEvidenceDisplay'
 import type { ConsistencyFlag, Dimensions, ImageLimitation, Observations, OverallRecommendation, RatingEvidence } from '@/types/schema'
 
@@ -45,6 +47,33 @@ import type { ConsistencyFlag, Dimensions, ImageLimitation, Observations, Overal
  *   earlier step keeps precedence.
  * Every result without these flags reads exactly as before.
  *
+ * R1, MEASURED BRIGHTNESS (advisory; it never changes a rating, the score or the band):
+ * - A garment photo whose brightness the APPLICATION measured as low (`photo_checks`, lib/images/photoBrightness.ts)
+ *   counts as a limited photo, exactly as a photo with a model-reported limit does. So "every garment photo is
+ *   limited" is true when each photo has a reported limit or a low measured brightness. The positive next step is
+ *   then qualified: with the limited-evidence sentence when the model reported a limit for every photo, and with
+ *   the measured-brightness sentence when the rule is met only through the measurement. The second states what was
+ *   measured and does not assert that the evidence is limited: the measurement reads the brightness of the image,
+ *   and a well-lit close-up of a dark garment is dark too. One dark photo among several is NOT material to the next step (another view
+ *   or item may show what decides the ratings), in line with the rule for reported limits; it is named in its own
+ *   line instead, and never as "the photos".
+ * - It adds one line naming the affected photos, worded as a measurement, never as a model observation. Where the
+ *   photo-limits line already says that lighting affects that photo, the measured line is left out: the
+ *   two would say the same thing, and the report's photo-evidence section states both sources.
+ * - AN OUTFIT IS DIFFERENT FROM VIEWS. Each outfit item has one photo and no other photo shows it, so a dark item
+ *   photo is not made up for by the others. Under a positive band, one or more outfit items with a low measured
+ *   brightness give a next step that names them: "...low brightness was measured for Item 2; check that item with a
+ *   clearer photo before purchasing." It names only the affected items and never says that all photos are limited.
+ *   When every item is limited it stands where "every photo limited" stands (4d). When only some are, it replaces
+ *   nothing but the band's own positive sentence (4h): every earlier step keeps precedence, including a reported
+ *   limit on every photo, an uncertain or Fair key rating and the personal-photo warning. Reported limits on single
+ *   outfit items are unchanged: they still do not qualify the next step.
+ * - It names no rating as affected: brightness alone does not show which ratings rest on what could not be seen.
+ * - A measurement that is unavailable or not low adds nothing here. A result without photo checks reads as before.
+ *
+ * THE POSITIVE NEXT STEPS describe what the ratings indicate. They make no claim about how well the photos
+ * supported the assessment: that is stated separately (the photo-evidence section and the lines above).
+ *
  * NOT MATERIAL, and why: partial evidence on its own (seasonality is partial
  * whenever no season is stated, so it carries no meaning); Low confidence on a
  * dimension other than occasion fit and formality (the note next to the verdict
@@ -62,12 +91,13 @@ import type { ConsistencyFlag, Dimensions, ImageLimitation, Observations, Overal
  *    a. the views are reported as different garments;
  *    b. it is unclear whether the views show one garment;
  *    c. the observations or the evidence are unavailable;
- *    d. every photo is limited;
+ *    d. every photo is limited (by reported limits: limited evidence; only with the R1 measurement: low measured brightness);
  *    e. a key rating is uncertain, missing or flagged;
  *    f. occasion fit or formality is Fair;
  *    g. a rating's evidence cites the personal photo (`person_photo_cited`,
  *       Stage 3B-4a): check that assessment against the garment photo;
- *    h. otherwise the band's own positive sentence.
+ *    h. an outfit with one or more items of low measured brightness (R1): check those items;
+ *    i. otherwise the band's own positive sentence.
  *
  * THE REASON FOR CAUTION under Consider Alternatives, first match wins:
  * a. the views are reported as different garments: the band's sentence, then
@@ -107,8 +137,8 @@ const OUTFIT_MODE = `"${GARMENT_MODE_LABELS.outfit_items.title}"`
 
 /** Every next step the application can write for a complete result. Fixed text. */
 export const NEXT_STEP_SENTENCES = {
-  highly_recommended: 'You can move forward with this purchase with confidence.',
-  recommended: 'This is a strong option; review the considerations before making your decision.',
+  highly_recommended: 'The ratings indicate a strong fit for this occasion.',
+  recommended: 'The ratings indicate a good fit for this occasion; review the considerations before deciding.',
   consider_alternatives: 'Compare this with a few alternatives before purchasing.',
   not_recommended: 'Consider choosing a different garment for this occasion.',
   not_enough_information: 'There was not enough information to make a meaningful purchase recommendation. Clearer photos of the garment will give a real answer.',
@@ -116,13 +146,21 @@ export const NEXT_STEP_SENTENCES = {
   views_different_note: 'The photos appear to show different garments, so this verdict may not describe the one you intend to buy.',
   views_unclear: 'It is unclear whether these photos show the same garment; check the views before relying on this verdict.',
   details_unavailable: 'The photo details behind these ratings are unavailable, so treat this verdict as provisional and check the considerations before deciding.',
-  limited_photo_evidence: 'Based on limited photo evidence; check the notes below before deciding.',
+  limited_photo_evidence: 'The ratings are positive, but they rest on limited photo evidence; check the garment with clearer photos before purchasing.',
+  low_measured_brightness: 'The ratings are positive, but low photo brightness was measured; check the garment with a clearer photo before purchasing.',
   check_ratings: 'Some ratings need a closer look; check the considerations before deciding.',
   with_care: 'Works for this occasion with care; check the considerations first.',
   check_garment_photo: 'Some assessments cite your personal photo where garment-specific evidence is expected; check them against the garment photo before deciding.',
 } as const
 
-export type NextStepKind = keyof typeof NEXT_STEP_SENTENCES
+/** `low_brightness_items` (R1, outfit only) has no fixed sentence: it names the affected items (`outfitBrightnessStep`). */
+export type NextStepKind = keyof typeof NEXT_STEP_SENTENCES | 'low_brightness_items'
+
+/** The next step for an outfit whose named items have a low measured brightness. Fixed wording; only the item numbers vary. */
+export function outfitBrightnessStep(items: readonly number[]): string {
+  const several = items.length > 1
+  return `The ratings are positive, but low brightness was measured for ${capitalise(photoNames('outfit_items', items))}; check ${several ? 'those items with clearer photos' : 'that item with a clearer photo'} before purchasing.`
+}
 
 /** The one line shown when nothing needs considering. Restrained: it speaks only of the assessment that was available. */
 export const NO_SIGNIFICANT_CONCERNS = 'No significant concerns were identified in the available assessment.'
@@ -151,6 +189,11 @@ export interface ReportSummaryInput {
    * unavailable, and only for a several-items line worded as a possibility; the block itself is never read here.
    */
   severalItemsDeclaredIn?: readonly number[]
+  /**
+   * R1: what the application measured about the garment photos. Application-derived, not a model observation.
+   * Read for the limited-photo rule and one line of text; never for a rating, the score or the band.
+   */
+  photoChecks?: PhotoChecks
 }
 
 /** What the validated result data says, reduced to the signals the summary reads. Exported for tests. */
@@ -164,8 +207,14 @@ export interface SummarySignals {
   evidenceUnavailable: boolean
   /** Dimensions whose evidence did not pass validation while other dimensions' did. */
   evidenceMissingFor: DimensionKey[]
-  /** Every garment photo is limited (see the module comment). */
+  /** Every garment photo is limited: by a limit the model reported, or by a low measured brightness (see the module comment). */
   everyPhotoLimited: boolean
+  /** Every garment photo has a limit the MODEL reported: the rule as it was before R1. Chooses the wording of the next step. */
+  everyPhotoReportedLimited: boolean
+  /** R1: garment photos whose measured brightness is low and that the photo-limits line does not already cover. */
+  measuredLowBrightness: number[]
+  /** R1, outfit mode only: every item whose measured brightness is low. Empty in the other modes. Names the items in the next step. */
+  outfitItemsMeasuredLow: number[]
   /** What limits the photos, in fixed words, when every photo is limited. */
   photoLimits: string[]
   /** Rated dimensions whose own evidence cites one of those image limits. Several items in one photo is reported apart. */
@@ -213,7 +262,7 @@ function declaredImages(values: readonly number[] | undefined): number[] {
   return [...new Set(values.filter((value) => Number.isInteger(value) && value >= 1 && value <= 3))].sort((a, b) => a - b)
 }
 
-export function summarySignals({ dimensions, garmentMode, observations, evidence, flags = [], severalItemsDeclaredIn }: ReportSummaryInput): SummarySignals {
+export function summarySignals({ dimensions, garmentMode, observations, evidence, flags = [], severalItemsDeclaredIn, photoChecks }: ReportSummaryInput): SummarySignals {
   const rated = summarizeEvidence(dimensions)
   const available = observations?.availability === 'available' && Array.isArray(observations.images) ? observations : undefined
   const images = available?.images ?? []
@@ -222,7 +271,10 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
   const viewsConflict = !views ? null : views.same_garment === 'no' || views.differences?.includes('different_item') ? 'different' : views.same_garment === 'unclear' ? 'unclear' : null
 
   const limited = images.filter((entry) => entry.limits.some((limit) => limit !== 'image_text') || entry.identification !== 'observed' || entry.colour_status !== 'observed')
-  const everyPhotoLimited = images.length > 0 && limited.length === images.length
+  // R1: a low measured brightness limits a photo as a reported limit does. Without photo checks this is the rule as it was.
+  const measuredLow = measuredLowBrightness(photoChecks)
+  const photoNumbers = [...new Set([...images.map((entry) => entry.image), ...(photoChecks?.garment_images ?? []).map((entry) => entry.image)])]
+  const everyPhotoLimited = photoNumbers.length > 0 && photoNumbers.every((image) => limited.some((entry) => entry.image === image) || measuredLow.includes(image))
   const photoLimits: string[] = []
   if (everyPhotoLimited) {
     for (const entry of images) {
@@ -245,6 +297,10 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
       return Boolean(match && limits.includes(match[2] as ImageLimitation))
     })
 
+  // A measured photo is left out of its own line only where the photo-limits line already speaks of its lighting.
+  const lightingReported = (image: number) => images.some((entry) => entry.image === image && entry.limits.includes('lighting'))
+  const measuredNotCovered = measuredLow.filter((image) => !(everyPhotoLimited && lightingReported(image)))
+
   const flaggedKeys = (code: ConsistencyFlag['code']) => keys.filter((key) => flags.some((flag) => flag.code === code && flag.dimension === key))
   const excellentDespiteLimit = flaggedKeys('excellent_despite_image_limit')
 
@@ -255,6 +311,9 @@ export function summarySignals({ dimensions, garmentMode, observations, evidence
     evidenceUnavailable: evidence !== undefined && evidence.availability === 'unavailable',
     evidenceMissingFor: evidence?.availability === 'partial' ? keys.filter((key) => !evidence.dimensions[key]) : [],
     everyPhotoLimited,
+    everyPhotoReportedLimited: images.length > 0 && limited.length === images.length,
+    measuredLowBrightness: measuredNotCovered,
+    outfitItemsMeasuredLow: garmentMode === 'outfit_items' ? measuredLow : [],
     photoLimits: [...new Set(photoLimits)],
     ratingsCitingLimits: everyPhotoLimited ? keys.filter((key) => dimensions[key].rating !== 'Unable to Evaluate' && citesLimit(key)) : [],
     ratingsPotentiallyAffected: everyPhotoLimited ? excellentDespiteLimit.filter((key) => !citesLimit(key)) : [],
@@ -277,10 +336,12 @@ export function nextStepKind(band: OverallRecommendation, signals: SummarySignal
   if (signals.viewsConflict === 'different') return 'views_different'
   if (signals.viewsConflict === 'unclear') return 'views_unclear'
   if (signals.observationsUnavailable || signals.evidenceUnavailable) return 'details_unavailable'
-  if (signals.everyPhotoLimited) return 'limited_photo_evidence'
+  if (signals.everyPhotoLimited) return signals.everyPhotoReportedLimited ? 'limited_photo_evidence' : signals.outfitItemsMeasuredLow.length > 0 ? 'low_brightness_items' : 'low_measured_brightness'
   if (signals.lowConfidenceCore.length > 0 || signals.formalityUnrated || signals.explanationFlags.length > 0) return 'check_ratings'
   if (signals.coreFair.length > 0) return 'with_care'
   if (signals.personPhotoCited.length > 0) return 'check_garment_photo'
+  // R1: some, not all, outfit items are dark. Only the band's own sentence gives way to it.
+  if (signals.outfitItemsMeasuredLow.length > 0) return 'low_brightness_items'
   return BAND_SENTENCE[band]
 }
 
@@ -313,6 +374,7 @@ export function cautionReason(dimensions: Dimensions): string | null {
 
 function buildNextStep(dimensions: Dimensions, band: OverallRecommendation, signals: SummarySignals): string {
   const kind = nextStepKind(band, signals)
+  if (kind === 'low_brightness_items') return outfitBrightnessStep(signals.outfitItemsMeasuredLow)
   const sentence = NEXT_STEP_SENTENCES[kind]
   // A negative verdict keeps its own sentence. An explicit different-garment conflict is said next to it, as
   // suspected; under it no rating is named as the reason, because the ratings may describe another garment.
@@ -362,6 +424,9 @@ function buildThingsToConsider(input: ReportSummaryInput, signals: SummarySignal
     lines.push(`${single ? 'The garment photo limits' : 'The photos limit'} this assessment: ${signals.photoLimits.join('; ')}.${affected}${potential} ${single ? 'A clearer, more complete photo' : 'Clearer, more complete photos'} would give a firmer answer.`)
   }
 
+  // R1: what the application measured, named as a measurement and by photo.
+  if (signals.measuredLowBrightness.length > 0) lines.push(measuredBrightnessSentence(garmentMode, signals.measuredLowBrightness))
+
   for (const image of signals.severalItemsIn) {
     const advice = garmentMode === 'outfit_items' ? 'Use one photo per item.' : `To rate items together, use ${OUTFIT_MODE} with one photo per item.`
     lines.push(`${capitalise(photoName(garmentMode, image))} shows several items, so the ratings may describe only one of them. ${advice}`)
@@ -388,6 +453,21 @@ function buildThingsToConsider(input: ReportSummaryInput, signals: SummarySignal
 
   const unique = [...new Set(lines)]
   return unique.length > 0 ? unique : [NO_SIGNIFICANT_CONCERNS]
+}
+
+/**
+ * Mock mode only. A mock result carries its own fixed demo text, but the garment photos are real and are measured.
+ * This adds the measured-brightness line and, for a positive band with every garment photo dark, the
+ * measured-brightness next step, with the same wording as a real result. Nothing else of the mock result changes.
+ */
+export function qualifyMockSummary<T extends { things_to_consider: string[]; next_step: string; overall_recommendation: OverallRecommendation }>(mock: T, garmentMode: GarmentMode | undefined, photoChecks: PhotoChecks | undefined): T {
+  const low = measuredLowBrightness(photoChecks)
+  if (low.length === 0) return mock
+  const everyPhotoLow = photoChecks !== undefined && low.length === photoChecks.garment_images.length
+  const positive = POSITIVE_BANDS.includes(mock.overall_recommendation)
+  // An outfit names its dark items, one or all; the other modes are qualified only when every photo is dark.
+  const next_step = !positive ? mock.next_step : garmentMode === 'outfit_items' ? outfitBrightnessStep(low) : everyPhotoLow ? NEXT_STEP_SENTENCES.low_measured_brightness : mock.next_step
+  return { ...mock, things_to_consider: [...new Set([...mock.things_to_consider, measuredBrightnessSentence(garmentMode, low)])], next_step }
 }
 
 /** The two summary texts of a complete result. Deterministic: the same input always gives the same text. */

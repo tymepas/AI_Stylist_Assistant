@@ -1,5 +1,6 @@
 import { computeVerdict } from '@/lib/services/analysisService'
 import { checkConsistency } from '@/lib/services/consistencyService'
+import { sanitizePhotoChecks } from '@/lib/services/photoEvidence'
 import { buildReportSummary } from '@/lib/services/reportSummary'
 import type { RawOpenAIDimensions } from '@/types/openai'
 import type { GarmentMode } from '@/lib/constants/garmentModes'
@@ -26,6 +27,12 @@ export interface AnalysisResultExtras {
    * a colour attributed to them; never copied into the result, logged or stored.
    */
   favoriteColors?: readonly string[]
+  /**
+   * R1: what the application measured about the garment photos (lib/images/photoBrightness.ts). Application-derived
+   * metadata, kept apart from the model's observations. Read by the summary text and attached to the result as
+   * `photo_checks`; never passed to computeVerdict. Anything that is not exactly the known shape is left out.
+   */
+  photoChecks?: unknown
 }
 
 export function buildCompleteAnalysisResult(
@@ -42,6 +49,8 @@ export function buildCompleteAnalysisResult(
     : undefined
   // Stage 3B-2: the summary text describes the verdict and what limits it. It reads the verdict and the validated
   // blocks; it returns text only, and the verdict above is spread into the result unchanged.
+  // R1: application-measured photo checks, validated like every other extra. Advisory: text and one result field.
+  const photoChecks = sanitizePhotoChecks(extras.photoChecks, { garmentMode: extras.garmentMode, observations: extras.observations })
   const summary = buildReportSummary({
     dimensions,
     overall_recommendation: verdict.overall_recommendation,
@@ -50,6 +59,7 @@ export function buildCompleteAnalysisResult(
     evidence: extras.evidence,
     flags: consistency?.flags,
     severalItemsDeclaredIn: extras.severalItemsDeclaredIn,
+    photoChecks,
   })
 
   return {
@@ -59,6 +69,7 @@ export function buildCompleteAnalysisResult(
     ...(extras.evidence ? { evidence: extras.evidence } : {}),
     ...(extras.occasionContext ? { occasion_context: extras.occasionContext } : {}),
     ...(consistency ? { consistency } : {}),
+    ...(photoChecks ? { photo_checks: photoChecks } : {}),
     status: 'complete',
     dimensions,
     things_to_consider: summary.things_to_consider,
