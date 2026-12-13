@@ -15,6 +15,7 @@ Entries are in the order the work was done. Version numbers (v0.1.0 to v0.4.0) w
 | Phase 4 Milestone 0 | #20 | 2026-11-17 |
 | Phase 4 Milestones 1 to 4 | #21 | 2026-11-30 |
 | Consented evaluation infrastructure (H1-A3), headed "pending review" | #39 | 2026-12-05 |
+| Documentation synchronization (Stage 2.1B) | #43 | 2026-12-08 |
 | Stage 3B-1 deterministic recommendation guardrail | #44 | 2026-12-09 |
 | Stage 3B-2 accurate summaries and conflict warnings | #45 | 2026-12-10 |
 | Stage 3B-4a deterministic evidence consistency warnings | #46 | 2026-12-11 |
@@ -743,7 +744,7 @@ Developer tooling only. Merge commit `b827753`. The deployed application is unch
 
 ## Practical evaluation (2026-12-07 and 2026-12-08)
 
-No pull request: an evaluation, not a code change. Thirty cases were run live through the browser runner, and the product owner accepted the result as the practical technical baseline. 29 of 30 cases passed every applicable objective check, and no case has been reviewed by a person, so this is not an accuracy measure. Figures and limits: `memory/ROADMAP.md`, "Stage 2".
+No pull request: an evaluation, not a code change. Thirty cases were run live through the browser runner, and the product owner accepted the result as the practical technical baseline. 29 of 30 cases passed every applicable objective check, and no case had been reviewed by a person at that point, so this is not an accuracy measure. (The product owner later assessed the garments personally. That is not independent validation; see the roadmap.) Figures and limits: `memory/ROADMAP.md`, "Stage 2".
 
 ---
 
@@ -952,9 +953,9 @@ A record of two evaluated prompt candidates. Neither is on `main`; Production ke
 - The model reported a lighting limit for that one image in 8 of 13 recorded responses. Where it did not, the report gave its most confident sentence. This is what R1 (next entry) addresses.
 - Unresolved, each separate: integrating the grounding sentences (P2), occasion and formality calibration (P3), style-preference calibration (P4). A future grounding evaluation may use uncontaminated controls; its method needs approval in advance.
 
-## R1: photo evidence and the measured-brightness advisory (experimental, 2026-12-12)
+## R1: photo evidence and the measured-brightness advisory (2026-12-12; released 2026-12-13)
 
-Branch `feat/assessment-reliability-advisory`, from `main` `4d52553`; not on `main` until its pull request merges. It does not build on any prompt candidate. **Advisory only.** No prompt, prompt fingerprint, model, price, text bound, limit, scoring weight, cap, band, scoring version, validation rule, model output schema, Style DNA, Shopping Advisor or dependency change, and no new AI call.
+Branch `feat/assessment-reliability-advisory`, from `main` `4d52553`; released as pull request #49, merged to `main` on 2026-12-13 (UTC) as `c540d6b` (reviewed head `648e781`, identical tree). Post-merge CI and the dependency audit passed on `c540d6b`, and its Production deployment succeeded. Not validated on representative real photographs. It does not build on any prompt candidate. **Advisory only.** No prompt, prompt fingerprint, model, price, text bound, limit, scoring weight, cap, band, scoring version, validation rule, model output schema, Style DNA, Shopping Advisor or dependency change, and no new AI call.
 
 ### Added
 
@@ -989,3 +990,25 @@ Branch `feat/assessment-reliability-advisory`, from `main` `4d52553`; not on `ma
 - **Misses:** a dim photo with about 1% or more of bright pixels, a moderately dim photo, and a dark garment on a transparent background (flattened onto white) are not marked.
 - It measures brightness only: not blur, crop, focus or colour cast. For those the report still depends on what the model reports.
 - It does not make any rating more accurate, and it does not address personal-photo grounding or calibration.
+
+## Stage 3C-3 package G1: garment grounding (2026-12-13; evaluated, not supported, not released)
+
+No application change on `main`. Candidate `6794ce6`, a local branch from `main` `c540d6b`, carried the three grounding sentences of the Stage 3C-2 candidate `649c032` unchanged, with the analysis text bound at 8,100 on that branch only.
+
+- **Evaluation.** 120 authorized requests in two separately authorized stages, all completed, no retry. Five new synthetic garment cases; a casual, a formal and a head-and-neck personal photo of one synthetic person; both prompts; four passes. Criteria, stage rules and analysis were frozen by hash before any output. Counted cost $0.724153 (stages: $0.359539 and $0.364614), calculated by the application from reported usage.
+- **Grounding.** The released prompt used the person's clothing in 13 of 40 responses in which it was visible; the candidate in 0 of 40.
+- **Outcome: not supported.** One of 16 mandatory guards failed: ratings that change with the personal photo, 2 of 20 cells against a limit of 1. The other 15 passed.
+- **Diagnostics, which decided nothing.** On the control photo, where no clothing was visible, one rating rose from Good to Excellent in all four passes. Excellent ratings rose from 52 to 69 of 300, and the top verdict from 3 to 8 of 60. In two situations the higher verdict repeated across passes with no grounding explanation.
+- **Review.** Explanations were classified by an AI model on sheets that hid the prompt; the product owner verified a predefined subset with AI assistance. No independent human assessment. In the second stage the reviewers already knew which prompt had used clothing.
+- **Decision.** Not released; this wording is not tuned further; the candidate is kept as research evidence. The frozen thresholds and the Stage 3C-2 result (guard T-6 failed) are not reinterpreted.
+- **Limits.** One synthetic person, synthetic images, one formal photo composed from two generated images, and a control photo softer than the others. Not independent validation and not measured fashion accuracy.
+
+## Documentation reconciliation after R1 and G1 (2026-12-13)
+
+Documentation only; no application, prompt, scoring, schema, test, dependency or configuration change.
+
+- R1 recorded as released, and the released work of PRs #44 to #49 listed in the roadmap.
+- Stage 2.1 recorded as complete, Stage 3 as in progress, Stages 4 and 5 as deferred.
+- G1 recorded as evaluated, not supported and not released. G2 named as a proposed research direction only.
+- Owner-led assessments and AI-assisted owner verification acknowledged, and kept apart from independent human fashion validation, which has not been done.
+- `c540d6b` named as the currently verified Production implementation baseline.

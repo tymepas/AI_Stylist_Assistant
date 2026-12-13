@@ -17,6 +17,7 @@ Backlog version 1, 2026-12-03, baseline `main` at `57492ea`. Consolidates the fo
 | 11 | 2026-12-06 | H1-A3: dedicated `consented_evaluation` source and private authorization ledger implemented in developer-evaluation tooling on `feat/golden-v1-human-review`, pending review; H1 still in progress (0 images, 0 reviews) |
 | 12 | 2026-12-09 | H1 tooling merged: PR #39 (`7244922`) and PR #40 (`3a41724`) on 2026-12-05, PR #41 (`558ccb2`) on 2026-12-06 (UTC). Browser evaluation runner merged: PR #42 (`b827753`, 2026-12-07 UTC). Product-owner decisions: the 30-case practical technical baseline is accepted; **H1 and H2 are deferred as unmet requirements**; a human fashion-quality review is required before Stage 3 implementation; Stage 2.1 (cleanup) precedes Stage 3; no further paid model request is authorized. Stages and results: `memory/ROADMAP.md` |
 | 13 | 2026-12-12 | Stage 3C-2 experiments recorded (combined candidate `705eb27` and isolated grounding candidate `649c032` evaluated, neither released): items P and Q. R1 (photo evidence and the measured-brightness advisory) implemented on `feat/assessment-reliability-advisory`, pending review: item R; decision D9 resolved for advisory handling |
+| 14 | 2026-12-13 | R1 released (PR #49, merge `c540d6b`, 2026-12-13 UTC; post-merge CI and the dependency audit passed; Production deployment verified): item R. Stage 3C-3 package G1 (garment grounding, candidate `6794ce6`) evaluated, **not supported**, not released (counted cost $0.724153): item P. Stage 2.1 complete. `verdict-score/3` stays unchanged; P3 and P4 outstanding |
 
 ## Product-owner directions (2026-12-03)
 
@@ -50,8 +51,8 @@ Reliability, provenance and evaluation come before new product scope.
 | 8 | K. Small hygiene items | Low | No | No | No |
 | Unscheduled | M. Prompt loaders keep a failed read until restart | Low (reliability) | No | No | No |
 | Unscheduled | N. Opt-in strict mode for the replay command | Low (developer tooling) | No | No | No |
-| Implemented, pending review | R. R1: photo evidence and the measured-brightness advisory | High (report honesty) | No | Additive, optional response field `photo_checks`; model schema unchanged | No (advisory text and one field only) |
-| Evaluated, not released | P. Personal-photo grounding (Stage 3C-2 isolated candidate) | High (product quality) | A future evaluation: **yes, not authorized** | Not on `main` | No (prompt only) |
+| Released (PR #49) | R. R1: photo evidence and the measured-brightness advisory | High (report honesty) | No | Additive, optional response field `photo_checks`; model schema unchanged | No (advisory text and one field only) |
+| Closed: evaluated twice, not released | P. Personal-photo grounding by prompt (Stage 3C-2 isolated candidate; Stage 3C-3 package G1) | High (product quality) | None planned | Not on `main` | No (prompt only) |
 | Unresolved | Q. Occasion and formality calibration (P3); style-preference calibration (P4) | High (product quality) | Would need their own evaluations | Not designed | Not designed |
 | Later | I. Future product proposals | — | Depends | Likely | Depends |
 
@@ -187,7 +188,7 @@ Counts verified from the committed files on 2026-12-03.
 | Replay infrastructure | `npm run eval:replay`; recordings tie each output to model, prompt version, schema version and manifest fingerprint; no network access |
 | Golden dataset (`evaluation/datasets/golden-v1/`) | **A plan, not data**: 45 planned cases (21 single, 12 views, 12 outfit; 14 with Style DNA; all to be public-licence images), 45 empty review stubs, **0 reviewed** |
 | Human review process | `evaluation/HUMAN_REVIEW.md` (rubric, review file format, second reviews); image sourcing rules in `evaluation/GOLDEN_IMAGE_SOURCING.md` |
-| Live evidence | The three-case smoke test: four live calls on synthetic images on 2026-11-30, about $0.044 at configured prices (`evaluation/LIVE_VALIDATION_PLAN.md`). Since then, the 30-case practical evaluation of 2026-12-07 and 2026-12-08 (`memory/ROADMAP.md`, "Stage 2"): technical results only, no human review |
+| Live evidence | The three-case smoke test: four live calls on synthetic images on 2026-11-30, about $0.044 at configured prices (`evaluation/LIVE_VALIDATION_PLAN.md`). Since then, the 30-case practical evaluation of 2026-12-07 and 2026-12-08 (`memory/ROADMAP.md`, "Stage 2"): technical results only. The owner-led assessments made since are not independent human review |
 
 - **H1-A status (2026-12-05, in progress, branch `feat/golden-v1-human-review`).** Plan verified unchanged: content hash `69847aed0812` (SHA-256 of the committed `cases.template.json`; a Windows CRLF working copy hashes differently, line endings only), manifest fingerprint `6ae8f80555e3`; 45 cases (21 single, 12 views, 12 outfit), 14 with invented Style DNA, 10 comparison pairs, 4 reserves, 2 intended abstentions, 43 rating cases, 35 folders, 103 distinct files, 123 image slots; 45 unreviewed stubs. **0 images sourced, 0 cases reviewed, 0 second reviews.**
   - **Sourcing blocker.** Every case needs a personal photo of an identifiable adult with consent covering external AI processing; no CC0 1.0 or CC BY 4.0 source carries one, and substitution is not allowed. Product-owner direction (2026-12-05): consenting adult volunteers photographed for this evaluation are the preferred route, **but** their model outputs stay withheld (`owned` and `approved_volunteer` are not recordable) until a separate, explicitly approved policy exception exists. A proposal (a new fail-closed source class for consented evaluation, with a required consent block; ordinary owned and volunteer photos stay withheld) is prepared for review, not implemented. Volunteer photos are never classified `public_license`.
@@ -256,12 +257,13 @@ Each is a source or configuration change and therefore out of scope for a docume
 - **Proposed direction (owner).** Permit an empty list when no meaningful weakness warrants an alternative, after a separate contract design and validation. No change to the Shopping Advisor prompt, schema or validation until then.
 
 
-## P. Personal-photo grounding (Stage 3C-2 isolated candidate)
+## P. Personal-photo grounding by prompt (Stage 3C-2 isolated candidate; Stage 3C-3 package G1)
 
-- **Status.** **Evaluated on 2026-12-12; not released.** Candidate `649c032` on `feat/stage-3c-2-isolated-grounding` (three prompt sentences; analysis text bound 8,100 on that branch only). Details: the changelog entry of 2026-12-12.
-- **Result.** Its grounding threshold was met (references to the person's clothing: released 3 of 12 responses, candidate 0 of 12) and eight guards passed. Guard T-6 failed (Excellent ratings 6 to 12 against a limit of 8, on one darkened test image), so the frozen decision is "not supported". The threshold is not reinterpreted.
-- **What is kept.** The grounding concept, as a candidate for future integration (P2). The commit, the branch and the earlier calibration candidates (`705eb27`, `73e8507`, `df7fc2c`) are preserved and unreleased.
-- **Next step (owner decision).** A future evaluation, with its own written authorization. It may compare against uncontaminated controls (the same garment and occasion without the influence under test, and a clean photo of a degraded one); that method needs approval before any output exists.
+- **Status.** **Closed on 2026-12-13: evaluated twice, not supported either time, not released.** First candidate `649c032` on `feat/stage-3c-2-isolated-grounding` (three prompt sentences; analysis text bound 8,100 on that branch only). Details: the changelog entry of 2026-12-12.
+- **First result (Stage 3C-2).** Its grounding threshold was met (references to the person's clothing: released 3 of 12 responses, candidate 0 of 12) and eight guards passed. Guard T-6 failed (Excellent ratings 6 to 12 against a limit of 8, on one darkened test image), so the frozen decision is "not supported". The threshold is not reinterpreted.
+- **Second result (Stage 3C-3, candidate `6794ce6`, the same sentences).** 120 requests on five new garment cases with uncontaminated controls. The person's clothing was used in 13 of 40 released responses and in none of the candidate's. One of 16 mandatory guards failed (ratings that change with the personal photo: 2 of 20 cells, limit 1), and unexplained rating and verdict inflation persisted. Outcome: not supported. Neither result is reinterpreted.
+- **What is kept.** Both candidates and the earlier calibration candidates (`705eb27`, `73e8507`, `df7fc2c`), as unreleased research evidence. This wording is not tuned further.
+- **The problem is still open.** The released `person_photo_cited` warning keeps detecting declared cases. With no clothing in the personal photo the released prompt used none in 20 of 20 responses, which suggests reducing clothing in the input instead of instructing the model. That is **G2, a proposed research direction only**: not designed, approved or scheduled.
 - **Boundary.** No change to `computeVerdict`, the scoring version, the schema, validation or the warnings.
 
 ## Q. Occasion and formality calibration (P3); style-preference calibration (P4)
@@ -273,7 +275,7 @@ Each is a source or configuration change and therefore out of scope for a docume
 
 ## R. R1: photo evidence and the measured-brightness advisory
 
-- **Status.** Implemented on `feat/assessment-reliability-advisory` (2026-12-12), **pending review and release**. Details: "Photo evidence and the measured-brightness advisory" in `memory/ARCHITECTURE.md` and the changelog.
+- **Status.** **Released** as pull request #49, merged to `main` on 2026-12-13 (UTC) as `c540d6b`. Not validated on representative real photographs. Details: "Photo evidence and the measured-brightness advisory" in `memory/ARCHITECTURE.md` and the changelog.
 - **What it is.** The application measures the brightness of each garment photo, reports it in an optional `photo_checks` field apart from the model's observations, qualifies a positive next step when every garment photo is limited (and, for an outfit, names any item whose photo is dark), and shows a "Photo evidence" note that names the source of each statement. The positive next steps no longer assert confidence.
 - **Decision D9, resolved for advisory handling.** A top verdict may stand on a dark photo, with the advisory. Darkness alone never caps or lowers a rating, a score or a band. Anything stronger would be a scoring change and is not planned.
 - **Open follow-ups, none started.**

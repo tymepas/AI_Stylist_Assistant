@@ -164,7 +164,7 @@ Verdict is developed against evaluations, not against how convincing its reports
 - **Benchmark** (`npm run benchmark`): dry run by default; a live run needs an explicit opt-in and a spend cap.
 - **Browser evaluation** (`npm run eval:browser`): runs a list of cases through the real pages. A mock run by default, which costs nothing; a live run needs an explicit opt-in and an owner-written authorization.
 
-**Practical evaluation, December 2026.** Thirty live cases were run through the browser runner: 29 complete responses and one abstention. 29 of 30 cases (96.67%) passed every applicable objective check, and all 29 scored verdicts matched an independent calculation. **That is a technical result, not fashion accuracy:** it covers one personal photograph, one preference profile and AI-generated garment images, with one response per case, and no person has reviewed the advice. Full figures and limits: `memory/ROADMAP.md`, "Stage 2".
+**Practical evaluation, December 2026.** Thirty live cases were run through the browser runner: 29 complete responses and one abstention. 29 of 30 cases (96.67%) passed every applicable objective check, and all 29 scored verdicts matched an independent calculation. **That is a technical result, not fashion accuracy:** it covers one personal photograph, one preference profile and AI-generated garment images, with one response per case. No independent person has reviewed the advice. Full figures and limits: `memory/ROADMAP.md`, "Stage 2".
 
 `memory/BENCHMARK_RESULTS.md` is a historical, unverified record from July 2026. Its figures are not current and are not an accuracy measure.
 
@@ -172,7 +172,7 @@ See `evaluation/README.md`, `evaluation/HUMAN_REVIEW.md`, `evaluation/LIVE_VALID
 
 ## Limitations
 
-- **No measured accuracy yet.** Fashion accuracy has not been measured, and no case has been reviewed by a person. Live behaviour has been seen in a small smoke test and in the 30-case practical evaluation above, neither of which represents ordinary use or shows how repeatable an answer is.
+- **No measured accuracy yet.** Fashion accuracy has not been measured. The product owner has assessed evaluation garments personally, and has checked some model explanations with AI assistance; neither is independent human fashion validation, which has not been done. Live behaviour has been seen in a small smoke test and in the 30-case practical evaluation above, neither of which represents ordinary use or shows how repeatable an answer is.
 - **Style DNA and the Shopping Advisor** were outside that evaluation; their quality has not been measured.
 - **Photo-dependent.** Lighting, angle, cropping and image quality limit what can be assessed; the report says when they did.
 - **Not considered:** price, material quality, brand, durability, comfort and exact fit.
@@ -185,9 +185,10 @@ See `evaluation/README.md`, `evaluation/HUMAN_REVIEW.md`, `evaluation/LIVE_VALID
 | Stage | Status |
 |---|---|
 | 1. Engineering Foundation | Complete |
-| 2. AI Reliability and Evaluation | Practical technical baseline accepted. Human fashion-quality review outstanding; golden-dataset requirements H1 and H2 deferred, unmet |
-| 2.1. Engineering Cleanup and Workspace Consolidation | In progress |
-| 3. Fashion Intelligence 2.0 | Planned. Not authorized; needs the human review first |
+| 2. AI Reliability and Evaluation | Practical technical baseline accepted. Owner-led assessments made; independent human fashion validation outstanding; golden-dataset requirements H1 and H2 deferred, unmet |
+| 2.1. Engineering Cleanup and Workspace Consolidation | Complete |
+| 3. Fashion Intelligence 2.0 | In progress, in separately approved steps. Six are released (verdict guardrail, accurate summaries, evidence warnings, runtime text check, several-items guidance, photo-evidence advisory). No prompt calibration has been released, and none of this is measured fashion accuracy |
+| 4. Advanced AI Architecture; 5. Personalization | Deferred |
 
 Details and later stages: `memory/ROADMAP.md`.
 

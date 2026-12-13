@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of `main` at `b827753` (2026-12-07, after PR #42, the browser evaluation runner), with the product owner's decisions up to 2026-12-09. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
+Status as of `main` at `c540d6b` (2026-12-13, after PR #49, the photo-evidence advisory), with the product owner's decisions up to 2026-12-13. That commit is the currently verified Production implementation baseline: post-merge CI and the dependency audit passed, its Production deployment succeeded, and the public site serves that deployment. A feature is listed as released only when it is merged to `main` and deployed; a design document alone does not make it complete. Engineering tasks, with evidence, priorities and acceptance criteria, are in `memory/ENGINEERING_BACKLOG.md`.
 
 ## Stages
 
@@ -12,7 +12,7 @@ Complete.
 
 The practical technical baseline is accepted. Practical live execution and the scoped technical reliability assessment are closed. Two things are not complete:
 
-- **Human fashion-quality review** is outstanding, and is required before Stage 3 implementation.
+- **Independent human fashion validation** is outstanding. The owner-led assessments described below do not replace it. (It was first planned as a condition for Stage 3; the product owner has since approved individual Stage 3 steps, none of which claims better fashion accuracy.)
 - **H1 and H2** (the human-reviewed golden dataset and a measured baseline on it) are deferred as unmet requirements.
 
 **Accepted practical baseline.** Thirty cases run live through the browser runner on 2026-12-07 and 2026-12-08.
@@ -31,7 +31,7 @@ The practical technical baseline is accepted. Practical live execution and the s
 | Failed objective checks | 2 |
 | Not-applicable checks | 51 |
 | Scored verdicts matching independent calculations | 29/29 |
-| Human-reviewed cases | 0 |
+| Independently human-reviewed cases | 0 |
 
 **The 96.67% is not fashion accuracy.** It is the share of cases that passed every applicable objective check: the workflow ran, the response was valid, the verdict matched its ratings and the expected blocks were present.
 
@@ -47,17 +47,29 @@ Limits of this baseline:
 - no independent human reference judgments, so no measured fashion accuracy;
 - no claim of repeatability, and no generalization to representative Production traffic.
 
+**Human involvement since then (December 2026).** Three different activities, none of them independent human fashion validation:
+
+| Activity | What it was | What it is not |
+|---|---|---|
+| Owner-led fashion assessments | The product owner gave their own ratings and recommendation for the garments of the 30 practical cases and of a separate 20-case set, where they could judge them | One person, who is also the product owner. For the 30 cases they had already seen evaluation reports. It rates the garments, not the model's advice |
+| AI-assisted review | An AI model classified model explanations in the Stage 3 comparisons | Not a human judgment |
+| AI-assisted owner verification | The product owner, with AI assistance, checked a small predefined part of those classifications | Not an unassisted human reading, and not a check of fashion quality |
+
+Agreement with one owner's ratings is development evidence, so it is not published as an accuracy figure. H1 and H2 stay unmet.
+
 ### Stage 2.1: Engineering Cleanup and Workspace Consolidation
 
 | Step | Status |
 |---|---|
 | 2.1A: workspace audit | Completed |
-| 2.1B: approved documentation and organization work | In progress |
-| 2.1C: final integrity and baseline verification | Pending |
+| 2.1B: approved documentation and organization work | Completed (documentation in PR #43, 2026-12-08 UTC) |
+| 2.1C: final integrity and baseline verification | Completed (2026-12-09) |
+
+Complete. The closure record was checked again on 2026-12-13: the consolidated evidence archive still holds the recorded number of files and bytes. The last approved clean-up step was made on 2026-12-10.
 
 ### Stage 3: Fashion Intelligence 2.0
 
-Planned; not implemented and not authorized. It follows Stage 2.1, and the human fashion-quality review is required before any implementation decision. Possible topics, for evidence-led discovery only:
+In progress, in small steps that the product owner approves one at a time. Released so far: Stages 3B-1, 3B-2, 3B-4a and 3C-1, the runtime text-budget check, and R1. Evaluated and not released: every prompt candidate (Stages 3B-3, 3C-2 and 3C-3). Independent human fashion validation, H1 and H2 are still outstanding, so no step claims better fashion accuracy. Topics:
 
 - recommendation severity and scoring policy;
 - style preference reasoning;
@@ -68,11 +80,11 @@ Planned; not implemented and not authorized. It follows Stage 2.1, and the human
 - colour and seasonality intelligence;
 - evaluation coverage.
 
-None is an approved scoring or prompt change, except Stages 3B-1 and 3B-2 below.
+A topic is not an approval. Only the steps recorded below were approved, each within its own scope.
 
 **Stage 3B-1 (released: PR #44, merged 2026-12-09 UTC).** The deterministic recommendation guardrail, policy P7, as `verdict-score/3`: occasion or formality Poor caps the score at 3.4, both Poor at 2.4, occasion Unable to Evaluate at 3.4. Approved by the product owner (D1, D2).
 
-**Stage 3B-2 (released: PR #45, merged 2026-12-10 UTC).** Accurate summaries and conflict warnings: `things_to_consider` and `next_step` are written by a deterministic, advisory summary policy that reads the validated observations, evidence, confidence and consistency flags as well as the ratings. No rating, score, verdict, prompt, model, schema or response field changes. It makes no claim about fashion accuracy. Three further consistency flags and an outfit tension statement from the Stage 3A design are deferred. Stages 3B-3 and 3B-4 are not approved.
+**Stage 3B-2 (released: PR #45, merged 2026-12-10 UTC).** Accurate summaries and conflict warnings: `things_to_consider` and `next_step` are written by a deterministic, advisory summary policy that reads the validated observations, evidence, confidence and consistency flags as well as the ratings. No rating, score, verdict, prompt, model, schema or response field changes. It makes no claim about fashion accuracy. Three further consistency flags and an outfit tension statement from the Stage 3A design are deferred. (Since then Stage 3B-3 was closed without release and Stage 3B-4a was released; see below.)
 
 **Stage 3B-3 (closed without release).** Occasion, formality and preference calibration of the analysis prompt. Two prompt candidates were implemented and evaluated locally, on an adapted development set of the December 2026 practical evaluation, with authorized live comparisons against the released prompt. Both improved agreement on clearly suitable garments; neither was approved for release, because of rating, evidence and recommendation regressions. Prompt tuning against those development cases has stopped; any future prompt change needs a held-out evaluation. The released prompt is unchanged.
 
@@ -91,19 +103,35 @@ None is an approved scoring or prompt change, except Stages 3B-1 and 3B-2 below.
 - The two Stage 3B-3 candidates (`73e8507`, `df7fc2c`) also remain unreleased.
 - These are development-set results on cases that shaped the candidates. They are not independent validation and not measured fashion accuracy.
 
-**R1: photo evidence and the measured-brightness advisory (branch `feat/assessment-reliability-advisory`, from `main` `4d52553`; implemented, not on `main` until its pull request merges).** The application measures the brightness of each garment photo and states it apart from the verdict, in a "Photo evidence" note, beside what the model reported. A positive next step is qualified when every garment photo is limited, and for an outfit when any item's photo is measured as dark (that item is named); one dark view among several views of one garment is named without qualifying the next step. The positive sentences no longer assert confidence. **Advisory only:** no rating, score, cap or band changes, and the prompt, the model configuration and the scoring are untouched. **It is not validated on representative real photographs**, and it marks a dark garment on a dark background as readily as an underexposed photo. Details: "Photo evidence and the measured-brightness advisory" in the architecture document.
+**R1: photo evidence and the measured-brightness advisory (released: pull request #49, merged to `main` on 2026-12-13 UTC as `c540d6b`).** The application measures the brightness of each garment photo and states it apart from the verdict, in a "Photo evidence" note, beside what the model reported. A positive next step is qualified when every garment photo is limited, and for an outfit when any item's photo is measured as dark (that item is named); one dark view among several views of one garment is named without qualifying the next step. The positive sentences no longer assert confidence. **Advisory only:** no rating, score, cap or band changes, and the prompt, the model configuration and the scoring are untouched. **It is not validated on representative real photographs**, and it marks a dark garment on a dark background as readily as an underexposed photo. Details: "Photo evidence and the measured-brightness advisory" in the architecture document.
 
 - **Decision D9 (open since Stage 3B-3) is resolved for advisory handling:** a top verdict may stand on a dark photo, with the advisory. Darkness alone never caps or lowers a rating, a score or a band.
-- **Still unresolved, each separate:** integrating the grounding sentences (P2); occasion and formality calibration (P3); style-preference calibration (P4).
-- A future grounding evaluation may compare against uncontaminated controls (the same garment and occasion without the influence being tested). Its method needs the owner's approval in advance.
+- A prompt-based grounding change (P2) was evaluated again in Stage 3C-3, below, and is closed.
+
+**Stage 3C-3, package G1: garment grounding (2026-12-13; evaluated, NOT SUPPORTED, not released).** The three grounding sentences of `649c032`, unchanged, as candidate `6794ce6` (a local branch, never pushed). A prospective comparison with the released prompt: 120 authorized requests in two stages, on five new synthetic garment cases with three personal-photo conditions, including a control with no clothing in it. Criteria were frozen before any output. Counted cost $0.724153.
+
+- **Grounding improved on this set:** the released prompt used the person's clothing in 13 of 40 responses, the candidate in none.
+- **One of 16 mandatory guards failed:** the candidate's ratings still changed with the personal photo in 2 of 20 rating cells, against a limit of 1, without mentioning the clothing. Not mentioning it is therefore not proof that it has no influence.
+- **Unexplained inflation persisted:** some ratings rose where no clothing was visible, and two situations moved from Recommended to Highly Recommended.
+- **Decision (product owner):** not released, and this wording is not tuned further. The candidate is kept as research evidence. The Stage 3C-2 result (guard T-6) stands unchanged beside it.
+
+**Outstanding in Stage 3 (none scheduled or approved):**
+
+- occasion and formality calibration (P3), including what Excellent should mean;
+- style-preference calibration (P4);
+- **G2, a proposed research direction only:** reduce the clothing in the personal photo before analysis, instead of instructing the model to ignore it. With no clothing in the photo, the released prompt used none in 20 of 20 control responses. Not designed, approved or scheduled;
+- a check of R1's brightness threshold on representative real photographs;
+- independent human fashion validation: reviewers outside the project, H1 and H2, and a final validation set that no tuning has used.
+
+**Limits of every evaluation so far.** AI-generated garment images and very few personal photos; few cases, several related; one model; reviews by the product owner or by an AI model, some with AI assistance, and no independent human assessment. The cases used to develop a candidate are development evidence. No result is measured fashion accuracy or represents real users' photographs.
 
 ### Stage 4: Advanced AI Architecture
 
-Conditional future work. Retrieval (RAG), orchestration, fine-tuning or custom models need measurable justification first.
+Deferred; conditional future work. Retrieval (RAG), orchestration, fine-tuning or custom models need measurable justification first.
 
 ### Stage 5: Personalization
 
-Future Style DNA and Shopping Advisor development.
+Deferred. Future Style DNA and Shopping Advisor development.
 
 ### Terms
 
@@ -146,6 +174,12 @@ Future Style DNA and Shopping Advisor development.
 | Consent-gated private evaluation (developer tooling) | A `consented_evaluation` source and a private authorization ledger, checked fail-closed at every step; the second-review merge enforces it too. No participant data has been collected | PRs #39, #40 (2026-12-05) |
 | Generated garment images in hybrid evaluation (developer tooling) | AI-generated garment images allowed in one named private dataset, never as the personal photo | PR #41 (2026-12-06) |
 | Browser evaluation runner (developer tooling) | Runs a list of cases through the real pages and reports technical execution, objective checks and, separately, what a person still has to judge. Mock by default; a live run needs an opt-in and an owner-written authorization | PR #42 (2026-12-07) |
+| Verdict guardrail (Stage 3B-1) | `verdict-score/3`: caps when occasion or formality is Poor, or the occasion could not be evaluated | PR #44 (2026-12-09) |
+| Accurate summaries and conflict warnings (Stage 3B-2) | A deterministic, advisory summary policy for the considerations and the next step | PR #45 (2026-12-10) |
+| Evidence consistency warnings (Stage 3B-4a) | Two advisory warnings: Excellent despite a photo limit; a non-colour rating that cites the personal photo | PR #46 (2026-12-11) |
+| Runtime analysis text-budget check | A request whose text exceeds its reserved bound is refused before the model call | PR #47 (2026-12-11) |
+| Several-items guidance when observations are refused (Stage 3C-1) | Keeps that one line of advice in one narrow case | PR #48 (2026-12-12) |
+| Photo evidence and measured-brightness advisory (R1) | Measures the brightness of each garment photo, states it apart from the verdict and qualifies the next step. Not validated on real photographs | PR #49 (2026-12-13) |
 
 ## Implemented, not yet validated with real photographs
 
@@ -158,7 +192,7 @@ These work as built and pass their tests, but nothing yet measures how well the 
 
 ## Fashion Intelligence and AI Reliability 2.0
 
-The programme that delivered Phase 4, Milestones 0 to 4. Its name is close to that of Stage 3 (Fashion Intelligence 2.0, above), which is the planned next programme and has not started. Every step stays advisory to the verdict: `computeVerdict` remains the only source of the verdict, and each prompt, schema or model change needs its own approval and a new recording.
+The programme that delivered Phase 4, Milestones 0 to 4. Its name is close to that of Stage 3 (Fashion Intelligence 2.0, above), which is the current programme. Every step stays advisory to the verdict: `computeVerdict` remains the only source of the verdict, and each prompt, schema or model change needs its own approval and a new recording.
 
 | Milestone | What | Status |
 |---|---|---|
