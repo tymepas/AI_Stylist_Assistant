@@ -174,6 +174,8 @@ npm run verify:image-intake -- https://verdictai-fawn.vercel.app
 
 What this does not show: the API does not return the processed image, so the bytes produced on the deployment cannot be inspected from outside. Metadata stripping, the output size and the JPEG quality are verified by `tests/images/normalizeImage.test.ts` on the same code. Re-run the command after any change to image intake, `sharp` or the build configuration.
 
+**Brightness measurement (R1).** After intake the analysis route measures the brightness of each normalised garment photo and reports it as application metadata. It is advisory, never refuses an upload and never blocks an analysis. See "Photo evidence and the measured-brightness advisory" below.
+
 ## Garment modes: one garment, several views, or an outfit
 
 An analysis has one personal photo and one to three garment photos. How the garment photos relate is the **garment mode** (`lib/constants/garmentModes.ts`), and it is always chosen by the user:
@@ -262,7 +264,7 @@ How they are handled:
 1. nothing weighted could be rated: "There was not enough information to make a meaningful purchase recommendation…" (the no-score behaviour is unchanged);
 2. Not Recommended: the band's own sentence, unchanged and never softened; an explicit different-garment conflict is added after it;
 3. Consider Alternatives: the band's own sentence, never softened, with the one most relevant reason for caution (below);
-4. a positive band: (a) views reported as different garments; (b) views unclear; (c) observations or evidence unavailable; (d) every photo limited: "Based on limited photo evidence…"; (e) a key rating uncertain, missing or flagged; (f) occasion fit or formality Fair: "Works for this occasion with care…"; (g) otherwise the band's own positive sentence, unchanged.
+4. a positive band: (a) views reported as different garments; (b) views unclear; (c) observations or evidence unavailable; (d) every photo limited: "The ratings are positive, but they rest on limited photo evidence…" when the model reported a limit for every photo, or "…low photo brightness was measured…" when the rule is met only through the R1 measurement (below); (e) a key rating uncertain, missing or flagged; (f) occasion fit or formality Fair: "Works for this occasion with care…"; (g) otherwise the band's own positive sentence, which since R1 describes what the ratings indicate and no longer asserts confidence (below).
 
 **The reason for caution under Consider Alternatives, first match wins:** (a) views reported as different garments: the band's sentence, then the conflict, worded as apparent, and no rating is named, because it is not certain which garment the ratings describe; (b) occasion fit not evaluated, or occasion fit or formality rated Poor or Fair: those ratings, worst first, before the band's sentence ("Formality is rated Poor and occasion fit is rated Fair. Compare this with a few alternatives before purchasing."); (c) otherwise the other weighted ratings rated Poor, or failing that Fair; (d) otherwise the band's sentence alone. A rating is stated as given, with "with low model confidence" when the model said so; a missing rating is stated as not evaluated, never as poor. No cause is given for a rating: a photo limit, an unavailable block or a flag is never named as the reason for it. Style consistency is not weighted and is never given as the reason. On every weighted combination that calculates to Consider Alternatives a reason exists; the neutral sentence is the fallback.
 
@@ -273,6 +275,68 @@ A capped verdict is never in a positive band, so a positive sentence cannot sit 
 **Tests.** `tests/core/reportSummary.test.ts` pins each rule and the precedence on synthetic fixtures, and proves on all 3,125 weighted combinations, under seven sets of advisory inputs, that every verdict equals `computeVerdict`, that no rating changes, and that the next step agrees with the band. `e2e/summary-warnings.spec.ts` checks five results on a desktop and a phone viewport. The response fixtures follow the builder (`e2e/fixture-contract.spec.ts`).
 
 **Known limits.** The wording reports what the model's validated blocks state; it does not check them (evidence validation and confidence calibration are later work packages). The Not Recommended sentence does not name a reason; the considerations and the "Score capped" note do. The Consider Alternatives reason names ratings only and at most the key ones. No new consistency flag and no outfit tension statement was added (both deferred by the product owner). Saved summaries, the evaluation, the benchmark and the committed baselines do not read either text and are unchanged; recorded browser evaluations keep the text they were recorded with.
+
+### Photo evidence and the measured-brightness advisory (R1, experimental)
+
+**What it is for.** The report now states two things apart: how suitable the garment is on the ratings given (the verdict, unchanged), and what is known about the garment photos. Before R1 the second rested entirely on what the model reported about each photo, and the model does not report a limit consistently: for one deliberately darkened test image it listed a lighting limit in 8 of 13 recorded responses, and a response without it read as an unqualified recommendation.
+
+**Advisory only.** Nothing here changes a rating, a confidence, the score, a cap or the band, and nothing here is read by `computeVerdict`, which remains the only source of the verdict. A dark photo never lowers a verdict: a Highly Recommended result may carry a photo-evidence note.
+
+**The measurement** (`lib/images/photoBrightness.ts`, server only; the route calls it after image intake):
+
+| | |
+|---|---|
+| Measured image | The normalised JPEG of each **garment** photo: the bytes sent to the model. The personal photo is never measured |
+| Transparency | Already flattened onto white by normalisation, so a transparent upload is measured as it looks on white |
+| Downsampling | Decoded with `sharp` (already a dependency) and scaled to fit inside 256 x 256 px, aspect ratio kept, never enlarged, 8-bit sRGB |
+| Luminance | Integer Rec. 601 luma of the gamma-encoded values: `floor((299 R + 587 G + 114 B + 500) / 1000)` |
+| Statistic | The 99th percentile over all pixels, by nearest rank |
+| Rule | `low` when that percentile is at most **140**; `not_low` at 141 and above |
+| Failure | Any error or timeout gives `unavailable`. It never throws, never blocks or changes an analysis, and the route guards the call as well |
+| Kept or logged | Nothing but the three-valued result per photo. No pixel, histogram, percentile, file name or size is stored, returned or logged |
+| Overhead | About 17 ms per garment photo on a development machine (median of 30 rounds; about 52 ms for three), against about 26 ms for normalising one photo |
+
+The threshold was fixed once, before the wider tests, from 21 synthetic studio-style images: the one half-brightness photo measured 123 and every other 203 to 255. It was placed nearer the dark sample so that ordinary photos are not marked. It was not tuned afterwards.
+
+**What the measurement is not.** It is an experimental signal about the brightness of an image. It is not a validated exposure classifier, it measures neither blur, crop, focus nor colour cast, and it says nothing about the garment. Known behaviour, each covered by a test:
+
+- **False alarms:** a dark garment on a dark background, and a close-up in which a dark garment fills the frame, are marked although the lighting may be fine. The measurement reads the image, not the exposure.
+- **Misses:** a dim photo with about 1% or more of bright pixels (a lamp, a window, a white label), a moderately dim photo (99th percentile 141 to about 200), and a dark garment on a transparent background are not marked.
+- **Unverified on real photographs.** Every image it has been run on is synthetic.
+
+**The response field.** A complete result may carry `photo_checks: { version: "photo-checks/1", garment_images: [{ image, brightness }] }`, with `brightness` one of `low`, `not_low`, `unavailable` (`lib/constants/photoChecks.ts`). It is application-derived metadata, kept apart from the model's `observations`: a measured value is never written into the observations, the evidence, a confidence or a rating. The field is additive and optional. The model's output schema (`analysis-output/4`) is unchanged. The server attaches it only when it is exactly the known shape and fits the result it belongs to (`sanitizePhotoChecks`): one photo for a single garment, two or three for views or an outfit, numbered 1, 2, 3 in order, and exactly as many as the observations describe when those are available. The browser validates it the same way and drops one that is malformed or does not fit, without refusing the result. A result without it, which is every result from before R1, renders exactly as before, and a browser built before R1 ignores the field.
+
+**How it reaches the summary** (`lib/services/reportSummary.ts`):
+
+- A garment photo measured as `low` counts as a limited photo, as one with a model-reported limit does. "Every garment photo is limited" is true when each photo has a reported limit or a low measured brightness.
+- Under a positive band, every photo limited qualifies the next step: "The ratings are positive, but they rest on limited photo evidence; check the garment with clearer photos before purchasing." when the model reported a limit for every photo; "The ratings are positive, but low photo brightness was measured; check the garment with a clearer photo before purchasing." when the rule is met only through the measurement. The second states what was measured and does not assert that the evidence is limited, because of the false alarms above.
+- **Views of one garment:** one dark view among usable views does **not** qualify the next step, in line with the existing rule for reported limits: another view may show what decides the ratings. The view is named in its own line.
+- **Items of an outfit are different.** Each item has one photo and no other photo shows it. Under a positive band, one or more items with a low measured brightness give a next step that names them: "The ratings are positive, but low brightness was measured for Item 2; check that item with a clearer photo before purchasing." ("…for Items 1 and 3; check those items with clearer photos…"). Only the affected items are named; nothing says that all photos are limited. When only some items are dark this replaces nothing but the band's own positive sentence, so every existing step keeps precedence (a reported limit on every photo, an uncertain, flagged or Fair key rating, the personal-photo warning). When every item is limited it stands where "every photo limited" stands. Limits the model reports for single outfit items behave as before.
+- A line names the affected photos: "The garment photo has low measured brightness, which may make colour and garment details harder to assess.", "View 2 has…", "Items 1 and 3 have…". It is left out where the photo-limits line already says that lighting affects that photo. It names no rating as affected.
+- Consider Alternatives and Not Recommended keep their own next step. Views that conflict, and unavailable observations or evidence, keep precedence over a dark photo. When every garment photo is limited, the dark-photo step stands exactly where "every photo limited" already stood, before the personal-photo warning, a Fair key rating and Low confidence.
+- `unavailable` and `not_low` add nothing to the summary.
+
+**The positive next steps** no longer assert confidence. "You can move forward with this purchase with confidence." became "The ratings indicate a strong fit for this occasion."; "This is a strong option; review the considerations before making your decision." became "The ratings indicate a good fit for this occasion; review the considerations before deciding." They describe what the ratings indicate and make no claim about the photos.
+
+**The report** (`components/fashion/PhotoEvidence.tsx`, wording in `lib/services/photoEvidence.ts`) shows a "Photo evidence" note in the verdict card for a result that carries photo checks. Each line names its source, and each statement is made only when it is supported:
+
+| What is known | The note says |
+|---|---|
+| Every garment photo measured, none low; observations available with no limit | "No low-brightness warning was triggered, and the model reported no photo limitations." |
+| A low measured brightness | "Measured by the application: the garment photo has low brightness." (or the views or items by number) |
+| A limit in the model's observations | "Reported by the model: lighting may affect the colours." |
+| Both | Both lines |
+| A photo could not be measured | "Brightness could not be measured for the garment photo.", with "The model reported no photo limitations." when that is so. Never worded as a check that passed |
+| The model's observations are missing or unavailable | "The model's photo observations are not available for this result.", with "No low-brightness warning was triggered." when every photo was measured and none was low. Never worded as the model finding nothing |
+| A result without `photo_checks` (every earlier result) | No note |
+
+The note always ends: "The application measures brightness only; other limits are reported by the model. Neither is a check of overall photo quality, and neither changes the ratings or the verdict." There is no reliability score and no High, Medium or Low reliability.
+
+**Mock mode** measures the real uploaded photos too and qualifies its demo text with the same sentences.
+
+**Saved summaries** store neither text nor photo checks and are unchanged, as is their storage version.
+
+**Tests.** `tests/r1/` (measurement on synthetic fixtures, wording, summary rules, the response contract, the route) and `tests/components/PhotoEvidenceReport.test.tsx`; scoring invariance over all 3,125 weighted combinations under both preserved scoring versions; `e2e/photo-evidence.spec.ts` on a desktop and a phone viewport, mock only.
 
 The report also shows each dimension's weight and the band boundaries on the score scale. Those are display copies of the values inside `computeVerdict`; `tests/core/evidenceSummary.test.ts` derives the real values from `computeVerdict` and fails if a copy disagrees.
 

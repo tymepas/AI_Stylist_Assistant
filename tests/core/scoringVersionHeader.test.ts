@@ -162,7 +162,7 @@ describe('server to browser through the real route: the header is read from the 
     answerModel({ status: 'complete', dimensions: allRated('Good'), shopping_advisor: { recommendations: [] } })
     const body = await (await post('analyze', analyzeForm())).json()
     expect(JSON.stringify(body)).not.toMatch(/scoring|verdict-score/i)
-    expect(Object.keys(body).sort()).toEqual(['analysis_based_on', 'consistency', 'dimensions', 'evidence', 'next_step', 'observations', 'occasion_context', 'overall_recommendation', 'shopping_advisor', 'status', 'things_to_consider', 'verdict_score'])
+    expect(Object.keys(body).sort()).toEqual(['analysis_based_on', 'consistency', 'dimensions', 'evidence', 'next_step', 'observations', 'occasion_context', 'overall_recommendation', 'photo_checks', 'shopping_advisor', 'status', 'things_to_consider', 'verdict_score'])
   })
 })
 

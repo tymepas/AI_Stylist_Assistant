@@ -16,6 +16,7 @@ Backlog version 1, 2026-12-03, baseline `main` at `57492ea`. Consolidates the fo
 | 10 | 2026-12-05 | F released (PR #38, merge `5750dbd`, 2026-12-05 UTC; four post-merge CI jobs passed; Production deployment verified); H1-A (golden dataset sourcing pilot and human-review preparation) in progress on branch `feat/golden-v1-human-review`: 0 images sourced, 0 cases reviewed |
 | 11 | 2026-12-06 | H1-A3: dedicated `consented_evaluation` source and private authorization ledger implemented in developer-evaluation tooling on `feat/golden-v1-human-review`, pending review; H1 still in progress (0 images, 0 reviews) |
 | 12 | 2026-12-09 | H1 tooling merged: PR #39 (`7244922`) and PR #40 (`3a41724`) on 2026-12-05, PR #41 (`558ccb2`) on 2026-12-06 (UTC). Browser evaluation runner merged: PR #42 (`b827753`, 2026-12-07 UTC). Product-owner decisions: the 30-case practical technical baseline is accepted; **H1 and H2 are deferred as unmet requirements**; a human fashion-quality review is required before Stage 3 implementation; Stage 2.1 (cleanup) precedes Stage 3; no further paid model request is authorized. Stages and results: `memory/ROADMAP.md` |
+| 13 | 2026-12-12 | Stage 3C-2 experiments recorded (combined candidate `705eb27` and isolated grounding candidate `649c032` evaluated, neither released): items P and Q. R1 (photo evidence and the measured-brightness advisory) implemented on `feat/assessment-reliability-advisory`, pending review: item R; decision D9 resolved for advisory handling |
 
 ## Product-owner directions (2026-12-03)
 
@@ -49,6 +50,9 @@ Reliability, provenance and evaluation come before new product scope.
 | 8 | K. Small hygiene items | Low | No | No | No |
 | Unscheduled | M. Prompt loaders keep a failed read until restart | Low (reliability) | No | No | No |
 | Unscheduled | N. Opt-in strict mode for the replay command | Low (developer tooling) | No | No | No |
+| Implemented, pending review | R. R1: photo evidence and the measured-brightness advisory | High (report honesty) | No | Additive, optional response field `photo_checks`; model schema unchanged | No (advisory text and one field only) |
+| Evaluated, not released | P. Personal-photo grounding (Stage 3C-2 isolated candidate) | High (product quality) | A future evaluation: **yes, not authorized** | Not on `main` | No (prompt only) |
+| Unresolved | Q. Occasion and formality calibration (P3); style-preference calibration (P4) | High (product quality) | Would need their own evaluations | Not designed | Not designed |
 | Later | I. Future product proposals | — | Depends | Likely | Depends |
 
 ---
@@ -250,3 +254,30 @@ Each is a source or configuration change and therefore out of scope for a docume
 - **Status.** Deferred by the product owner (2026-12-11). **Not designed and not implemented.**
 - **Observation.** With Style DNA present, the analysis prompt asks for one to three alternatives for weak dimensions, and validation requires at least one recommendation. When the model rates nothing as weak it may return an empty list, and the whole Shopping Advisor block is then refused. Seen once in a synthetic smoke test of an unreleased prompt candidate (Stage 3B-3).
 - **Proposed direction (owner).** Permit an empty list when no meaningful weakness warrants an alternative, after a separate contract design and validation. No change to the Shopping Advisor prompt, schema or validation until then.
+
+
+## P. Personal-photo grounding (Stage 3C-2 isolated candidate)
+
+- **Status.** **Evaluated on 2026-12-12; not released.** Candidate `649c032` on `feat/stage-3c-2-isolated-grounding` (three prompt sentences; analysis text bound 8,100 on that branch only). Details: the changelog entry of 2026-12-12.
+- **Result.** Its grounding threshold was met (references to the person's clothing: released 3 of 12 responses, candidate 0 of 12) and eight guards passed. Guard T-6 failed (Excellent ratings 6 to 12 against a limit of 8, on one darkened test image), so the frozen decision is "not supported". The threshold is not reinterpreted.
+- **What is kept.** The grounding concept, as a candidate for future integration (P2). The commit, the branch and the earlier calibration candidates (`705eb27`, `73e8507`, `df7fc2c`) are preserved and unreleased.
+- **Next step (owner decision).** A future evaluation, with its own written authorization. It may compare against uncontaminated controls (the same garment and occasion without the influence under test, and a clean photo of a degraded one); that method needs approval before any output exists.
+- **Boundary.** No change to `computeVerdict`, the scoring version, the schema, validation or the warnings.
+
+## Q. Occasion and formality calibration (P3); style-preference calibration (P4)
+
+- **Status.** **Unresolved, not designed, not scheduled.** Separate from P and from R.
+- **Occasion and formality.** In the combined candidate a balanced scale raised top-band agreement and at the same time made Excellent far more common. A future attempt has to separate the two.
+- **Style preference.** The clear-style-conflict rule is an approved design direction; its overall behaviour needs its own evaluation.
+- **Boundary.** Each needs its own isolated candidate, criteria frozen beforehand and a separately authorized evaluation. No `verdict-score/4`.
+
+## R. R1: photo evidence and the measured-brightness advisory
+
+- **Status.** Implemented on `feat/assessment-reliability-advisory` (2026-12-12), **pending review and release**. Details: "Photo evidence and the measured-brightness advisory" in `memory/ARCHITECTURE.md` and the changelog.
+- **What it is.** The application measures the brightness of each garment photo, reports it in an optional `photo_checks` field apart from the model's observations, qualifies a positive next step when every garment photo is limited (and, for an outfit, names any item whose photo is dark), and shows a "Photo evidence" note that names the source of each statement. The positive next steps no longer assert confidence.
+- **Decision D9, resolved for advisory handling.** A top verdict may stand on a dark photo, with the advisory. Darkness alone never caps or lowers a rating, a score or a band. Anything stronger would be a scoring change and is not planned.
+- **Open follow-ups, none started.**
+  - Check the threshold on representative real garment photographs. It is unverified outside 21 synthetic images.
+  - The false alarm on dark garments photographed close up or against a dark background. A measure that tells a dark subject from a dark exposure would need real photographs to design.
+  - Blur, crop and other limits still rest on the model's report; a simple sharpness measure did not separate the existing blurred test image from a plain light garment.
+- **Boundary.** Advisory only. No change to the prompt, the model configuration, `computeVerdict`, `verdict-score/3`, the model output schema, the validation rules, the spend safeguards or the dependencies.

@@ -56,6 +56,11 @@ export interface CompleteAnalysisResult {
   occasion_context?: OccasionContext
   /** Where an explanation does not match the observations or evidence (Phase 4 Milestone 4). Flags only; nothing is changed. */
   consistency?: { flags: ConsistencyFlag[] }
+  /**
+   * R1: what the application measured about the garment photos (brightness). Application-derived metadata, not a
+   * model observation; advisory only and never part of the verdict. Absent in results from before R1.
+   */
+  photo_checks?: import('@/lib/constants/photoChecks').PhotoChecks
 }
 
 /** One inconsistency between a rating's explanation and what was observed. It flags; it never changes the rating. */

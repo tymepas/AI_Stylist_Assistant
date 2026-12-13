@@ -901,7 +901,7 @@ Branch `feat/analysis-runtime-text-budget`, from `main` `f78ff56`; released as p
 
 ## Stage 3C-1: several-items guidance when the observations are refused (2026-12-12)
 
-Branch `feat/stage-3c-1-evidence-guidance`, from `main` `3dbab63`; not on `main` until its pull request merges. No prompt, model, price, limit, scoring, validation rule, response schema, consistency warning or dependency change, and no new AI call.
+Released: pull request #48, merged to `main` on 2026-12-12 UTC as `4d52553` (branch `feat/stage-3c-1-evidence-guidance`, from `main` `3dbab63`). No prompt, model, price, limit, scoring, validation rule, response schema, consistency warning or dependency change, and no new AI call.
 
 ### Fixed
 
@@ -928,3 +928,64 @@ Branch `feat/stage-3c-1-evidence-guidance`, from `main` `3dbab63`; not on `main`
 
 - The line rests on the model's own mark, as it does for valid observations: it is not an independent check that the photo holds several items.
 - The observations and the rating evidence of such a response remain unavailable. Describing a several-items photo consistently is a prompt matter and is not addressed here.
+
+
+## Stage 3C-2 calibration experiments: combined candidate and isolated grounding (2026-12-12; nothing released)
+
+A record of two evaluated prompt candidates. Neither is on `main`; Production keeps the released prompt (`5a46417ea17e`, `6a8b1dc5424f`, `0e83c8874060`), the 8,000 analysis text bound and `verdict-score/3`. Both were run under the owner's written authorization for that run. All figures are development-set results on cases that shaped the candidates: not independent validation and not measured fashion accuracy. Recordings, criteria and analyses are private and are not part of the repository.
+
+### Combined candidate (`705eb27`, branch `feat/stage-3c-2-fashion-intelligence`): not released
+
+- Personal-photo grounding, an occasion and formality scale and a style-preference rule in one prompt. 44 requests (40 candidate, 4 released anchors).
+- Its frozen development criteria were **not met**: four of twelve failed (over-rating against the reference, an Excellent rating on a photo the reviewer found only partly sufficient, repeat consistency, an optional block lost). Personal-photo citations fell from 9 of 40 to none. Its second phase was cancelled.
+
+### Isolated grounding candidate (`649c032`, branch `feat/stage-3c-2-isolated-grounding`): completed, not released
+
+- Three prompt sentences only (rate the garment images; the personal photo serves colour harmony only and items worn only there are ignored; evidence names the inputs used), with the analysis text bound at 8,100 on that branch. 24 requests: three garment cases, two synthetic persons, both prompts, two passes, in one session.
+- **Grounding threshold met:** the released prompt referred to the person's clothing in 3 of 12 responses (declared sources and, once, only in the wording); the candidate in 0 of 12, with all 12 shown clean. Eight guards passed (substitution, colour, technical validity, coverage, verdict integrity, repeat consistency).
+- **Guard T-6 failed:** Excellent among 36 occasion, formality and style-preference ratings rose from 6 to 12 (limit 8), and two responses rated colour Excellent while reporting a lighting limit (limit 1). All of it is on one deliberately darkened test image. Overall decision: **not supported**. The frozen threshold stands and is not reinterpreted.
+- The grounding improvement is preserved as experimental evidence. The candidate commit, its branch and the two Stage 3B-3 candidates (`73e8507`, `df7fc2c`) are kept and remain unreleased.
+
+### Follow-up findings (offline, from the retained recordings)
+
+- With the released prompt, every recorded response to that darkened image with the first synthetic person explains its lower ratings with the person's T-shirt and sneakers. Its lower verdict there was contamination, not caution about the photo.
+- The model reported a lighting limit for that one image in 8 of 13 recorded responses. Where it did not, the report gave its most confident sentence. This is what R1 (next entry) addresses.
+- Unresolved, each separate: integrating the grounding sentences (P2), occasion and formality calibration (P3), style-preference calibration (P4). A future grounding evaluation may use uncontaminated controls; its method needs approval in advance.
+
+## R1: photo evidence and the measured-brightness advisory (experimental, 2026-12-12)
+
+Branch `feat/assessment-reliability-advisory`, from `main` `4d52553`; not on `main` until its pull request merges. It does not build on any prompt candidate. **Advisory only.** No prompt, prompt fingerprint, model, price, text bound, limit, scoring weight, cap, band, scoring version, validation rule, model output schema, Style DNA, Shopping Advisor or dependency change, and no new AI call.
+
+### Added
+
+- **A brightness measurement of each garment photo** (`lib/images/photoBrightness.ts`), taken by the application on the normalised JPEG beside image intake. Integer Rec. 601 luma on a copy scaled to fit 256 x 256 px; the 99th percentile by nearest rank; `low` at or below 140. The personal photo is never measured. Nothing about a photo is stored or logged. A measurement that fails is reported as `unavailable` and never blocks or changes an analysis.
+- **An optional response field**, `photo_checks` (`photo-checks/1`): one entry per garment photo with `low`, `not_low` or `unavailable`. Application-derived metadata, kept apart from the model's observations, validated on the server and again in the browser. It must fit the result it belongs to: one photo for a single garment, two or three for views or an outfit, numbered in order, and as many as the observations describe when those are available. Additive: `analysis-output/4` is unchanged, a result without the field reads as before, and a field that is malformed or does not fit is dropped without refusing the result.
+- **A "Photo evidence" note in the report**, apart from the verdict, in which each line names its source: "Measured by the application: the garment photo has low brightness.", "Reported by the model: …", both, or "Brightness could not be measured for the garment photo." When every garment photo was measured without a warning and the model's observations list no limit it reads "No low-brightness warning was triggered, and the model reported no photo limitations." A failed measurement is never worded as a check that passed, and missing observations are never worded as the model finding nothing. It always adds that the application measures brightness only and that neither source is a check of overall photo quality. No reliability score and no High, Medium or Low reliability.
+
+### Changed
+
+- **A low measured brightness counts as a photo limit in the summary.** When every garment photo is limited, a positive next step is qualified: with "The ratings are positive, but they rest on limited photo evidence; check the garment with clearer photos before purchasing." where the model reported a limit for every photo, and with "The ratings are positive, but low photo brightness was measured; check the garment with a clearer photo before purchasing." where the rule is met only through the measurement. One dark view among several views of one garment does not qualify the next step; it is named in its own line ("View 2 has low measured brightness, which may make colour and garment details harder to assess."). No rating is named as affected.
+- **An outfit names its dark items in the next step.** Each outfit item has one photo, so under a positive band one or more items with a low measured brightness give "The ratings are positive, but low brightness was measured for Item 2; check that item with a clearer photo before purchasing." (plural: "…for Items 1 and 3; check those items with clearer photos…"). Only the affected items are named. When only some items are dark it replaces nothing but the band's own positive sentence; the existing warnings keep precedence. Limits the model reports for single outfit items behave as before.
+- **The positive next steps no longer assert confidence.** "You can move forward with this purchase with confidence." is now "The ratings indicate a strong fit for this occasion."; "This is a strong option; review the considerations before making your decision." is now "The ratings indicate a good fit for this occasion; review the considerations before deciding."; "Based on limited photo evidence; check the notes below before deciding." is now the limited-evidence sentence above.
+- Mock mode measures the real uploaded photos and uses the same sentences.
+
+### Not changed
+
+- Every rating, confidence, score, cap and band. `computeVerdict` is the only source of the verdict, and darkness alone never lowers one: a Highly Recommended result may carry the advisory (decision D9, resolved for advisory handling).
+- The existing consistency warnings and the precedence of the next step. Consider Alternatives and Not Recommended keep their own sentences.
+- Saved summaries (they store neither text nor photo checks) and their storage version. Recorded evaluations keep the text they were recorded with.
+
+### Verification (offline, non-billable; 2026-12-12)
+
+- One pass on the final tree: type check clean; full Jest suite 2,828 passed and 10 skipped (the Redis integration suite runs in CI), which includes 152 new tests in `tests/r1/` and `tests/components/PhotoEvidenceReport.test.tsx`; scenario evaluations v1 to v4 with no regression; dependency audit passed; production build and prompt packaging passed (the packaged analysis prompt is byte-identical to its source, and its three fingerprints are the released ones); mock-only Playwright 332 of 332, with `e2e/photo-evidence.spec.ts` on a desktop and a phone viewport and the real route in mock mode answering a dark upload.
+- Scoring invariance: for all 3,125 combinations of the five weighted ratings, under `verdict-score/2` and `verdict-score/3`, the score and band are identical whatever the photo checks say.
+- Private replay of 198 recorded complete responses (202 recorded calls; 4 are abstentions with nothing to rebuild) through the pipeline, with the photo checks recomputed from the original garment images: ratings, confidence, score, band, consistency warnings, observations and evidence identical in all 198; the summary text identical in the 179 whose photos are not marked; the 19 with a marked photo (two deliberately darkened test images) all carry a qualified next step, 5 of them newly. The recordings are private, were not modified and are not part of the repository.
+- The existing tests that pinned the three reworded sentences and the exact response keys were updated to the new sentences and to the additional optional field; none was removed, skipped or loosened.
+
+### Known limitations
+
+- **Not validated on representative real photographs.** The threshold was fixed once from 21 synthetic studio-style images (the half-brightness photo measured 123; every other 203 to 255) and was not tuned afterwards.
+- **False alarms:** a dark garment on a dark background, or a close-up in which a dark garment fills the frame, is marked although the lighting may be fine. The measurement reads the brightness of the image, not the exposure. This is why the measured-only next step states the measurement and does not assert that the evidence is limited.
+- **Misses:** a dim photo with about 1% or more of bright pixels, a moderately dim photo, and a dark garment on a transparent background (flattened onto white) are not marked.
+- It measures brightness only: not blur, crop, focus or colour cast. For those the report still depends on what the model reports.
+- It does not make any rating more accurate, and it does not address personal-photo grounding or calibration.

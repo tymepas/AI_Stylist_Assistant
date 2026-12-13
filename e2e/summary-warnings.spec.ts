@@ -23,7 +23,7 @@ const VIEWPORTS = [
   { name: 'phone', width: 375, height: 812 },
 ] as const
 
-const CLEAN_POSITIVE = ['You can move forward with this purchase with confidence.', 'This is a strong option; review the considerations before making your decision.']
+const CLEAN_POSITIVE = ['The ratings indicate a strong fit for this occasion.', 'The ratings indicate a good fit for this occasion; review the considerations before deciding.']
 
 function nextStep(page: Page): Locator {
   return decisionReport(page).getByTestId('verdict-text').locator('p')
@@ -92,7 +92,7 @@ for (const viewport of VIEWPORTS) {
 
       await expectVerdictAsCalculated(page, body)
       await expect(decisionReport(page).getByTestId('verdict-band')).toHaveText('Recommended')
-      await expect(nextStep(page)).toHaveText('Based on limited photo evidence; check the notes below before deciding.')
+      await expect(nextStep(page)).toHaveText('The ratings are positive, but they rest on limited photo evidence; check the garment with clearer photos before purchasing.')
       await expectNextStepWithVerdict(page)
       for (const sentence of CLEAN_POSITIVE) await expect(decisionReport(page).getByText(sentence)).toHaveCount(0)
       await expect(considerations(page)).toHaveText([
@@ -168,7 +168,7 @@ for (const viewport of VIEWPORTS) {
 
       await expectVerdictAsCalculated(page, body)
       await expect(decisionReport(page).getByTestId('verdict-band')).toHaveText('Highly Recommended')
-      await expect(nextStep(page)).toHaveText('You can move forward with this purchase with confidence.')
+      await expect(nextStep(page)).toHaveText('The ratings indicate a strong fit for this occasion.')
       await expectNextStepWithVerdict(page)
       await expect(considerations(page)).toHaveText(['No significant concerns were identified in the available assessment.'])
       await expect(decisionReport(page).getByTestId('limitations-summary')).toHaveCount(0)

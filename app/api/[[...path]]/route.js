@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getMockAnalysis, parseStyleProfile } from '@/lib/services/analysisService'
 import { buildCompleteAnalysisResult } from '@/lib/services/analysisResultService'
+import { measureGarmentPhotos } from '@/lib/images/photoBrightness'
+import { qualifyMockSummary } from '@/lib/services/reportSummary'
 import { buildShoppingAdvisor } from '@/lib/services/shoppingAdvisorService'
 import { buildOutfitComponents } from '@/lib/services/outfitComponentsService'
 import { buildVisualEvidence, hasStylePreferences } from '@/lib/services/visualEvidenceService'
@@ -245,6 +247,17 @@ async function handleRoute(request, { params }) {
         ))
       }
 
+      // R1: the application measures the brightness of each normalised GARMENT photo (never the personal photo).
+      // Advisory only: it never blocks or changes an analysis, a photo that cannot be measured is reported as
+      // unavailable, and nothing about the photos is logged or kept. It is not passed to the model.
+      // measureGarmentPhotos never throws; the guard only makes that a property of this route as well.
+      let photoChecks
+      try {
+        photoChecks = await measureGarmentPhotos(garments)
+      } catch {
+        photoChecks = undefined
+      }
+
       // FA-01 — AI profile: graceful degradation (never blocks analysis)
       const aiStyleProfileCheck = parseAIStyleProfile(aiStyleProfileRaw)
       // aiStyleProfileCheck.valid is always true (see parseAIStyleProfile spec)
@@ -282,6 +295,11 @@ async function handleRoute(request, { params }) {
           if (garmentMode === 'outfit_items') mockAnalysis.outfit_components = buildOutfitComponents(mockOutfitComponentsRaw(garments.length), garmentMode, garments.length, requestId, visual.observations)
           mockAnalysis.evidence = visual.evidence
           mockAnalysis.occasion_context = occasionContextOf(occasion)
+          // R1: the photos are real even in mock mode, so the measured brightness is reported as it would be.
+          if (photoChecks) {
+            mockAnalysis.photo_checks = photoChecks
+            Object.assign(mockAnalysis, qualifyMockSummary(mockAnalysis, garmentMode, photoChecks))
+          }
           // No consistency check: a mock result describes no photo, and its fixed demo explanations would raise flags that mean nothing.
         }
         logMockCompleted('analysis', mockAnalysis.status)
@@ -345,6 +363,8 @@ async function handleRoute(request, { params }) {
               // For the consistency check only (backlog F): the validated favourite colours, so a colour the
               // explanation attributes to them is not read as a garment colour. Not part of the result.
               favoriteColors: styleProfileCheck.profile.favoriteColors,
+              // R1: application-measured, advisory. Summary text and the `photo_checks` field only.
+              photoChecks,
             }
           )
         }

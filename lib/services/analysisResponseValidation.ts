@@ -15,6 +15,7 @@ import { EVIDENCE_DIMENSIONS, dimensionEvidenceSchema } from '@/lib/services/ope
 import { OUTFIT_COMPONENT_ASSESSMENTS } from '@/lib/services/openai/outfitComponentsSchema'
 import { shoppingGarmentCategorySchema } from '@/lib/services/openai/shoppingRecommendationSchema'
 import { computeVerdict } from '@/lib/services/analysisService'
+import { sanitizePhotoChecks } from '@/lib/services/photoEvidence'
 import type { ScoringVersionStatus } from '@/lib/services/scoringVersion'
 import type {
   AnalysisResult,
@@ -57,7 +58,7 @@ import type {
  *   says nothing about whether the ratings are accurate or where the
  *   response came from.
  * - OPTIONAL blocks (observations, evidence, outfit notes, occasion context,
- *   consistency flags, Shopping Advisor). Each is checked on its own. A
+ *   consistency flags, Shopping Advisor, photo checks). Each is checked on its own. A
  *   malformed block is marked unavailable (or left out, where the report
  *   already leaves it out for older results), exactly as the server degrades
  *   a block that fails its own validation. It never invalidates the verdict.
@@ -331,6 +332,9 @@ export function checkAnalysisResponse(value: unknown, scoringVersion: ScoringVer
   const outfitComponents = sanitizeOutfitComponents(value.outfit_components)
   const occasionContext = sanitizeOccasionContext(value.occasion_context)
   const consistency = sanitizeConsistency(value.consistency)
+  // R1: application-measured photo checks. Malformed or unknown: left out, and the report reads as it did before them.
+  // It must also fit this result: the photo count its garment mode allows and, when the observations are usable, theirs.
+  const photoChecks = sanitizePhotoChecks(value.photo_checks, { garmentMode, observations })
 
   const result: CompleteAnalysisResult = {
     ...core.data,
@@ -341,6 +345,7 @@ export function checkAnalysisResponse(value: unknown, scoringVersion: ScoringVer
     ...(outfitComponents ? { outfit_components: outfitComponents } : {}),
     ...(occasionContext ? { occasion_context: occasionContext } : {}),
     ...(consistency ? { consistency } : {}),
+    ...(photoChecks ? { photo_checks: photoChecks } : {}),
   }
   return { ok: true, result }
 }

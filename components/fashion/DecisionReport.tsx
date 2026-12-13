@@ -8,6 +8,7 @@ import ShoppingAdvisor from '@/components/fashion/ShoppingAdvisor'
 import VisualObservations from '@/components/fashion/VisualObservations'
 import OccasionContext from '@/components/fashion/OccasionContext'
 import LimitationsSummary, { limitationSentences } from '@/components/fashion/LimitationsSummary'
+import PhotoEvidence from '@/components/fashion/PhotoEvidence'
 import ReportSectionBoundary from '@/components/fashion/ReportSectionBoundary'
 import SaveSummaryPanel from '@/components/fashion/SaveSummaryPanel'
 import { SOURCE_LABELS, SUPPORT_LABELS, describeCites, describeLimitCites, limitDetailWords } from '@/lib/services/visualEvidenceDisplay'
@@ -313,6 +314,13 @@ const DecisionReport = forwardRef<HTMLElement, DecisionReportProps>(function Dec
                   {capNotes.map((note) => <p key={note}>{note}</p>)}
                 </div>
               </div>
+            ) : null}
+
+            {/* R1: what is known about the garment photos, apart from the verdict. Only for results that carry photo checks. */}
+            {result.photo_checks ? (
+              <ReportSectionBoundary name="The photo evidence">
+                <PhotoEvidence observations={result.observations} photoChecks={result.photo_checks} garmentMode={result.garment_mode ?? 'single'} />
+              </ReportSectionBoundary>
             ) : null}
 
             <p className="mt-6 text-xs leading-relaxed text-muted-foreground">Calculated by Verdict from the six ratings below. The AI rates each dimension; it never sets the verdict.</p>

@@ -71,14 +71,14 @@ describe('clean, sufficiently supported results', () => {
   it('a clean Highly Recommended result keeps its positive next step and one restrained line', () => {
     const summary = summarise({ dimensions: ALL_EXCELLENT, observations: observed(), evidence: evidenceFor() })
     expect(summary.verdict.overall_recommendation).toBe('Highly Recommended')
-    expect(summary.next_step).toBe('You can move forward with this purchase with confidence.')
+    expect(summary.next_step).toBe('The ratings indicate a strong fit for this occasion.')
     expect(summary.things_to_consider).toEqual(['No significant concerns were identified in the available assessment.'])
   })
 
   it('a clean Recommended result keeps its positive next step', () => {
     const summary = summarise({ observations: observed(), evidence: evidenceFor() })
     expect(summary.verdict.overall_recommendation).toBe('Recommended')
-    expect(summary.next_step).toBe('This is a strong option; review the considerations before making your decision.')
+    expect(summary.next_step).toBe('The ratings indicate a good fit for this occasion; review the considerations before deciding.')
     expect(summary.things_to_consider).toEqual([NO_SIGNIFICANT_CONCERNS])
   })
 
@@ -258,7 +258,7 @@ describe('image limits', () => {
     ['partial_view', 'too little of the garment is visible'],
   ] as const)('a single photo limited by %s qualifies a positive verdict and names the limit', (limit, words) => {
     const summary = summarise({ observations: observed([image({ limits: [limit] })]), evidence: evidenceFor({ formality: { cites: ['g1.type', `g1.${limit}`], support: 'partial', missing: 'Detail is unclear' } }) })
-    expect(summary.next_step).toBe('Based on limited photo evidence; check the notes below before deciding.')
+    expect(summary.next_step).toBe('The ratings are positive, but they rest on limited photo evidence; check the garment with clearer photos before purchasing.')
     expect(summary.things_to_consider).toEqual([`The garment photo limits this assessment: ${words}. Ratings limited by this: formality. A clearer, more complete photo would give a firmer answer.`])
   })
 
